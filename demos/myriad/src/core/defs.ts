@@ -1,6 +1,6 @@
 // 编译产物的名字 → 编号查询，以及构造部位点初始绑定的工具。
 // 宿主只认名字；编号由编译器按名称排序分配。
-import type { Binding, CompiledProject, ObjectDesc, PointDesc, Quat, ShapeDesc, Vec3 } from '@ningine/core';
+import type { Binding, CompiledProject, Condition, ObjectDesc, PointDesc, Quat, ShapeDesc, Vec3 } from '@ningine/core';
 
 import { instantiatePrefab, overrideBinding } from '@ningine/compiler/runtime';
 import type { AttrName, TagName } from './names.generated';
@@ -20,8 +20,15 @@ export class Defs {
   readonly mat: Record<string, number>;
   readonly matName: string[];
 
+  private readonly ranges = new Map<string, { radius: number; source: Condition; target: Condition }>();
+
   constructor(readonly project: CompiledProject) {
     const d = project.definitions;
+    for (const rule of d.modifiers) {
+      if (typeof rule.target === 'object') this.ranges.set(rule.name, {
+        radius: rule.target.radius, source: { all: rule.requirements }, target: { all: rule.targetRequirements },
+      });
+    }
     this.attr = Object.fromEntries(d.attributes.map((a, i) => [a.name, i])) as Record<AttrName, number>;
     this.tag = Object.fromEntries(d.tags.map((t, i) => [t, i])) as Record<TagName, number>;
     this.mat = Object.fromEntries(d.materials.map((m, i) => [m.name, i]));
@@ -31,6 +38,12 @@ export class Defs {
         throw new Error('数据缺少 ' + name);
       }
     }
+  }
+
+  nearbyRule(name: string) {
+    const rule = this.ranges.get(name);
+    if (!rule) throw new Error('缺少范围规律 ' + name);
+    return rule;
   }
 
   material(name: string): number {

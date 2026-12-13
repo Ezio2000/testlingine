@@ -116,9 +116,9 @@ node demos/myriad/scripts/simulate.mjs [章节id...] --search 8   # 随机生成
 ## 引擎与游戏的分工
 
 - [Driver](src/core/driver.ts) 从生成、拆分、移除事件维护存活物体和动态物体集合。形状、标签和属性通知分别供战斗和渲染使用，渲染跨多个模拟步时也能收齐变化。
-- [事件处理](src/game/events.ts) 按变化更新生命、速度、燃烧、冻结和带电状态。心核吞噬用编译后的 Devour 条件、半径和实际心核位置判断。点火提示与初始朝向使用独立的表现随机数。
+- [事件处理](src/game/events.ts) 按变化更新生命、速度、燃烧、冻结和带电状态。心核吞噬和电弧复用编译后的来源条件、目标条件和半径。电弧只连接规律结算后电量上升的存活候选点。点火提示与初始朝向使用独立的表现随机数。
 - [状态纹理](src/render/state.ts) 换局时初始化，之后只重新计算有变化的部位和受击闪光。粒子与音效共用对局的燃烧和带电集合。地形基座移除后只重建受影响的区块。
-- [装置](src/game/devices.ts) 用 nearby 筛选候选敌人，再检查水平射程和高度。臼炮按水平距离统计敌群密度。爆炸源点已移除，冲量从移除事件的世界坐标计算，只检查存活的动态物体。
+- [装置](src/game/devices.ts) 预览从关联范围规律或主部位的 TriggerRadius 取值。石垒占地提示和弹射板方向提示有独立的显示距离。选敌用 nearby 筛选候选敌人，再检查水平射程和高度。臼炮按水平距离统计敌群密度。爆炸源点已移除，冲量从移除事件的世界坐标计算，只检查存活的动态物体。
 - [布置](src/game/placement.ts) 用 requestId 将装置与生成回执关联。投射物在生成时直接携带初速度。火药桶通过 setAttribute 加热，湿度和燃点继续由 Ignite 判断。
 - [导航](src/game/navigation.ts) 按支撑面、障碍和危险代价更新流场。[敌人](src/game/enemies.ts) 使用当前质量、速度和重心施加冲量，停滞后尝试侧跳和重新选择落脚点。提示箭头沿流场显示地面路线，碰撞、冲量和地形变化会影响实际轨迹。
 - 修改 [属性](data/attributes.jsonc)、材料或预制体可调整 Avoidance、TriggerRadius、TriggerCount、Cooldown、JumpHeight、MoveInterval 和各类环境代价。距离用米，时间用秒。执行 `node demos/myriad/scripts/build.mjs --data` 同步编译产物和名称类型。修改模拟定义后，旧日志会因内容指纹不匹配而拒绝回放。

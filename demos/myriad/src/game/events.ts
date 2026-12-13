@@ -29,7 +29,7 @@ export type GameEvent =
 export class GameEvents {
   constructor(private readonly session: Session) {}
 
-  private arcs = new Map<number, Int32Array>();
+  private readonly arcs = new Map<number, { point: number; charge: number }[]>();
   readonly burning = new Set<number>();
   readonly charged = new Set<number>();
   private readonly devoured = new Set<number>();
@@ -38,34 +38,34 @@ export class GameEvents {
   private tmp = [0, 0, 0];
   /** 提交前用编译好的规律筛选候选，提交后再按移除事件和最终电量生成特效。 */
   observeRules(): void {
-    const devour = this.session.defs.project.definitions.modifiers.find(m => m.name === 'Devour');
-    if (!devour || typeof devour.target !== 'object') throw new Error('缺少范围规律 Devour');
-    const heart = this.session.heartPoint;
-    const devourRadius = devour.target.radius;
-    const devourSource = { all: devour.requirements };
-    const devourTarget = { all: devour.targetRequirements };
-    const arc = this.session.defs.project.definitions.modifiers.find(m => m.name === 'Arc');
-    if (!arc || typeof arc.target !== 'object') throw new Error('缺少范围规律 Arc');
-    const radius = arc.target.radius + 0.1; // 电弧特效略宽于作用范围
-    const source = { all: arc.requirements };
+    const { defs, heartPoint: heart } = this.session;
+    const devour = defs.nearbyRule('Devour');
+    const arc = defs.nearbyRule('Arc');
     let nearby = new Int32Array(0);
     this.session.driver.observe({ name: 'GameObservations', step: ctx => {
       // 在移除前用编译后的条件和心核实际位置匹配，避免把心核旁的其他死亡算成吞噬。
       this.devoured.clear();
       if (nearby.length < this.session.view.pointCount) nearby = new Int32Array(this.session.view.pointCount * 2);
-      if (ctx.isActive(heart) && matches(ctx, devourSource, heart)) {
-        const n = ctx.nearby(heart, devourRadius, nearby);
+      if (ctx.isActive(heart) && matches(ctx, devour.source, heart)) {
+        const n = ctx.nearby(heart, devour.radius, nearby);
         for (let i = 0; i < n; i++) {
           const p = nearby[i]!;
-          if (matches(ctx, devourTarget, p, heart)) this.devoured.add(p);
+          if (matches(ctx, devour.target, p, heart)) this.devoured.add(p);
         }
       }
       this.arcs.clear();
       for (let i = 0; i < ctx.activeCount; i++) {
         const c = ctx.activeAt(i);
-        if (!matches(ctx, source, c)) continue;
-        const n = ctx.nearby(c, radius, nearby);
-        this.arcs.set(c, nearby.slice(0, n));
+        if (!matches(ctx, arc.source, c)) continue;
+        const n = ctx.nearby(c, arc.radius, nearby);
+        const candidates = [];
+        for (let j = 0; j < n; j++) {
+          const point = nearby[j]!;
+          if (matches(ctx, arc.target, point, c)) {
+            candidates.push({ point, charge: ctx.attribute(point, defs.attr.Charge) ?? 0 });
+          }
+        }
+        this.arcs.set(c, candidates);
       }
     } });
   }
@@ -157,8 +157,8 @@ export class GameEvents {
     for (const [c, candidates] of this.arcs) {
       if (!v.pointAlive[c]) continue;
       const targets: [number, number, number][] = [];
-      for (const p of candidates) {
-        if (!v.pointAlive[p] || (v.attribute(p, A.Charge) ?? 0) < 60) continue;
+      for (const { point: p, charge } of candidates) {
+        if (!v.pointAlive[p] || (v.attribute(p, A.Charge) ?? 0) <= charge) continue;
         const pos: [number, number, number] = [0, 0, 0];
         v.pointPosition(p, pos);
         targets.push(pos);

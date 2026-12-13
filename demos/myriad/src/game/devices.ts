@@ -1,3 +1,4 @@
+import type { Defs } from '../core/defs';
 import type { Session } from './session';
 import { PHYSICS_HZ, PHYSICS_STEPS_PER_RULE_STEP, TRANSFORM_STRIDE, type Quat } from '@ningine/core';
 import type { ToolId } from '../levels/types';
@@ -22,12 +23,23 @@ export interface Device {
   spent: boolean;
 }
 
-export function mainPart(parts: Readonly<Record<string, number>>): number {
+function mainPart(parts: Readonly<Record<string, number>>): number {
   const primary = parts.a_base ?? parts.base ?? parts.basin ?? parts.a;
   if (primary !== undefined) return primary;
   const indices = Object.values(parts);
   if (indices.length === 1) return indices[0]!;
   throw new Error(`未指定装置主部位：${Object.keys(parts).join(', ')}`);
+}
+
+export function previewRange(defs: Defs, tool: ToolId): number {
+  const info = TOOLS[tool];
+  if (info.rangeRule) return defs.nearbyRule(info.rangeRule).radius;
+  if (info.previewDistance !== undefined) return info.previewDistance;
+  const prefab = defs.project.prefabs[info.prefab]!;
+  const point = prefab.points[mainPart(prefab.parts)]!;
+  const radius = (point.initial ?? defs.project.definitions.materials[point.material]!).values[defs.attr.TriggerRadius];
+  if (radius == null) throw new Error('缺少装置范围 ' + info.prefab);
+  return radius;
 }
 
 export class Devices {

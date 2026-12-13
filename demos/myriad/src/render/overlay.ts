@@ -9,7 +9,7 @@ import { TOOL_ICONS } from '../ui/icons';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Session } from '../game/session';
 import type { ToolId } from '../levels/types';
-import { mainPart } from '../game/devices';
+import { previewRange } from '../game/devices';
 import { TOOLS } from '../game/kinds';
 import * as S from './shapes';
 
@@ -92,9 +92,7 @@ export class Overlay {
   private wallGeo = new BoxGeometry(0.96, 0.96, 0.96);
   private wedgeGeo: BufferGeometry;
   private range(tool: ToolId): number {
-    const info = TOOLS[tool], defs = this.session.defs;
-    const prefab = defs.project.prefabs[info.prefab]!;
-    return info.radius ?? prefab.points[mainPart(prefab.parts)]!.initial!.values[defs.attr.TriggerRadius]!;
+    return previewRange(this.session.defs, tool);
   }
   private ringGeo = new RingGeometry(0.94, 1, 64);
   /** 是否显示已摆装置的范围圈（规划阶段） */
