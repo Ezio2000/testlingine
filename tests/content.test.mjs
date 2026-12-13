@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
-import { compileProject, readProject } from '@ningine/compiler';
+import { compileProject, generateTypes, instantiatePrefab, overrideBinding, readProject } from '@ningine/compiler';
 import {
   createSim, destroySim, enqueueCommand, hashState, hashToHex, initPhysics,
   loadScene, OBJECT_SPLIT, POINT_REMOVED, replay, SimulationError, stepPhysics, stepRules, stepSim, viewOf,
@@ -81,6 +81,21 @@ function circuit() {
 }
 
 const compile = input => compileProject({ 'example.jsonc': JSON.stringify(input) });
+
+test('预制体保留名称索引，场景与运行时共享覆盖校验且实例互不影响', () => {
+  const data = compile(circuit());
+  const src = data.prefabs.Circuit;
+  assert.deepEqual(src.parts, { a: 0, b: 1, c: 2 });
+  const make = overrides => instantiatePrefab(data, 'Circuit', { overrides });
+  assert.deepEqual(make({ 'a.Power': 6 }), data.scenes[0].objects[0]);
+  assert.equal(src.points[src.parts.a].initial.values[0], 4);
+  assert.throws(() => make({ 'd.Power': 2 }), /未知部位/);
+  assert.throws(() => make({ 'b.Unknown': 2 }), /未知引用/);
+  for (const value of [Infinity, NaN, 11]) assert.throws(() => make({ 'b.Power': value }), /超出范围/);
+  assert.throws(() => overrideBinding(data.definitions, src.points[0].initial, {}, ['Unknown']), /未知引用/);
+  assert.match(generateTypes(data), /type AttrName = "Power"/);
+  assert.match(generateTypes(data), /type TagName = .*"Powered"/);
+});
 
 test('新属性、跨字标签、连接选择、延迟提交、冲突覆盖与回放', () => {
   const data = compile(circuit());

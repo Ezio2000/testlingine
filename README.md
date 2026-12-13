@@ -146,9 +146,14 @@ npm run build:renderer-webgl
 `compileProject(readProject(directory))` 返回版本、模拟定义、预制体、场景和表现数据。宿主先用 `initPhysics(instantiate)` 注入 WASM 加载器，随后调用 `createSim(project.definitions)` 和 `loadScene(sim, project.scenes[0])`。使用 `stepSim(sim)` 推进一步，通过 `viewOf(sim)` 只读查询。读取事件后调用 `clearEvents(sim)`，结束时用 `destroySim(sim)` 释放 WASM 内存。编译产物在模拟期间按只读数据使用。
 
 - 属性 ID 是 definitions.attributes 的下标，标签 ID 是 definitions.tags 的下标。通过 `view.hasAttribute(point, id)`、`view.baseAttribute(point, id)`、`view.attribute(point, id)` 和 `view.hasTag(point, id)` 查询存在性、基础值、生效值和标签。运行中生成物体也会初始化所有属性和标签。
+- 编译器的 `generateTypes(project)` 返回属性和标签名称的 TypeScript 联合类型源码。`project.prefabs[name].parts` 将部位名映射到局部下标。浏览器可从 `@ningine/compiler/runtime` 导入 `instantiatePrefab(project, name, { position, rotation, overrides })`。覆盖键写成 `部位名.属性名`，未知名称、非有限值和越界值会报错。可选的 `perPoint(point, index)` 返回 `{ attributes, addTags }`，在具名覆盖前应用。
+- 视图的 `objectFixed(id)` 和 `objectMass(id)` 返回固定标记和刚体质量。`objectVelocity(id, out)`、`objectAngularVelocity(id, out)`、`objectCenterOfMass(id, out)` 依次查询世界坐标中的重心线速度、角速度和重心，写入调用者提供的三个数。失效编号返回 false、0 或零向量。`nearby(point, radius, out)` 按点编号升序将球内其他存活点写入 Int32Array，包含边界，返回实际写入数。
+- `spawn` 可携带安全整数 `requestId` 和世界线速度 `velocity: [vx, vy, vz]`。每条命令产生一条 `OBJECT_SPAWNED` 事件，含 requestId、object 和生成时的 points 快照。场景加载和拆分不发该事件。`POINT_REMOVED` 与 `OBJECT_REMOVED` 的 position 分别是形状中心和刚体原点的最后世界坐标。
+- `{ type: 'setAttribute', point, attribute, value }` 通过命令日志回放，沿用原生规律的基础值写入语义。值按属性范围限制，发生变化后唤醒该点，临时修正在规律步重算。已移除的点和缺失属性跳过，非法属性编号、非有限数值报错。
+- `createSim` 的 `onTagChange(point, id, present)` 在规律步移除和拆分后通知存活点的最终标签变化，包含更换材料，每点每标签至多一次。初始标签可在场景加载或生成后从视图读取。
 - 可向 createSim 传入 `onShapeReady(point, read)` 和 `onAttributeChange(point, id, value)`。创建或拆分重建碰撞体时用 `read(id)` 初始化，之后只在规律步末通知最终生效值变化，每点每属性至多一次。当前 Friction 示例没有绑定 Rapier 摩擦。
 - 连续三维坐标，Y 轴向上。每个物体是一个刚体，每个部位点是一个碰撞形状。盒子参数为半边长，旋转用单位四元数。连接是逻辑关系，不要求形状接触。
-- 外部用 enqueueCommand 发送 impulse、spawn 或 remove。每个物理步先按队列顺序执行命令，再执行物理。到达规律步后运行已注册的原生规律和数据 Modifier。原生规律主要供测试夹具使用，立即写入。数据规律延迟提交。
+- 外部用 enqueueCommand 发送 impulse、spawn、setAttribute 或 remove。每个物理步先按队列顺序执行命令，再执行物理。到达规律步后运行已注册的原生规律和数据 Modifier。原生规律主要供测试夹具使用，立即写入。数据规律延迟提交。
 - 同批点按编号排序去重移除，再按物体编号处理消失与拆分。保留最小点编号的一块沿用原物体，其余按最小点编号分配新物体，角速度不变，线速度按新重心换算。点和物体编号不回收。事件顺序为 POINT_REMOVED、OBJECT_REMOVED、OBJECT_SPLIT。
 - 命令日志可 JSON 往返。replay 在第一步之前检查场景名、初始状态、模拟定义及执行版本指纹、Rapier 版本。颜色和取景框不参与校验。使用原生规律时需自行按同一顺序注册。执行指纹包含 StrictMath 版本，0.1 日志不能直接回放。
 - 构建时 esbuild 用转发模块替换 Rapier 的 WASM 导入，运行平台提供 performance.now 和 WebAssembly。升级 Rapier 时要复核胶水模块与确定性结果。

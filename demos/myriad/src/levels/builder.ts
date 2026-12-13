@@ -134,11 +134,19 @@ export class LevelBuilder {
 
   // ---------------------------------------------------------------- 结构
 
+  private readonly trees: { x: number; z: number; radius: number }[] = [];
+
   tree(x: number, z: number, kind: 'Tree' | 'Pine' = 'Tree', scale = 1): void {
     const c = this.column(x, z);
     if (!c) return;
     const rot = this.rng.range(0, Math.PI * 2);
-    this.prefab(kind, this.cx(x) + this.rng.range(-0.15, 0.15), c.top, this.cx(z) + this.rng.range(-0.15, 0.15), {
+    const px = this.cx(x) + this.rng.range(-0.15, 0.15), pz = this.cx(z) + this.rng.range(-0.15, 0.15);
+    // 保留随机序列，按树冠和旋转后的根部外接圆排除重复或相交的树。
+    const radius = Math.max(...this.defs.project.prefabs[kind]!.points.map(({ shape }) =>
+      shape.kind === 'sphere' ? shape.radius : Math.hypot(shape.hx, shape.hz)));
+    if (this.trees.some(t => Math.hypot(px - t.x, pz - t.z) < radius + t.radius)) return;
+    this.trees.push({ x: px, z: pz, radius });
+    this.prefab(kind, px, c.top, pz, {
       rot, hint: kind === 'Pine' ? 'pine' : 'tree',
       over: { attrs: { Fuel: 11 * scale } },
     });
@@ -303,10 +311,8 @@ export class LevelBuilder {
     const c = this.column(x, z);
     const y = c ? c.top : 0;
     const { first } = this.prefab('Heart', this.cx(x), y, this.cx(z), { hint: 'heart', block: true });
-    // 预制体的部位按名称排序，按材料找出心核与基座
-    const pts = this.defs.project.prefabs.Heart!.points;
-    const heart = pts.findIndex(p => this.defs.matName[p.material] === 'HeartStone');
-    const pedestal = pts.findIndex(p => this.defs.matName[p.material] === 'Pedestal');
+    const { heart, pedestal } = this.defs.project.prefabs.Heart!.parts;
+    if (heart === undefined || pedestal === undefined) throw new Error('Heart 缺少心核或基座');
     this.heartAt = { x: this.cx(x), y, z: this.cx(z), point: first + heart, pedestal: first + pedestal };
   }
 

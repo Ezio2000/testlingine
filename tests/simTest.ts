@@ -125,6 +125,65 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
 
   // ---------------------------------------------------------------- 活跃列表
 
+  test('只读查询、生成回执和移除坐标不随物体销毁而改变', () => {
+    const sim = sceneWith([{ ...UNIT_BODY, fixed: true }]), v = viewOf(sim);
+    enqueueCommand(sim, { type: 'spawn', requestId: 123, desc: SMALL_BOX, velocity: [2, 0, 0] });
+    stepSim(sim);
+    const event = v.events[0]!;
+    equal([event.kind, event.requestId, event.object, event.points], ['object-spawned', 123, 1, [1, 2]], '生成');
+    const before = hashState(sim), out: number[] = [], ids = new Int32Array(3);
+    equal([v.objectFixed(0), v.objectFixed(1), v.objectMass(1)], [true, false, 0.125], '刚体');
+    v.objectVelocity(1, out);
+    equal(out[0], 2, '速度');
+    v.objectAngularVelocity(1, out);
+    equal(out, [0, 0, 0], '角速度');
+    v.objectCenterOfMass(1, out);
+    equal(out, Array.from(sim.transforms.slice(7, 10)), '重心');
+    equal([v.nearby(1, 0.3, ids), ids[0]], [1, 2], '邻居');
+    equal(hashState(sim), before, '只读');
+    v.pointPosition(1, out);
+    enqueueCommand(sim, { type: 'remove', object: 1 });
+    stepSim(sim);
+    equal(v.events[1]!.position, out, '移除点坐标');
+    equal(event.points, [1, 2], '部位快照');
+    clearEvents(sim);
+    enqueueCommand(sim, { type: 'spawn', requestId: 0, desc: SMALL_BOX });
+    enqueueCommand(sim, { type: 'remove', object: 2 });
+    stepSim(sim);
+    equal(v.events.map(e => e.kind), ['object-spawned', POINT_REMOVED, POINT_REMOVED, OBJECT_REMOVED], '同一步生成与移除');
+    equal(v.events[0]!.points, [3, 4], '同一步的部位快照');
+    equal(v.events[3]!.position, SMALL_BOX.position, '刚体最后位置');
+    equal([v.objectMass(1), v.nearby(1, 1, ids)], [0, 0], '已移除');
+    destroySim(sim);
+  });
+
+  test('命令写属性可回放，标签通知只含存活点的净变化', () => {
+    const changes: unknown[] = [];
+    function setup() {
+      const sim = createSim(definitions, { onTagChange: (...args) => changes.push(args) });
+      loadScene(sim, { name: 'test', bounds: { min: [-1,-1,-1], max: [1,1,1] }, objects: [SMALL_BOX] });
+      registerRule(sim, { name: 'tags', step(ctx) {
+        ctx.setTag(0, 0, true);
+        if (ctx.tick === 6) {
+          ctx.setTag(0, 0, false);
+          ctx.setTag(1, 0, true);
+          ctx.requestRemoval(1);
+        } else if (ctx.tick === 18) ctx.setMaterial(0, MaterialId.iron);
+      } });
+      return sim;
+    }
+    const sim = setup(), copy = setup();
+    enqueueCommand(sim, { type: 'setAttribute', point: 0, attribute: 0, value: 700 });
+    stepN(sim, 12);
+    equal(viewOf(sim).attribute(0, 0), 700, '写入属性');
+    replay(copy, JSON.parse(JSON.stringify(sim.commandLog)), 12);
+    equal(hashState(copy), hashState(sim), '回放');
+    stepN(sim, 6);
+    equal(changes, [[0, 0, true], [0, 0, true], [0, 0, false]], '标签变化');
+    destroySim(sim);
+    destroySim(copy);
+  });
+
   test('活跃列表：乱序、重复加入后按编号升序遍历，每点只出现一次', () => {
     const list = createActiveList();
     for (const id of [9, 2, 13, 2, 0, 7, 9]) activate(list, id);

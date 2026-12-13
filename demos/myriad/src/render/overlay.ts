@@ -9,6 +9,7 @@ import { TOOL_ICONS } from '../ui/icons';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Session } from '../game/session';
 import type { ToolId } from '../levels/types';
+import { mainPart } from '../game/devices';
 import { TOOLS } from '../game/kinds';
 import * as S from './shapes';
 
@@ -89,7 +90,12 @@ export class Overlay {
   private fanMat: MeshBasicMaterial;
   private geos = new Map<ToolId, BufferGeometry>();
   private wallGeo = new BoxGeometry(0.96, 0.96, 0.96);
-  private wedgeGeo = wedge(TOOLS.gust.radius);
+  private wedgeGeo: BufferGeometry;
+  private range(tool: ToolId): number {
+    const info = TOOLS[tool], defs = this.session.defs;
+    const prefab = defs.project.prefabs[info.prefab]!;
+    return info.radius ?? prefab.points[mainPart(prefab.parts)]!.initial!.values[defs.attr.TriggerRadius]!;
+  }
   private ringGeo = new RingGeometry(0.94, 1, 64);
   /** 是否显示已摆装置的范围圈（规划阶段） */
   showMarks = false;
@@ -99,6 +105,7 @@ export class Overlay {
   private footC = new Color();
 
   constructor(private scene: Scene, private session: Session) {
+    this.wedgeGeo = wedge(this.range('gust'));
     this.ring = new Mesh(new RingGeometry(0.93, 1, 72), new MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.75, depthWrite: false, side: DoubleSide }));
     this.ring.rotation.x = -Math.PI / 2;
     this.ring.renderOrder = 30;
@@ -124,12 +131,14 @@ export class Overlay {
       vertexShader: 'attribute float aT; varying float vT; varying float vS; attribute float aS; void main(){ vT = aT; vS = aS; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: `uniform float uTime; uniform float uAlpha; varying float vT; varying float vS;
         void main(){
-          float dash = smoothstep(0.35, 0.5, fract(vT * 0.9 - uTime * 1.2)) * smoothstep(0.95, 0.7, fract(vT * 0.9 - uTime * 1.2));
-          float edge = 1.0 - abs(vS);
-          vec3 c = mix(vec3(1.0, 0.35, 0.45), vec3(1.0, 0.75, 0.4), dash);
-          gl_FragColor = vec4(c, (0.18 + dash * 0.8) * edge * uAlpha);
+          float lane = abs(vS);
+          float phase = fract(vT * 0.78 - uTime * 0.85 + lane * 0.24);
+          float arrow = smoothstep(0.36, 0.42, phase) * (1.0 - smoothstep(0.59, 0.65, phase));
+          vec3 fill = mix(vec3(0.94, 0.24, 0.16), vec3(1.0, 0.96, 0.71), arrow);
+          vec3 color = mix(fill, vec3(0.19, 0.045, 0.08), smoothstep(0.68, 0.82, lane));
+          gl_FragColor = vec4(color, (1.0 - smoothstep(0.88, 1.0, lane)) * uAlpha);
         }`,
-      transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide,
+      transparent: true, depthWrite: false, side: DoubleSide,
     });
     this.routes = new Mesh(new BufferGeometry(), this.routeMat);
     this.routes.renderOrder = 8;
@@ -170,7 +179,7 @@ export class Overlay {
     this.ghost.position.set(base.x, base.y + 0.02, base.z);
     this.ghost.rotation.set(0, 0, 0);
     this.ring.position.set(base.x, base.y + 0.06, base.z);
-    this.ring.scale.setScalar(Math.max(0.5, info.radius));
+    this.ring.scale.setScalar(Math.max(0.5, this.range(tool!)));
     this.inner.position.copy(this.ring.position);
     this.inner.scale.copy(this.ring.scale);
     if (tool === 'pad') {
@@ -180,7 +189,7 @@ export class Overlay {
       this.fan.visible = true;
       this.fan.position.set(base.x, base.y + 0.1, base.z);
       this.fan.rotation.set(0, yaw, 0);
-      this.fan.scale.set(0.45, 1, info.radius / TOOLS.gust.radius);
+      this.fan.scale.set(0.45, 1, this.range('pad') / this.range('gust'));
     }
     if (tool === 'gust') {
       this.ring.visible = this.inner.visible = false;
@@ -257,14 +266,14 @@ export class Overlay {
         const m = new Mesh(this.wedgeGeo, mat);
         m.position.set(p.x, p.y + 0.07, p.z);
         m.rotation.y = p.yaw;
-        if (p.tool === 'pad') m.scale.set(0.45, 1, TOOLS.pad.radius / TOOLS.gust.radius);
+        if (p.tool === 'pad') m.scale.set(0.45, 1, this.range('pad') / this.range('gust'));
         this.marks.add(m);
         continue;
       }
       const m = new Mesh(this.ringGeo, mat);
       m.rotation.x = -Math.PI / 2;
       m.position.set(p.x, p.y + 0.05, p.z);
-      m.scale.setScalar(TOOLS[p.tool].radius);
+      m.scale.setScalar(this.range(p.tool));
       this.marks.add(m);
     }
   }
@@ -308,26 +317,37 @@ export class Overlay {
       if (rift.air) continue;
       const route = nav.route(Math.floor(rift.x), Math.floor(rift.z), rift.y - 0.6);
       if (route.length < 2) continue;
-      const pts = route.map(n => new Vector3(n.x + 0.5, n.y + 0.08, n.z + 0.5));
-      // 平滑
-      for (let it = 0; it < 2; it++) {
-        for (let i = 1; i + 1 < pts.length; i++) pts[i]!.lerp(pts[i - 1]!.clone().add(pts[i + 1]!).multiplyScalar(0.5), 0.5);
-      }
-      let dist = 0;
-      const w = 0.16;
-      for (let i = 0; i + 1 < pts.length; i++) {
-        const a = pts[i]!, b = pts[i + 1]!;
-        const d = new Vector3().subVectors(b, a);
-        const len = d.length();
-        if (len < 1e-3) continue;
-        const side = new Vector3(-d.z, 0, d.x).normalize().multiplyScalar(w);
-        const t0 = dist, t1 = dist + len;
-        dist = t1;
-        const quad = [[a, -1, t0], [b, -1, t1], [b, 1, t1], [a, -1, t0], [b, 1, t1], [a, 1, t0]] as const;
-        for (const [p, s, t] of quad) {
-          pos.push(p.x + side.x * s, p.y, p.z + side.z * s);
-          ts.push(t); ss.push(s);
+      // 在台阶边缘升到较高表面，转弯处两段共用同一对边顶点。
+      const pts: Vector3[] = [];
+      for (const node of route) {
+        const p = new Vector3(node.x + 0.5, node.y + 0.08, node.z + 0.5);
+        const prev = pts.at(-1);
+        if (prev && Math.abs(prev.y - p.y) > 0.08) {
+          const edge = prev.clone().lerp(p, 0.5);
+          edge.y = Math.max(prev.y, p.y);
+          pts.push(edge);
         }
+        pts.push(p);
+      }
+      const sides = pts.slice(1).map((b, i) => {
+        const a = pts[i]!;
+        return new Vector3(a.z - b.z, 0, b.x - a.x).normalize();
+      });
+      const offsets = pts.map((_, i) => {
+        const before = sides[i - 1] ?? sides[0]!, after = sides[i] ?? before;
+        const normal = before.clone().add(after).normalize();
+        return normal.multiplyScalar(0.22 / Math.max(0.6, normal.dot(after)));
+      });
+      let dist = 0;
+      for (let i = 0; i + 1 < pts.length; i++) {
+        const end = dist + pts[i]!.distanceTo(pts[i + 1]!);
+        for (const [index, side] of [[i, -1], [i + 1, -1], [i + 1, 1], [i, -1], [i + 1, 1], [i, 1]] as const) {
+          const p = pts[index]!, offset = offsets[index]!;
+          pos.push(p.x + offset.x * side, p.y, p.z + offset.z * side);
+          ts.push(index === i ? dist : end);
+          ss.push(side);
+        }
+        dist = end;
       }
     }
     const g = new BufferGeometry();

@@ -6,7 +6,7 @@ import { initPhysics, PHYSICS_HZ } from '@ningine/core';
 import { Defs } from './core/defs';
 import { Rng } from './core/rng';
 import { TOOLS } from './game/kinds';
-import type { NavNode } from './game/nav';
+import type { NavNode } from './game/navigation';
 import { type Placement, Session } from './game/session';
 import { buildLevel, LEVELS } from './levels';
 import { SOLUTIONS } from './levels/solutions';
@@ -22,7 +22,7 @@ export interface HeadlessOptions {
 }
 
 interface RunResult {
-  won: boolean; heart: number; wave: number; kills: number; explosions: number; peakFire: number;
+  won: boolean; result: 'won' | 'lost' | 'timeout'; heart: number; wave: number; kills: number; explosions: number; peakFire: number;
   time: number; stepMs: number; maxStep: number; log: number; events: Record<string, number>; discoveries: string[];
 }
 
@@ -45,8 +45,11 @@ export function runLevel(defs: Defs, level: BuiltLevel, plan: readonly Placement
     const d = performance.now() - a;
     stepMs += d; maxStep = Math.max(maxStep, d); steps++;
   }
+  if (trace && s.state === 'playing') {
+    for (const f of s.foes.values()) trace(`  仍在场 ${f.kind} (${f.x.toFixed(2)}, ${f.y.toFixed(2)}, ${f.z.toFixed(2)}) speed=${f.speed} node=${f.node} lastProgress=${(s.tick - f.bestTick) / PHYSICS_HZ}s`);
+  }
   const r: RunResult = {
-    won: s.state === 'won', heart: Math.round(s.heartHp), wave: s.waveIndex + 1, kills: s.stats.kills, explosions: s.stats.explosions,
+    won: s.state === 'won', result: s.state === 'playing' ? 'timeout' : s.state, heart: Math.round(s.heartHp), wave: s.waveIndex + 1, kills: s.stats.kills, explosions: s.stats.explosions,
     peakFire: s.stats.peakBurning, time: Math.round(s.time), stepMs: stepMs / Math.max(1, steps), maxStep,
     log: s.driver.log.commands.length, events, discoveries,
   };
@@ -68,7 +71,7 @@ export async function runHeadless(project: CompiledProject, wasm: Uint8Array, o:
     if (o.mode !== 'search') {
       const plan = o.mode === 'idle' ? [] : SOLUTIONS[spec.id] ?? [];
       const r = runLevel(defs, level, plan, o.minutes, trace);
-      const line = { level: spec.id, mode: o.mode, devices: plan.length, result: r.won ? 'won' : 'lost', wave: `${r.wave}/${waves}`, heart: r.heart,
+      const line = { level: spec.id, mode: o.mode, devices: plan.length, result: r.result, wave: `${r.wave}/${waves}`, heart: r.heart,
         kills: r.kills, explosions: r.explosions, peakFire: r.peakFire, time: r.time + 's', step: r.stepMs.toFixed(2) + 'ms', maxStep: r.maxStep.toFixed(1),
         log: r.log, discoveries: r.discoveries.join(','), events: JSON.stringify(r.events) };
       o.log(JSON.stringify(line));
@@ -81,11 +84,11 @@ export async function runHeadless(project: CompiledProject, wasm: Uint8Array, o:
     for (let i = 0; i < o.tries; i++) {
       const plan = planHeuristic(defs, level, rng);
       const r = runLevel(defs, level, plan, o.minutes);
-      o.log(`  ${spec.id} #${i}: ${r.won ? 'won' : 'lost'} wave ${r.wave}/${waves} heart ${r.heart} kills ${r.kills} blasts ${r.explosions} devices ${plan.length} ${r.time}s`);
+      o.log(`  ${spec.id} #${i}: ${r.result} wave ${r.wave}/${waves} heart ${r.heart} kills ${r.kills} blasts ${r.explosions} devices ${plan.length} ${r.time}s`);
       if (!best || score(r) > score(best.r)) best = { plan, r };
     }
     if (!best) continue;
-    const line = { level: spec.id, result: best.r.won ? 'won' : 'lost', heart: best.r.heart, wave: `${best.r.wave}/${waves}`, devices: best.plan.length };
+    const line = { level: spec.id, result: best.r.result, heart: best.r.heart, wave: `${best.r.wave}/${waves}`, devices: best.plan.length };
     o.log(JSON.stringify(line));
     o.log(`PLAN ${spec.id} ${JSON.stringify(best.plan)}`);
     out.push(line);

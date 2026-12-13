@@ -4,7 +4,7 @@
 // 每条执行过的命令都会连同步数记进命令日志。日志加上初始场景和同样的规律，
 // 就足以把整局模拟原样重放出来（见 replay.ts）。
 
-import type { ObjectDesc } from './sceneTypes';
+import type { ObjectDesc, Vec3 } from './sceneTypes';
 
 export interface ImpulseCommand {
   readonly type: 'impulse';
@@ -26,6 +26,9 @@ export interface ImpulseCommand {
  */
 export interface SpawnCommand {
   readonly type: 'spawn';
+  readonly requestId?: number;
+  /** 刚体初始世界线速度，固定物体忽略。 */
+  readonly velocity?: Vec3;
   readonly desc: ObjectDesc;
 }
 
@@ -36,7 +39,14 @@ export interface RemoveCommand {
   readonly object: number;
 }
 
-export type Command = ImpulseCommand | SpawnCommand | RemoveCommand;
+export interface SetAttributeCommand {
+  readonly type: 'setAttribute';
+  readonly point: number;
+  readonly attribute: number;
+  readonly value: number;
+}
+
+export type Command = SetAttributeCommand | ImpulseCommand | SpawnCommand | RemoveCommand;
 
 export type CommandQueue = Command[];
 

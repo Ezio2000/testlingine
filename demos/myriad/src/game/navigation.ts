@@ -23,6 +23,7 @@ export class Nav {
   readonly byCell: number[][];
   readonly width: number;
   readonly depth: number;
+  private readonly blocked: Uint8Array;
   readonly valid: Uint8Array;
   readonly cost: Float32Array;
   readonly dist: Float32Array;
@@ -60,7 +61,7 @@ export class Nav {
     this.heap = new Int32Array(n * 9 + 16);
     this.obstacle = new Float32Array(this.width * this.depth * 3);
 
-    const blocked = new Uint8Array(n);
+    const blocked = this.blocked = new Uint8Array(n);
     for (const node of this.nodes) {
       // 头顶空间：同格更高的表面、静态障碍
       const cell = this.byCell[node.z * this.width + node.x]!;
@@ -110,6 +111,32 @@ export class Nav {
     return this.byCell[z * this.width + x]!.some(i => !blocked[i] && Math.abs(this.nodes[i]!.y - y0) <= CLIMB && Math.abs(this.nodes[i]!.y - y1) <= CLIMB);
   }
 
+  /** 动态物体（敌人除外）登记为导航障碍 */
+  refreshObstacles(v: SimView, foeObjects: ReadonlySet<number>): void {
+    const T = this.defs.tag;
+    this.resetObstacles();
+    const p = this.pos;
+    for (let o = 0; o < v.objectCount; o++) {
+      if (!v.objectAlive(o) || foeObjects.has(o)) continue;
+      const pts = v.objectPoints(o);
+      const fixed = v.objectFixed(o);
+      // 关卡里的固定物体已经在静态导航里处理过；动态的和玩家造的固定物体（荆棘）在这里登记
+      if (fixed && o < this.level.objectCount) continue;
+      for (const pt of pts) {
+        if (v.hasTag(pt, T.Debris) || v.hasTag(pt, T.Enemy)) continue;
+        const mat = this.defs.matName[v.pointMaterial[pt]!];
+        if (mat === 'Plank' || mat === 'Beam' || mat === 'Ember' || mat === 'WaterOrb' || mat === 'Bolt' || mat === 'Shell') continue;
+        const s = v.pointShape(pt);
+        const r = s.kind === 'sphere' ? s.radius : Math.max(s.hx, s.hz);
+        const h = s.kind === 'sphere' ? s.radius : s.hy;
+        if (r < 0.2) continue;
+        v.pointPosition(pt, p);
+        const weight = v.attribute(pt, this.defs.attr.Avoidance) ?? 0;
+        this.addObstacle(p[0]! - r, p[0]! + r, p[2]! - r, p[2]! + r, p[1]! - h, p[1]! + h, weight);
+      }
+    }
+  }
+
   /** 清空动态障碍，随后由 addObstacle 逐个登记 */
   resetObstacles(): void { this.obstacle.fill(0); }
 
@@ -139,23 +166,24 @@ export class Nav {
         const d = Math.abs(this.pos[0]! - node.ox) + Math.abs(this.pos[1]! - node.oy) * 2 + Math.abs(this.pos[2]! - node.oz);
         if (d > 0.4) ok = false;
       }
+      if (this.blocked[id]) ok = false;
       this.valid[id] = ok ? 1 : 0;
       if (!ok) continue;
       const p = view.pointAlive[node.support] === 1 ? node.support : node.base!;
       let c = 0;
-      if (node.liquid === 'deep' && !view.hasTag(p, T.Frozen)) c += 16;
-      if (node.liquid === 'lava' && view.hasTag(p, T.Lava)) c += 80;
-      if (node.liquid === 'shallow') c += view.hasTag(p, T.Frozen) ? 0 : 1.2;
-      if (view.hasTag(p, T.Burning)) c += 7;
-      if ((view.attribute(p, A.Charge) ?? 0) > 20) c += 6;
+      if (node.liquid === 'deep' && !view.hasTag(p, T.Frozen)) c += view.attribute(p, A.DeepCost)!;
+      if (node.liquid === 'lava' && view.hasTag(p, T.Lava)) c += view.attribute(p, A.LavaCost)!;
+      if (node.liquid === 'shallow') c += view.hasTag(p, T.Frozen) ? 0 : view.attribute(p, A.ShallowCost)!;
+      if (view.hasTag(p, T.Burning)) c += view.attribute(p, A.BurnCost)!;
+      if ((view.attribute(p, A.Charge) ?? 0) > 20) c += view.attribute(p, A.ChargeCost)!;
       const temp = view.attribute(p, A.Temperature) ?? 20;
-      if (temp > 200 && node.liquid !== 'lava') c += 4;
+      if (temp > 200 && node.liquid !== 'lava') c += view.attribute(p, A.HeatCost)!;
       const k = (node.z * this.width + node.x) * 3;
       const w = this.obstacle[k + 2]!;
       if (w > 0) {
         const bottom = this.obstacle[k]!, top = this.obstacle[k + 1]!;
         // 障碍压在这个表面上：矮的绕着走，高过一人的几乎走不通
-        if (bottom < node.y + 1.0 && top > node.y + 0.05) c += top - node.y > 1.3 ? 45 : w;
+        if (bottom < node.y + 1.0 && top > node.y + 0.05) c += top - node.y > 1.3 ? view.attribute(p, A.WallCost)! : w;
       }
       this.cost[id] = c;
     }
@@ -243,15 +271,20 @@ export class Nav {
     return best;
   }
 
-  /** 沿流场向前看 steps 步 */
-  ahead(id: number, steps: number): number {
-    let cur = id;
-    for (let i = 0; i < steps; i++) {
-      const nx = this.next[cur]!;
-      if (nx < 0) break;
-      cur = nx;
+  /** 在有限跳距内找有路通往心核的落脚点，优先靠近目标且危险较少的位置。 */
+  landing(x: number, y: number, z: number, attempt: number): NavNode | undefined {
+    let best: NavNode | undefined, score = Infinity;
+    // 重试时换方向，避免反复撞上同一段墙。
+    const angle = attempt * 2.4;
+    const sx = Math.cos(angle), sz = Math.sin(angle);
+    for (const node of this.nodes) {
+      if (!this.valid[node.id] || Math.abs(node.y - y) > CLIMB) continue;
+      const range = Math.hypot(node.x + 0.5 - x, node.z + 0.5 - z);
+      if (range > 3.5 || range < 0.8) continue;
+      const value = this.dist[node.id]! + this.cost[node.id]! + range * 0.25 + (node.x - x) * sx + (node.z - z) * sz;
+      if (value < score) { best = node; score = value; }
     }
-    return cur;
+    return best;
   }
 
   /** 从某个格子出发的当前路线（用于在地面上绘制路线提示） */

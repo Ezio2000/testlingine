@@ -5,7 +5,7 @@
     "Tree": {
       "points": {
         "root": { "material": "Root", "position": [0, 0.06, 0], "shape": { "kind": "box", "hx": 0.32, "hy": 0.06, "hz": 0.32 } },
-        "trunk": { "material": "Trunk", "position": [0, 0.66, 0], "shape": { "kind": "box", "hx": 0.13, "hy": 0.54, "hz": 0.13 } },
+        "trunk": { "material": "Trunk", "position": [0, 0.525, 0], "shape": { "kind": "box", "hx": 0.13, "hy": 0.405, "hz": 0.13 } },
         "crown": { "material": "Leaves", "position": [0, 1.55, 0], "shape": { "kind": "sphere", "radius": 0.62 } }
       },
       "connections": [["root", "trunk"], ["trunk", "crown"]]
@@ -13,9 +13,9 @@
     "Pine": {
       "points": {
         "root": { "material": "Root", "position": [0, 0.06, 0], "shape": { "kind": "box", "hx": 0.3, "hy": 0.06, "hz": 0.3 } },
-        "trunk": { "material": "Trunk", "position": [0, 0.55, 0], "shape": { "kind": "box", "hx": 0.11, "hy": 0.43, "hz": 0.11 } },
+        "trunk": { "material": "Trunk", "position": [0, 0.36, 0], "shape": { "kind": "box", "hx": 0.11, "hy": 0.24, "hz": 0.11 } },
         "lower": { "material": "Leaves", "position": [0, 1.15, 0], "shape": { "kind": "sphere", "radius": 0.55 } },
-        "upper": { "material": "Leaves", "position": [0, 1.85, 0], "shape": { "kind": "sphere", "radius": 0.36 } }
+        "upper": { "material": "Leaves", "position": [0, 2.06, 0], "shape": { "kind": "sphere", "radius": 0.36 } }
       },
       "connections": [["root", "trunk"], ["trunk", "lower"], ["lower", "upper"]]
     },

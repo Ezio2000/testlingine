@@ -58,6 +58,10 @@ export const MOTION_STRIDE = 9;
  * 刚体编号按创建顺序分配，不回收。形状编号由调用方指定（sim 用的是点编号）。
  */
 export interface Physics {
+  isFixed(id: number): boolean;
+  mass(id: number): number;
+  vector(id: number, field: 'worldCom' | 'linvel' | 'angvel', out: { [index: number]: number }): void;
+  setVelocity(id: number, velocity: readonly number[]): void;
   /** 创建过的刚体总数（含已移除的）。刚体编号是 0..bodyCount-1。 */
   readonly bodyCount: number;
   /** 创建一个还没有形状的刚体，返回它的编号。 */
@@ -240,6 +244,22 @@ export function createPhysics(): Physics {
       const record = shapeAt(shape);
       detach(record);
       shapes[shape] = attach(toBody, record);
+    },
+
+    isFixed(id) { return bodies[id] != null && fixed[id] === true; },
+    mass(id) { return bodies[id]?.mass() ?? 0; },
+    vector(id, field, out) {
+      const value = bodies[id]?.[field](vecA);
+      out[0] = value?.x ?? 0;
+      out[1] = value?.y ?? 0;
+      out[2] = value?.z ?? 0;
+    },
+    setVelocity(id, velocity) {
+      if (fixed[id]) return;
+      vecA.x = velocity[0]!;
+      vecA.y = velocity[1]!;
+      vecA.z = velocity[2]!;
+      bodyAt(id).setLinvel(vecA, true);
     },
 
     readMotion(id, out) {

@@ -5,47 +5,47 @@
   "prefabs": {
     "Slime": {
       "points": {
-        "body": {"material": "SlimeGel", "position": [0, 0, 0], "shape": {"kind": "sphere", "radius": 0.32}}
+        "body": {"attributes": {"JumpHeight": 0.45, "MoveInterval": 0.42}, "material": "SlimeGel", "position": [0, 0, 0], "shape": {"kind": "sphere", "radius": 0.32}}
       }
     },
     "Goblin": {
       "points": {
-        "body": {"material": "GoblinHide", "position": [0, 0, 0], "shape": {"kind": "sphere", "radius": 0.3}}
+        "body": {"attributes": {"JumpHeight": 0.32, "MoveInterval": 0.3}, "material": "GoblinHide", "position": [0, 0, 0], "shape": {"kind": "sphere", "radius": 0.3}}
       }
     },
     "Ogre": {
       "points": {
-        "body": {"material": "OgreHide", "position": [0, 0, 0], "shape": {"kind": "sphere", "radius": 0.5}}
+        "body": {"attributes": {"JumpHeight": 0.22, "MoveInterval": 0.55}, "material": "OgreHide", "position": [0, 0, 0], "shape": {"kind": "sphere", "radius": 0.5}}
       }
     },
     "Beetle": {
       "points": {
-        "body": {"material": "BeetleShell", "position": [0, 0, 0], "shape": {"kind": "sphere", "radius": 0.38}}
+        "body": {"attributes": {"JumpHeight": 0.35, "MoveInterval": 0.2}, "material": "BeetleShell", "position": [0, 0, 0], "shape": {"kind": "sphere", "radius": 0.38}}
       }
     },
     "Bat": {
       "points": {
-        "body": {"material": "BatWing", "position": [0, 0, 0], "shape": {"kind": "sphere", "radius": 0.22}}
+        "body": {"attributes": {"JumpHeight": 0, "MoveInterval": 0.1}, "material": "BatWing", "position": [0, 0, 0], "shape": {"kind": "sphere", "radius": 0.22}}
       }
     },
     "Imp": {
       "points": {
-        "body": {"material": "ImpFlame", "position": [0, 0, 0], "shape": {"kind": "sphere", "radius": 0.26}}
+        "body": {"attributes": {"JumpHeight": 0.38, "MoveInterval": 0.32}, "material": "ImpFlame", "position": [0, 0, 0], "shape": {"kind": "sphere", "radius": 0.26}}
       }
     },
     "Wisp": {
       "points": {
-        "body": {"material": "WispFrost", "position": [0, 0, 0], "shape": {"kind": "sphere", "radius": 0.26}}
+        "body": {"attributes": {"JumpHeight": 0.25, "MoveInterval": 0.36}, "material": "WispFrost", "position": [0, 0, 0], "shape": {"kind": "sphere", "radius": 0.26}}
       }
     },
     "Drummer": {
       "points": {
-        "body": {"material": "DrummerHide", "position": [0, 0, 0], "shape": {"kind": "sphere", "radius": 0.34}}
+        "body": {"attributes": {"JumpHeight": 0.3, "MoveInterval": 0.5}, "material": "DrummerHide", "position": [0, 0, 0], "shape": {"kind": "sphere", "radius": 0.34}}
       }
     },
     "Golem": {
       "points": {
-        "core": {"material": "GolemCore", "position": [0, 0, 0], "shape": {"kind": "sphere", "radius": 0.42}},
+        "core": {"attributes": {"JumpHeight": 0.4, "MoveInterval": 0.25}, "material": "GolemCore", "position": [0, 0, 0], "shape": {"kind": "sphere", "radius": 0.42}},
         "s0": {"material": "GolemStone", "position": [0.52, 0.0, 0.0], "shape": {"kind": "sphere", "radius": 0.25}},
         "s1": {"material": "GolemStone", "position": [-0.52, 0.0, 0.0], "shape": {"kind": "sphere", "radius": 0.25}},
         "s2": {"material": "GolemStone", "position": [0.0, 0.0, 0.52], "shape": {"kind": "sphere", "radius": 0.25}},
@@ -57,7 +57,7 @@
     },
     "Wyvern": {
       "points": {
-        "body": {"material": "WyvernBody", "position": [0, 0, 0], "shape": {"kind": "sphere", "radius": 0.4}},
+        "body": {"attributes": {"JumpHeight": 0, "MoveInterval": 0.1}, "material": "WyvernBody", "position": [0, 0, 0], "shape": {"kind": "sphere", "radius": 0.4}},
         "wingL": {"material": "WyvernWing", "position": [-0.95, 0.08, 0], "shape": {"kind": "box", "hx": 0.5, "hy": 0.05, "hz": 0.32}},
         "wingR": {"material": "WyvernWing", "position": [0.95, 0.08, 0], "shape": {"kind": "box", "hx": 0.5, "hy": 0.05, "hz": 0.32}}
       },
@@ -65,7 +65,7 @@
     },
     "Titan": {
       "points": {
-        "core": {"material": "TitanCore", "position": [0, 0, 0], "shape": {"kind": "sphere", "radius": 0.85}},
+        "core": {"attributes": {"JumpHeight": 0.5, "MoveInterval": 0.3}, "material": "TitanCore", "position": [0, 0, 0], "shape": {"kind": "sphere", "radius": 0.85}},
         "s00": {"material": "TitanStone", "position": [0.0, 0.6046, 0.9782], "shape": {"kind": "sphere", "radius": 0.46}},
         "s01": {"material": "TitanStone", "position": [0.0, -0.6046, 0.9782], "shape": {"kind": "sphere", "radius": 0.46}},
         "s02": {"material": "TitanStone", "position": [0.0, 0.6046, -0.9782], "shape": {"kind": "sphere", "radius": 0.46}},

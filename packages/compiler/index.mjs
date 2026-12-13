@@ -1,3 +1,5 @@
+import { checkedValue, instantiatePrefab } from './runtime.mjs';
+export { instantiatePrefab, overrideBinding } from './runtime.mjs';
 // JSONC 文件共享一个命名空间，目录只组织源码，不决定 ID 和执行顺序。
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -98,9 +100,7 @@ export function compileProject(files) {
   const materials = ordered.materials;
   const mods = ordered.modifiers;
   function checkNumber(def, value, fail) {
-    if (value < (def.data.min ?? -Infinity) || value > (def.data.max ?? Infinity))
-      fail(def.name + ' 超出范围 ' + value);
-    return Math.fround(value);
+    return checkedValue({ ...def.data, name: def.name }, value, fail);
   }
   for (const def of attrs) {
     if (def.data.min > def.data.max) def.fail('属性下限超过上限');
@@ -206,21 +206,19 @@ export function compileProject(files) {
       return [a, b];
     });
     if (new Set(groups.map(root)).size > 1) fail('部位点必须连通');
-    return [name, { position: [0, 0, 0], fixed: data.fixed ?? false, points, connections }];
+    return [name, { parts: Object.fromEntries(ids), position: [0, 0, 0], fixed: data.fixed ?? false, points, connections }];
   }));
   const scenes = ordered.scenes.map(({ name, data, fail }) => {
     if (data.bounds.min.some((x, i) => x >= data.bounds.max[i])) fail('取景范围无效');
     const objects = data.objects.map(instance => {
-      const names = keys(ref('prefabs', instance.prefab, fail).data.points);
-      const obj = structuredClone(prefabs[instance.prefab]);
-      for (const [path, value] of Object.entries(instance.overrides ?? {})) {
-        const [key, field] = path.split('.');
-        const point = obj.points[names.indexOf(key)];
-        if (!point) fail('未知部位点 ' + path);
-        const def = ref('attributes', field, fail);
-        point.initial.values[def.id] = checkNumber(def, value, fail);
+      const transform = rotation(instance.rotation, fail);
+      try {
+        return instantiatePrefab({ definitions, prefabs }, instance.prefab, {
+          position: instance.position, ...transform, overrides: instance.overrides,
+        });
+      } catch (error) {
+        fail(error.message);
       }
-      return { ...obj, position: instance.position, ...rotation(instance.rotation, fail) };
     });
     return { name, bounds: data.bounds, objects };
   });
@@ -236,4 +234,11 @@ export function compileProject(files) {
     condition: condition(s.condition, style.fail.at('styles', i, 'condition')), color: s.color,
   }));
   return { version: 2, definitions, prefabs, scenes, presentation: { colors, styles } };
+}
+
+export function generateTypes({ definitions }) {
+  const union = names => names.map(n => JSON.stringify(n)).join(' | ') || 'never';
+  return '// 由 @ningine/compiler 生成，请修改 JSONC 后重新构建。\n' +
+    'export type AttrName = ' + union(definitions.attributes.map(a => a.name)) + ';\n' +
+    'export type TagName = ' + union(definitions.tags) + ';\n';
 }

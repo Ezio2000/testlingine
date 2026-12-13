@@ -2,8 +2,8 @@
   "$schema": "../../../../packages/compiler/schemas/project.json",
   // 玩家布置的装置：物体原点在地面上，部位点向上偏移。
   "prefabs": {
-    "Boulder": { "points": { "rock": { "material": "Granite", "position": [0, 0, 0], "shape": { "kind": "sphere", "radius": 0.55 } } } },
-    "Roller": { "points": { "rock": { "material": "Millstone", "position": [0, 0.56, 0], "shape": { "kind": "sphere", "radius": 0.55 } } } },
+    "Boulder": { "points": { "rock": { "attributes": {"Avoidance": 5}, "material": "Granite", "position": [0, 0, 0], "shape": { "kind": "sphere", "radius": 0.55 } } } },
+    "Roller": { "points": { "rock": { "attributes": {"TriggerRadius": 4.5, "Cooldown": 1.25}, "material": "Millstone", "position": [0, 0.56, 0], "shape": { "kind": "sphere", "radius": 0.55 } } } },
     "Ember": { "points": { "ember": { "material": "Ember", "position": [0, 0, 0], "shape": { "kind": "sphere", "radius": 0.2 } } } },
     "FrostCrystal": { "points": { "crystal": { "material": "FrostCore", "position": [0, 0.55, 0], "shape": { "kind": "box", "hx": 0.3, "hy": 0.55, "hz": 0.3 } } } },
     // 三个部位连成一座塔：被撞倒了也照样放电
@@ -17,7 +17,7 @@
     },
     "PowderKeg": { "points": { "keg": { "material": "PowderKeg", "position": [0, 0.36, 0], "shape": { "kind": "box", "hx": 0.27, "hy": 0.36, "hz": 0.27 } } } },
     "FirePot": { "points": { "pot": { "material": "FirePot", "position": [0, 0.3, 0], "shape": { "kind": "box", "hx": 0.25, "hy": 0.3, "hz": 0.25 } } } },
-    "WallBlock": { "points": { "block": { "material": "Masonry", "position": [0, 0.48, 0], "shape": { "kind": "box", "hx": 0.48, "hy": 0.48, "hz": 0.48 } } } },
+    "WallBlock": { "points": { "block": { "attributes": {"Avoidance": 7}, "material": "Masonry", "position": [0, 0.48, 0], "shape": { "kind": "box", "hx": 0.48, "hy": 0.48, "hz": 0.48 } } } },
     "WaterOrb": { "points": { "orb": { "material": "WaterOrb", "position": [0, 0, 0], "shape": { "kind": "sphere", "radius": 0.3 } } } },
     "Fountain": {
       "fixed": true,
@@ -40,17 +40,17 @@
     "Fan": {
       "fixed": true,
       "points": {
-        "base": { "material": "FanBase", "position": [0, 0.2, 0], "shape": { "kind": "box", "hx": 0.42, "hy": 0.2, "hz": 0.42 } },
+        "base": { "attributes": {"TriggerRadius": 6.5, "Cooldown": 3, "Avoidance": 7}, "material": "FanBase", "position": [0, 0.2, 0], "shape": { "kind": "box", "hx": 0.42, "hy": 0.2, "hz": 0.42 } },
         "horn": { "material": "FanHorn", "position": [0, 0.66, 0.08], "shape": { "kind": "box", "hx": 0.3, "hy": 0.26, "hz": 0.38 } }
       },
       "connections": [["base", "horn"]]
     },
-    "Beacon": { "fixed": true, "points": { "stone": { "material": "Beacon", "position": [0, 0.75, 0], "shape": { "kind": "box", "hx": 0.24, "hy": 0.75, "hz": 0.24 } } } },
+    "Beacon": { "fixed": true, "points": { "stone": { "attributes": {"TriggerRadius": 3.2, "TriggerCount": 3, "Avoidance": 7}, "material": "Beacon", "position": [0, 0.75, 0], "shape": { "kind": "box", "hx": 0.24, "hy": 0.75, "hz": 0.24 } } } },
     // 塔：部位名带序号前缀，保证底座是第一个点（预制体部位按名字排序）
     "Ballista": {
       "fixed": true,
       "points": {
-        "a_base": { "material": "TowerStone", "position": [0, 0.55, 0], "shape": { "kind": "box", "hx": 0.46, "hy": 0.55, "hz": 0.46 } },
+        "a_base": { "attributes": {"TriggerRadius": 7.5, "Cooldown": 0.9, "Avoidance": 7}, "material": "TowerStone", "position": [0, 0.55, 0], "shape": { "kind": "box", "hx": 0.46, "hy": 0.55, "hz": 0.46 } },
         "b_head": { "material": "Crossbow", "position": [0, 1.3, 0], "shape": { "kind": "box", "hx": 0.5, "hy": 0.18, "hz": 0.58 } }
       },
       "connections": [["a_base", "b_head"]]
@@ -58,7 +58,7 @@
     "Mortar": {
       "fixed": true,
       "points": {
-        "a_base": { "material": "TowerStone", "position": [0, 0.32, 0], "shape": { "kind": "box", "hx": 0.54, "hy": 0.32, "hz": 0.54 } },
+        "a_base": { "attributes": {"TriggerRadius": 11, "Cooldown": 2.7, "Avoidance": 7}, "material": "TowerStone", "position": [0, 0.32, 0], "shape": { "kind": "box", "hx": 0.54, "hy": 0.32, "hz": 0.54 } },
         "b_barrel": { "material": "MortarBarrel", "position": [0, 1.02, 0], "shape": { "kind": "box", "hx": 0.38, "hy": 0.38, "hz": 0.38 } }
       },
       "connections": [["a_base", "b_barrel"]]
@@ -66,7 +66,7 @@
     "Flamer": {
       "fixed": true,
       "points": {
-        "a_base": { "material": "TowerStone", "position": [0, 0.44, 0], "shape": { "kind": "box", "hx": 0.46, "hy": 0.44, "hz": 0.46 } },
+        "a_base": { "attributes": {"TriggerRadius": 3.8, "Cooldown": 0.3, "Avoidance": 7}, "material": "TowerStone", "position": [0, 0.44, 0], "shape": { "kind": "box", "hx": 0.46, "hy": 0.44, "hz": 0.46 } },
         "b_tank": { "material": "FlamerTank", "position": [0, 1.24, 0], "shape": { "kind": "box", "hx": 0.38, "hy": 0.36, "hz": 0.5 } }
       },
       "connections": [["a_base", "b_tank"]]
@@ -86,8 +86,8 @@
     "Lightning": { "fixed": true, "points": { "coil": { "material": "TeslaCoil", "position": [0, 0, 0], "shape": { "kind": "sphere", "radius": 0.05 }, "attributes": { "Charge": 100, "Life": 0.25 } } } },
     "Bolt": { "points": { "bolt": { "material": "Bolt", "position": [0, 0, 0], "shape": { "kind": "box", "hx": 0.045, "hy": 0.045, "hz": 0.32 } } } },
     "Shell": { "points": { "shell": { "material": "Shell", "position": [0, 0, 0], "shape": { "kind": "sphere", "radius": 0.18 } } } },
-    "LaunchPad": { "fixed": true, "points": { "plate": { "material": "PadPlate", "position": [0, 0.07, 0], "shape": { "kind": "box", "hx": 0.5, "hy": 0.07, "hz": 0.5 } } } },
-    "Lodestone": { "fixed": true, "points": { "stone": { "material": "Lodestone", "position": [0, 0.62, 0], "shape": { "kind": "box", "hx": 0.3, "hy": 0.62, "hz": 0.3 } } } },
+    "LaunchPad": { "fixed": true, "points": { "plate": { "attributes": {"TriggerRadius": 0.95, "Cooldown": 0.8}, "material": "PadPlate", "position": [0, 0.07, 0], "shape": { "kind": "box", "hx": 0.5, "hy": 0.07, "hz": 0.5 } } } },
+    "Lodestone": { "fixed": true, "points": { "stone": { "attributes": {"TriggerRadius": 5, "Cooldown": 2.5, "Avoidance": 7}, "material": "Lodestone", "position": [0, 0.62, 0], "shape": { "kind": "box", "hx": 0.3, "hy": 0.62, "hz": 0.3 } } } },
     "Meteor": { "points": { "core": { "material": "MeteorRock", "position": [0, 0, 0], "shape": { "kind": "sphere", "radius": 0.85 } } } }
   }
 }

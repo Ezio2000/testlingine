@@ -22,6 +22,21 @@
 
     // 结构与寿命。Hardness 决定爆炸能否震碎这个点，Life 倒计时到零就消失。
     "Hardness": {},
-    "Life": {}
+    "Life": {},
+
+    // 导航代价、装置范围（米）、冷却与行动间隔（秒）
+    "Avoidance": { "default": 3, "min": 0 },
+    "TriggerRadius": { "min": 0 },
+    "TriggerCount": { "min": 1 },
+    "Cooldown": { "min": 0 },
+    "JumpHeight": { "min": 0 },
+    "MoveInterval": { "min": 0 },
+    "DeepCost": { "default": 16, "min": 0 },
+    "LavaCost": { "default": 80, "min": 0 },
+    "ShallowCost": { "default": 1.2, "min": 0 },
+    "BurnCost": { "default": 7, "min": 0 },
+    "ChargeCost": { "default": 6, "min": 0 },
+    "HeatCost": { "default": 4, "min": 0 },
+    "WallCost": { "default": 45, "min": 0 }
   }
 }

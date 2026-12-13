@@ -11,7 +11,7 @@ import { copyFile, mkdir, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
-import { compileProject, readProject } from '@ningine/compiler';
+import { compileProject, generateTypes, readProject } from '@ningine/compiler';
 import { buildEngine } from './engine.mjs';
 
 const here = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -23,6 +23,7 @@ async function compileData() {
   const data = compileProject(readProject(join(here, 'data')));
   await mkdir(out, { recursive: true });
   await writeFile(join(out, 'project.json'), JSON.stringify(data));
+  await writeFile(join(here, 'src/core/names.generated.ts'), generateTypes(data));
   const d = data.definitions;
   console.log(`数据 ✓ ${d.attributes.length} 属性 · ${d.tags.length} 标签 · ${d.materials.length} 材料 · ${d.modifiers.length} 规律 · ${Object.keys(data.prefabs).length} 预制体`);
 }

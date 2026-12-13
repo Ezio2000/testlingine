@@ -72,24 +72,28 @@ export function removePoints(sim: Sim, requests: readonly number[]): void {
   for (let i = 0; i < doomed.length; i++) {
     const point = doomed[i]!;
     const object = points.object[point]!;
+    const position: [number, number, number] = [0, 0, 0];
+    sim.ruleContext.position(point, position);
     physics.removeShape(point);
     removeConnectionsOf(sim.connections, point);
     points.alive[point] = 0;
     deactivate(sim.active, point);
     const list = sim.objectPoints[object]!;
     list.splice(list.indexOf(point), 1);
-    pushEvent(sim.events, { tick: sim.tick, kind: POINT_REMOVED, object, point, other: -1, value: 0 });
+    pushEvent(sim.events, { tick: sim.tick, kind: POINT_REMOVED, position, object, point, other: -1, value: 0 });
   }
 
   // 2. 点删光了的物体消失
   for (let i = 0; i < affected.length; i++) {
     const object = affected[i]!;
     if (sim.objectPoints[object]!.length > 0) continue;
+    const i0 = object * TRANSFORM_STRIDE, t = sim.transforms;
+    const position: [number, number, number] = [t[i0]!, t[i0 + 1]!, t[i0 + 2]!];
     physics.removeBody(object);
     sim.objectAlive[object] = 0;
     sim.liveObjectCount--;
     sim.transforms.fill(0, object * TRANSFORM_STRIDE, (object + 1) * TRANSFORM_STRIDE);
-    pushEvent(sim.events, { tick: sim.tick, kind: OBJECT_REMOVED, object, point: -1, other: -1, value: 0 });
+    pushEvent(sim.events, { tick: sim.tick, kind: OBJECT_REMOVED, position, object, point: -1, other: -1, value: 0 });
   }
 
   // 3. 还有点的物体：检查连通性，断开了就拆
