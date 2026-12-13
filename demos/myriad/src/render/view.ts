@@ -243,9 +243,10 @@ export class GameView {
       fx.fire(x, y, z, scale * step, dt, spread);
       const key = Math.floor(x / 2.5) * 1000 + Math.floor(z / 2.5);
       const c = cells.get(key);
-      if (c) { c.n++; } else cells.set(key, { x, y, z, n: 1 });
+      if (c) { c.n++; c.x += x; c.y = Math.max(c.y, y); c.z += z; } else cells.set(key, { x, y, z, n: 1 });
     }
-    for (const c of cells.values()) fx.light(c.x, c.y + 1.2, c.z, FIRE, Math.min(6, 1.5 + c.n * 0.7), 3.5 + Math.min(3, c.n * 0.5));
+    // 每个格子一盏火光：放在火堆重心、最高火苗上方，避免贴着表面把木构照成白色
+    for (const c of cells.values()) fx.light(c.x / c.n, c.y + 1.5, c.z / c.n, FIRE, Math.min(5, 1.4 + c.n * 0.6), 3.5 + Math.min(3, c.n * 0.5));
     for (const p of this.state.charged) {
       if (Math.random() > dt * 6) continue;
       v.pointPosition(p, this.pos);

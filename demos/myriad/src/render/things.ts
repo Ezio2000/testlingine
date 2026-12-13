@@ -1,6 +1,6 @@
 // 非地形部位点的实例化绘制。外观由材料（与关卡给出的提示）决定，状态从状态纹理读取。
 import {
-  BufferGeometry, Color, DoubleSide, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion,
+  BufferGeometry, Color, DoubleSide, FrontSide, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion,
   type Scene, type Texture, Vector3,
 } from 'three';
 import type { ShapeDesc, SimView } from '@ningine/core';
@@ -81,7 +81,7 @@ const material = (shared: SharedUniforms, spec: KindSpec, layer: number) => {
     uMode: { value: spec.mode ?? 0 },
     uTexScale: { value: spec.texScale ?? 0.9 },
   };
-  const m = new MeshStandardMaterial({ roughness: 1, metalness: spec.metal ?? 0, side: spec.double ? DoubleSide : undefined });
+  const m = new MeshStandardMaterial({ roughness: 1, metalness: spec.metal ?? 0, side: spec.double ? DoubleSide : FrontSide });
   m.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, u);
     shader.vertexShader = shader.vertexShader
@@ -177,9 +177,12 @@ const material = (shared: SharedUniforms, spec: KindSpec, layer: number) => {
         rough = mix(rough, 0.2, sa.a * 0.7);
         alb = mix(alb, vec3(0.8, 0.9, 1.0), sb.r * 0.75);
         rough = mix(rough, 0.25, sb.r * 0.8);
+        // 燃烧：表面随火势熏黑，只有斑驳的余烬发光，大件木构不会整块过曝成白色
         float flick = 0.55 + 0.45 * vnoise3(vTexPos * 4.0 + vec3(uTime * 2.7, uTime * 3.3, 0.0));
-        gEmissive += vec3(1.0, 0.36, 0.07) * sa.g * flick * 2.8;
-        gEmissive += vec3(1.0, 0.3, 0.06) * pow(sa.r, 1.4) * 2.2;
+        float embers = smoothstep(0.45, 0.8, vnoise3(vTexPos * 7.0 + vec3(0.0, uTime * 0.7, 0.0)));
+        alb *= 1.0 - sa.g * 0.6;
+        gEmissive += vec3(1.0, 0.34, 0.06) * sa.g * flick * (0.22 + embers * 1.5);
+        gEmissive += vec3(1.0, 0.3, 0.06) * pow(sa.r, 1.4) * 1.1;
         gEmissive += vec3(0.5, 0.8, 1.0) * sb.g * (0.5 + 0.5 * sin(uTime * 37.0 + vSeed * 20.0)) * 1.6;
         gEmissive += vec3(1.0) * sb.b * 1.2;
         gRough = clamp(rough, 0.04, 1.0);
