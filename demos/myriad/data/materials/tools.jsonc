@@ -1,0 +1,45 @@
+{
+  "$schema": "../../../../packages/compiler/schemas/project.json",
+  "materials": {
+    // 落石（流星雨里的天火也用它）：碾压敌人，砸碎冻住的敌人，22 秒后风化
+    "Granite": { "attributes": { "Hardness": 8, "Life": 22 }, "tags": ["Heavy"] },
+    // 滚石：玩家布置的磨盘石，永不风化；宿主在敌人靠近时把它推出去
+    "Millstone": { "attributes": { "Hardness": 8 }, "tags": ["Heavy"] },
+    // 火山弹：落地即燃，点燃周围一切可燃物
+    "Ember": { "attributes": { "Temperature": 900, "Ignition": 100, "Fuel": 5, "BurnRate": 1, "Hardness": 1 }, "tags": ["Burning", "Consumable", "FireProof"] },
+    // 霜晶：持续向 -60 度回落，冻结半径内的水和敌人；怕火，热到 3 度以上就化
+    "FrostCore": { "traits": { "Construct": { "Health": 80, "Hardness": 3 } }, "tags": ["ColdSource", "ColdProof", "Ice"] },
+    "TeslaFrame": { "traits": { "Construct": { "Health": 90, "Hardness": 7 } }, "tags": ["Conductive", "Insulated"] },
+    "TeslaCoil": { "traits": { "Construct": { "Health": 90, "Hardness": 7 } }, "tags": ["Coil", "Conductive", "Insulated"] },
+    // 火药桶：敌人成群或巨物靠近时由宿主点燃引信；火与电也能把它点着
+    "PowderKeg": { "traits": { "Volatile": { "Fuel": 0.5 } } },
+    // 火油罐：任何敌人靠近就破裂起火，向 2.2 以内猛烈放热，烧完消失
+    "FirePot": { "attributes": { "Ignition": 120, "Fuel": 7, "BurnRate": 1, "Hardness": 1 }, "tags": ["Primed", "Consumable", "Incendiary"] },
+    "Masonry": { "traits": { "Construct": { "Health": 110, "Hardness": 6 } } },
+    "WaterOrb": { "attributes": { "Life": 1.4, "Hardness": 1 }, "tags": ["Splash"] },
+    // 泉眼：源源不断地打湿 2.3 以内的一切——灭火、防火、导电、让火灵受伤
+    "Spring": { "traits": { "Construct": { "Health": 90, "Hardness": 6 } }, "tags": ["Splash", "Insulated"] },
+    "SpringWater": { "attributes": { "Hardness": 2 } },
+    // 荆棘：刺伤并缠住敌人；极易燃
+    "Bramble": { "traits": { "Tinder": { "Ignition": 210, "Fuel": 5, "BurnRate": 0.8 }, "Construct": { "Health": 70, "Hardness": 2 } }, "tags": ["Thorny", "Consumable"] },
+    // 鼓风机：每隔几秒朝一个方向吹出一阵狂风（冲量由宿主施加）
+    "FanBase": { "traits": { "Construct": { "Health": 100, "Hardness": 6 } } },
+    "FanHorn": { "traits": { "Construct": { "Health": 100, "Hardness": 7 } } },
+    // 星坠信标：敌群聚集时呼唤一颗陨星，用一次就碎
+    "Beacon": { "traits": { "Construct": { "Health": 80, "Hardness": 5 } }, "tags": ["Insulated"] },
+    // ---- 塔：底座与塔身都是造物，敌人会砸它们
+    "TowerStone": { "traits": { "Construct": { "Health": 140, "Hardness": 6 } } },
+    "Crossbow": { "traits": { "Construct": { "Health": 100, "Hardness": 5 } } },
+    "MortarBarrel": { "traits": { "Construct": { "Health": 120, "Hardness": 7 } }, "tags": ["Conductive"] },
+    "FlamerTank": { "traits": { "Construct": { "Health": 110, "Hardness": 6 } }, "tags": ["FireProof"] },
+    // 弩箭：木杆可燃——飞过火堆就成了火箭
+    "Bolt": { "traits": { "Tinder": { "Ignition": 240, "Fuel": 1.2, "BurnRate": 1 } }, "attributes": { "Life": 1.4, "Hardness": 2 }, "tags": ["Bolt", "Consumable"] },
+    // 炮弹：引信在出膛时点燃，飞行时间一到就在落点炸开
+    "Shell": { "attributes": { "Temperature": 400, "Ignition": 100, "Fuel": 1, "BurnRate": 1, "Hardness": 2 }, "tags": ["Shell", "Burning", "Consumable", "FireProof"] },
+    // 弹射板与引力石：冲量由宿主施加
+    "PadPlate": { "traits": { "Construct": { "Health": 120, "Hardness": 6 } }, "tags": ["Conductive"] },
+    "Lodestone": { "traits": { "Construct": { "Health": 150, "Hardness": 8 } }, "tags": ["Insulated"] },
+    // 陨星：宿主按下落时间设定 Fuel，落地的瞬间引爆
+    "MeteorRock": { "attributes": { "Temperature": 1400, "Ignition": 100, "Fuel": 2, "BurnRate": 1, "Hardness": 99 }, "tags": ["Cataclysm", "Burning", "Heavy", "FireProof", "Consumable"] }
+  }
+}

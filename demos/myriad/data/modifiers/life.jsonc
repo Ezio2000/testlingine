@@ -1,0 +1,30 @@
+{
+  "$schema": "../../../../packages/compiler/schemas/project.json",
+  "modifiers": {
+    "Age": {
+      "trigger": "OnTick", "target": "Self",
+      "requirements": [{ "attribute": "Life", "op": ">", "value": 0 }],
+      "effects": [{ "type": "SubtractAttribute", "attribute": "Life", "value": 1, "perSecond": true }]
+    },
+    "Expire": {
+      "trigger": "OnTick", "target": "Self",
+      "requirements": [{ "attribute": "Life", "op": "<=", "value": 0 }],
+      "effects": [{ "type": "RemovePoint" }]
+    },
+    "Perish": {
+      "trigger": "OnTick", "target": "Self",
+      "requirements": [{ "attribute": "Health", "op": "<=", "value": 0 }, { "tag": "Heart", "exists": false }],
+      "effects": [{ "type": "RemovePoint" }]
+    },
+    "StunWear": {
+      "trigger": "OnTick", "target": "Self",
+      "requirements": [{ "attribute": "Stun", "op": ">", "value": 0 }],
+      "effects": [{ "type": "SubtractAttribute", "attribute": "Stun", "value": 1, "perSecond": true }]
+    },
+    "Stunned": {
+      "trigger": "OnTick", "target": "Self",
+      "requirements": [{ "attribute": "Stun", "op": ">", "value": 0 }, { "attribute": "Speed", "exists": true }],
+      "effects": [{ "type": "ModifyAttribute", "attribute": "Speed", "operation": "AtMost", "value": 0, "stacking": "Once" }]
+    }
+  }
+}

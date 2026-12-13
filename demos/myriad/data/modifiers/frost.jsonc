@@ -1,0 +1,84 @@
+{
+  "$schema": "../../../../packages/compiler/schemas/project.json",
+  "modifiers": {
+    "Chill": {
+      "trigger": "OnTick", "target": { "type": "Nearby", "radius": 2.4 },
+      "requirements": [{ "tag": "ColdSource", "exists": true }],
+      "targetRequirements": [
+        { "attribute": "Temperature", "op": ">", "value": "self.Temperature" },
+        { "tag": "ColdProof", "exists": false }
+      ],
+      "effects": [
+        { "type": "AddAttribute", "attribute": "Temperature", "value": "0.6 * (self.Temperature - target.Temperature)", "perSecond": true }
+      ]
+    },
+    // 霜灵只冻结环境，不冻同伴
+    "WispChill": {
+      "trigger": "OnTick", "target": { "type": "Nearby", "radius": 1.7 },
+      "requirements": [{ "tag": "Wisp", "exists": true }],
+      "targetRequirements": [
+        { "tag": "Enemy", "exists": false },
+        { "attribute": "Temperature", "op": ">", "value": "self.Temperature" }
+      ],
+      "effects": [
+        { "type": "AddAttribute", "attribute": "Temperature", "value": "0.7 * (self.Temperature - target.Temperature)", "perSecond": true }
+      ]
+    },
+    "Freeze": {
+      "trigger": "OnTick", "target": "Self",
+      "requirements": [
+        { "tag": "Frozen", "exists": false },
+        { "tag": "ColdProof", "exists": false },
+        { "attribute": "Temperature", "op": "<=", "value": -10 },
+        { "any": [
+          { "tag": "Water", "exists": true },
+          { "tag": "Enemy", "exists": true },
+          { "attribute": "Wet", "op": ">=", "value": 0.3 }
+        ] }
+      ],
+      "effects": [{ "type": "AddTag", "tag": "Frozen" }]
+    },
+    // 结冰在 -10 度，解冻在 -8 度：留一点滞后，也让冰原上（气温 -6 度）冻住的东西能慢慢化开
+    "Thaw": {
+      "trigger": "OnTick", "target": "Self",
+      "requirements": [{ "tag": "Frozen", "exists": true }, { "attribute": "Temperature", "op": ">", "value": -8 }],
+      "effects": [{ "type": "RemoveTag", "tag": "Frozen" }]
+    },
+    // 冰制的东西（薄冰、霜晶）升温就化
+    "Melt": {
+      "trigger": "OnTick", "target": "Self",
+      "requirements": [{ "tag": "Ice", "exists": true }, { "attribute": "Temperature", "op": ">", "value": 3 }],
+      "effects": [{ "type": "RemovePoint" }]
+    },
+    "Chilled": {
+      "trigger": "OnTick", "target": "Self",
+      "requirements": [
+        { "attribute": "Speed", "exists": true },
+        { "attribute": "Temperature", "op": "<", "value": 2 },
+        { "tag": "ColdProof", "exists": false }
+      ],
+      "effects": [{ "type": "ModifyAttribute", "attribute": "Speed", "operation": "Multiply", "value": 0.45, "stacking": "Once" }]
+    },
+    "FrozenSolid": {
+      "trigger": "OnTick", "target": "Self",
+      "requirements": [{ "tag": "Frozen", "exists": true }, { "attribute": "Speed", "exists": true }],
+      "effects": [{ "type": "ModifyAttribute", "attribute": "Speed", "operation": "Multiply", "value": 0, "stacking": "Once" }]
+    },
+    // 冻住的敌人一碰就碎
+    "Shatter": {
+      "trigger": "OnTick", "target": { "type": "Nearby", "radius": 1.05 },
+      "requirements": [{ "tag": "Heavy", "exists": true }],
+      "targetRequirements": [{ "tag": "Frozen", "exists": true }, { "attribute": "Health", "exists": true }],
+      "effects": [{ "type": "SubtractAttribute", "attribute": "Health", "value": 500 }]
+    },
+    "ColdBite": {
+      "trigger": "OnTick", "target": "Self",
+      "requirements": [
+        { "attribute": "Health", "exists": true },
+        { "attribute": "Temperature", "op": "<", "value": -20 },
+        { "tag": "ColdProof", "exists": false }
+      ],
+      "effects": [{ "type": "SubtractAttribute", "attribute": "Health", "value": 5, "perSecond": true }]
+    }
+  }
+}

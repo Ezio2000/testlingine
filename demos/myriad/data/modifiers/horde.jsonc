@@ -1,0 +1,58 @@
+{
+  "$schema": "../../../../packages/compiler/schemas/project.json",
+  "modifiers": {
+    // 碰到心核：心核按敌人的力量受损，敌人被心核吞没
+    "Assault": {
+      "trigger": "OnTick", "target": { "type": "Nearby", "radius": 1.45 },
+      "requirements": [{ "tag": "Enemy", "exists": true }, { "attribute": "Power", "exists": true }, { "attribute": "Health", "op": ">", "value": 0 }],
+      "targetRequirements": [{ "tag": "Heart", "exists": true }, { "attribute": "Health", "exists": true }],
+      "effects": [{ "type": "SubtractAttribute", "attribute": "Health", "value": "self.Power" }]
+    },
+    "Devour": {
+      "trigger": "OnTick", "target": { "type": "Nearby", "radius": 1.45 },
+      "requirements": [{ "tag": "Heart", "exists": true }],
+      "targetRequirements": [{ "tag": "Enemy", "exists": true }],
+      "effects": [{ "type": "RemovePoint" }]
+    },
+    // 敌人撞上玩家的造物就会砸它
+    "Bash": {
+      "trigger": "OnTick", "target": { "type": "Nearby", "radius": 1.1 },
+      "requirements": [{ "tag": "Enemy", "exists": true }, { "attribute": "Power", "exists": true }, { "attribute": "Speed", "op": ">", "value": 0.05 }],
+      "targetRequirements": [{ "tag": "Structure", "exists": true }, { "attribute": "Health", "exists": true }],
+      "effects": [{ "type": "SubtractAttribute", "attribute": "Health", "value": "self.Power * 0.6", "perSecond": true }]
+    },
+    "Warcry": {
+      "trigger": "OnTick", "target": { "type": "Nearby", "radius": 3 },
+      "requirements": [{ "tag": "Drummer", "exists": true }, { "attribute": "Health", "op": ">", "value": 0 }],
+      "targetRequirements": [{ "tag": "Enemy", "exists": true }, { "attribute": "Speed", "exists": true }],
+      "effects": [{ "type": "ModifyAttribute", "attribute": "Speed", "operation": "Multiply", "value": 1.6, "stacking": "Once" }]
+    },
+    // 魔像的石块靠核心维系。核心碎了，羁绊一跳一跳地衰减，石块变成碎石
+    "CoreLink": {
+      "trigger": "OnTick", "target": "Connected",
+      "requirements": [{ "tag": "Core", "exists": true }],
+      "targetRequirements": [{ "attribute": "Bond", "exists": true }],
+      "effects": [{ "type": "SetAttribute", "attribute": "Bond", "value": 1 }]
+    },
+    "BondRelay": {
+      "trigger": "OnTick", "target": "Connected",
+      "requirements": [{ "attribute": "Bond", "op": ">", "value": 0.3 }],
+      "targetRequirements": [{ "attribute": "Bond", "op": "<", "value": "self.Bond" }],
+      "effects": [{ "type": "SetAttribute", "attribute": "Bond", "value": "self.Bond" }]
+    },
+    "Unbind": {
+      "trigger": "OnTick", "target": "Self",
+      "requirements": [{ "attribute": "Bond", "op": ">", "value": 0 }],
+      "effects": [{ "type": "SubtractAttribute", "attribute": "Bond", "value": 2, "perSecond": true }]
+    },
+    "Crumble": {
+      "trigger": "OnTick", "target": "Self",
+      "requirements": [{ "attribute": "Bond", "op": "<=", "value": 0 }, { "tag": "Enemy", "exists": true }],
+      "effects": [
+        { "type": "RemoveTag", "tag": "Enemy" },
+        { "type": "AddTag", "tag": "Debris" },
+        { "type": "SetAttribute", "attribute": "Life", "value": 3 }
+      ]
+    }
+  }
+}
