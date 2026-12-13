@@ -522,7 +522,6 @@ class App {
     let wx = 0, wz = 0, w = 0;
     const h = s.level.heart;
     for (const f of s.foes.values()) {
-      if (!f.alive) continue;
       const near = 1 / (1 + Math.hypot(f.x - h.x, f.z - h.z) * 0.08);
       wx += f.x * near; wz += f.z * near; w += near;
     }

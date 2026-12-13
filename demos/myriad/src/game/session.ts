@@ -47,7 +47,6 @@ export class Session {
   waveIndex = -1;
   nextWaveAt: number;
   state: 'playing' | 'won' | 'lost' = 'playing';
-  private readonly coreKinds = new Map<number, EnemyKind>();
   private readonly waveManager = new Waves(this);
   private readonly planner = new Planner(this);
   private readonly enemyAI = new Enemies(this);
@@ -84,11 +83,6 @@ export class Session {
     for (const s of level.surfaces) maxY = Math.max(maxY, s.y);
     this.cruise = maxY + 2.2;
     this.environment.init();
-    for (const kind of Object.keys(KINDS) as EnemyKind[]) {
-      const { points, parts } = defs.project.prefabs[KINDS[kind].prefab]!;
-      const core = points[parts.core ?? parts.body!]!;
-      this.coreKinds.set(core.material, kind);
-    }
     this.effects.observeRules();
     const plan = opts.plan ?? [];
     if (this.planning) {
@@ -125,6 +119,10 @@ export class Session {
 
   isFoeCore(point: number): boolean {
     return this.foes.has(point);
+  }
+
+  spawnEnemy(kind: EnemyKind, position: Vec3, over?: Overrides): void {
+    this.enemyAI.spawn(kind, position, over);
   }
 
   foeRadius(kind: EnemyKind): number {
@@ -180,7 +178,7 @@ export class Session {
     const v = this.view;
     for (const e of v.events) {
       if (e.kind === OBJECT_SPAWNED && e.points) {
-        if (e.requestId !== undefined) {
+        if (e.requestId !== undefined && e.requestId >= 0) {
           const i = e.requestId;
           if (this.planning) this.planner.bind(i, e.object);
           else this.deviceAI.bindDevice(i, e.points);
@@ -189,13 +187,11 @@ export class Session {
             const { parts } = this.defs.project.prefabs[TOOLS[placement.tool].prefab]!;
             if (parts.water !== undefined) this.springs.add(e.points[parts.water]!);
           }
-        }
-        if (this.planning) continue;
-        for (const core of e.points) {
-          const kind = this.coreKinds.get(v.pointMaterial[core]!);
-          if (kind) this.enemyAI.addFoe(kind, e.object, e.points, core);
+        } else if (!this.planning && (e.requestId !== undefined || this.replay)) {
+          this.enemyAI.bind(e.requestId, e.object, e.points);
         }
       } else if (e.kind === OBJECT_SPLIT) {
+        this.enemyAI.onSplit(e.object);
         v.pointPosition(e.point, this.tmp);
         this.emit({ type: 'split', x: this.tmp[0]!, y: this.tmp[1]!, z: this.tmp[2]! });
       } else if (e.kind === POINT_REMOVED && e.position) {

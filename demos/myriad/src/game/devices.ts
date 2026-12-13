@@ -99,7 +99,7 @@ export class Devices {
     v.pointPosition(d.point, p);
     let n = 0, big = false;
     for (const f of this.nearFoes(d, 1.6)) {
-      if (!f.alive || f.info.gait === 'fly' || Math.abs(f.y - p[1]!) > 1.6) continue;
+      if (f.info.gait === 'fly' || Math.abs(f.y - p[1]!) > 1.6) continue;
       const dist = Math.hypot(f.x - p[0]!, f.z - p[2]!);
       if (dist < this.radius(d)) n++;
       if (dist < 1.7 && BIG_KINDS.has(f.kind)) big = true;
@@ -159,7 +159,7 @@ export class Devices {
     let n = 0, cx = 0, cz = 0, vx = 0, vz = 0;
     let big: Foe | null = null;
     for (const f of this.nearFoes(d, 5)) {
-      if (!f.alive || Math.abs(f.y - p[1]!) > 5) continue;
+      if (Math.abs(f.y - p[1]!) > 5) continue;
       const dist = Math.hypot(f.x - p[0]!, f.z - p[2]!);
       if (dist > this.radius(d)) continue;
       n++; cx += f.x; cz += f.z; vx += f.vx; vz += f.vz;
@@ -178,7 +178,7 @@ export class Devices {
     const x = pos[0]!, y = pos[1]! + offset, z = pos[2]!;
     let best: Foe | null = null, bestD = this.radius(device);
     for (const f of this.nearFoes(device, dy + Math.abs(offset), device.head)) {
-      if (!f.alive || (ground && f.info.gait === 'fly') || Math.abs(f.y - y) > dy) continue;
+      if ((ground && f.info.gait === 'fly') || Math.abs(f.y - y) > dy) continue;
       const d = Math.hypot(f.x - x, f.z - z);
       if (d < bestD) { bestD = d; best = f; }
     }
@@ -214,7 +214,7 @@ export class Devices {
     v.pointPosition(d.head, p);
     const sx = p[0]!, sy = p[1]! + 0.6, sz = p[2]!;
     // 密度按水平距离计算，射程外和不同高度的邻居也计入。
-    const foes = [...this.session.foes.values()].filter(f => f.alive && f.info.gait !== 'fly');
+    const foes = [...this.session.foes.values()].filter(f => f.info.gait !== 'fly');
     let best: Foe | null = null, bestN = 0;
     for (const f of foes) {
       const dist = Math.hypot(f.x - sx, f.z - sz);
@@ -262,7 +262,7 @@ export class Devices {
     const dx = Math.sin(d.yaw), dz = Math.cos(d.yaw);
     let fired = false;
     for (const f of this.nearFoes(d, 1.8)) {
-      if (!f.alive || f.info.gait === 'fly' || f.y < p[1]! - 0.3 || f.y > p[1]! + 1.8) continue;
+      if (f.info.gait === 'fly' || f.y < p[1]! - 0.3 || f.y > p[1]! + 1.8) continue;
       if (Math.hypot(f.x - p[0]!, f.z - p[2]!) > this.radius(d)) continue;
       const k = Math.min(1, 2 / Math.sqrt(Math.max(0.25, f.mass)));
       this.session.impulse(f.object, f.mass * (dx * 5.5 * k - f.vx), f.mass * (9 * k - f.vy), f.mass * (dz * 5.5 * k - f.vz));
@@ -281,7 +281,7 @@ export class Devices {
     const R = this.radius(d);
     let n = 0;
     for (const f of this.nearFoes(d, 3.5)) {
-      if (!f.alive || Math.abs(f.y - p[1]!) > 3.5) continue;
+      if (Math.abs(f.y - p[1]!) > 3.5) continue;
       const rx = p[0]! - f.x, rz = p[2]! - f.z, dist = Math.hypot(rx, rz);
       if (dist > R || dist < 0.9) continue;
       const s = (0.75 * (2.2 + dist * 0.9)) / dist;

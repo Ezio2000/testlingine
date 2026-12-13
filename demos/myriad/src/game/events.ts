@@ -77,7 +77,6 @@ export class GameEvents {
     const burned = (v.hasTag(r.point, T.Burning) || v.hasTag(r.point, T.Charred)) && (v.attribute(r.point, A.Fuel) ?? 1) <= 0;
     const foe = this.session.foes.get(r.point);
     if (foe) {
-      foe.alive = false;
       this.session.foes.delete(r.point);
       this.session.foeObjects.delete(foe.object);
       // 被心核吞没的不算击杀

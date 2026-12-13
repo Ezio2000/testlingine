@@ -1,9 +1,13 @@
 import type { Session } from './session';
-import { PHYSICS_HZ, TRANSFORM_STRIDE } from '@ningine/core';
-import type { EnemyKind } from '../levels/types';
+import { PHYSICS_HZ, TRANSFORM_STRIDE, type Vec3 } from '@ningine/core';
+import { ENEMY_KINDS, type EnemyKind } from '../levels/types';
+import type { Overrides } from '../core/defs';
 import { KINDS, type KindInfo } from './kinds';
 
 const G = 9.81;
+// 非负 requestId 留给装置。负编号同时记录序号和种类，回放无需重跑波次。
+const KIND_STRIDE = 256;
+if (ENEMY_KINDS.length > KIND_STRIDE) throw new Error('敌人种类超出生成日志的编号范围');
 
 export interface Foe {
   kind: EnemyKind;
@@ -27,18 +31,38 @@ export interface Foe {
   best: number;
   bestTick: number;
   kickTick?: number;
-  alive: boolean;
 }
 
 export class Enemies {
   constructor(private readonly session: Session) {}
 
   private tmp = [0, 0, 0];
-  addFoe(kind: EnemyKind, object: number, points: readonly number[], core: number): void {
+  private serial = 0;
+
+  spawn(kind: EnemyKind, position: Vec3, over?: Overrides): void {
+    const requestId = -(this.serial++ * KIND_STRIDE + ENEMY_KINDS.indexOf(kind) + 1);
+    this.session.driver.spawn(this.session.prefab(KINDS[kind].prefab, position, over), requestId);
+  }
+
+  /** 仅旧回放缺少敌人请求编号，按当时预制体的核心材料识别。 */
+  private legacyKind(points: readonly number[]): EnemyKind | undefined {
+    const { view, defs } = this.session;
+    if (!points.some(p => view.hasTag(p, defs.tag.Enemy))) return;
+    return ENEMY_KINDS.find(kind => {
+      const prefab = defs.project.prefabs[KINDS[kind].prefab]!;
+      const i = prefab.parts.core ?? prefab.parts.body!;
+      return points[i] !== undefined && view.pointMaterial[points[i]!] === prefab.points[i]!.material;
+    });
+  }
+
+  bind(requestId: number | undefined, object: number, points: readonly number[]): void {
+    const kind = requestId === undefined ? this.legacyKind(points) : ENEMY_KINDS[(-requestId - 1) % KIND_STRIDE];
+    if (!kind) return;
     const v = this.session.view, d = this.session.defs;
     const info = KINDS[kind];
     const { parts } = d.project.prefabs[info.prefab]!;
-    if (points[parts.core ?? parts.body!] !== core) return;
+    const core = points[parts.core ?? parts.body!];
+    if (core === undefined) throw new Error('缺少敌人核心 ' + info.prefab);
     const mass = v.objectMass(object);
     const hp = v.attribute(core, d.attr.Health) ?? 1;
     const o = object * TRANSFORM_STRIDE;
@@ -49,20 +73,24 @@ export class Enemies {
       mass, born: this.session.tick, lastHop: this.session.tick, phase: Math.floor(this.session.rng.next() * 12),
       x: v.transforms[o]!, y: v.transforms[o + 1]!, z: v.transforms[o + 2]!, vx: 0, vy: 0, vz: 0,
       yaw: this.session.visualRng.range(-Math.PI, Math.PI), hp, hpMax: hp, hit: -10, grounded: false, speed: 1,
-      node: -1, best: Infinity, bestTick: this.session.tick, alive: true,
+      node: -1, best: Infinity, bestTick: this.session.tick,
     });
     this.session.emit({ type: 'spawn', kind, x: v.transforms[o]!, y: v.transforms[o + 1]!, z: v.transforms[o + 2]! });
+  }
+
+  onSplit(object: number): void {
+    for (const p of this.session.view.objectPoints(object)) {
+      const foe = this.session.foes.get(p);
+      if (!foe) continue;
+      this.session.foeObjects.delete(foe.object);
+      this.session.foeObjects.add(object);
+      foe.object = object;
+    }
   }
 
   sync(): void {
     const v = this.session.view;
     for (const foe of this.session.foes.values()) {
-      const object = v.pointObject[foe.core]!;
-      if (foe.object !== object) {
-        this.session.foeObjects.delete(foe.object);
-        this.session.foeObjects.add(object);
-        foe.object = object;
-      }
       foe.mass = v.objectMass(foe.object);
       v.pointPosition(foe.core, this.tmp);
       foe.x = this.tmp[0]!; foe.y = this.tmp[1]!; foe.z = this.tmp[2]!;
@@ -79,7 +107,7 @@ export class Enemies {
   }
 
   control(foe: Foe, tick: number): void {
-    if (!foe.alive || !this.session.view.pointAlive[foe.core]) return;
+    if (!this.session.view.pointAlive[foe.core]) return;
     const info = foe.info;
     const speed = foe.speed;
     if (speed <= 0.02) { foe.bestTick = tick; return; }
