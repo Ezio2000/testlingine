@@ -4,6 +4,7 @@ import {
   AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial,
   RingGeometry, type Scene, ShaderMaterial, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace, Vector3,
 } from 'three';
+import { TRANSFORM_STRIDE } from '@ningine/core';
 import { TOOL_ICONS } from '../ui/icons';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Session } from '../game/session';
@@ -96,7 +97,6 @@ export class Overlay {
   private feet: InstancedMesh;
   private footM = new Matrix4();
   private footC = new Color();
-  private footP = [0, 0, 0];
 
   constructor(private scene: Scene, private session: Session) {
     this.ring = new Mesh(new RingGeometry(0.93, 1, 72), new MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.75, depthWrite: false, side: DoubleSide }));
@@ -286,9 +286,8 @@ export class Overlay {
     } else {
       for (const d of s.devices) {
         if (d.tool === 'wall' || d.spent || !v.pointAlive[d.point]) continue;
-        const o = v.pointObject[d.point]!;
-        v.pointPosition(d.point, this.footP);
-        put(d.tool, t[o * 7]!, t[o * 7 + 1]!, t[o * 7 + 2]!, TOOLS[d.tool].size + 0.25);
+        const i = v.pointObject[d.point]! * TRANSFORM_STRIDE;
+        put(d.tool, t[i]!, t[i + 1]!, t[i + 2]!, TOOLS[d.tool].size + 0.25);
       }
     }
     this.feet.count = n;

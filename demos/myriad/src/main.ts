@@ -1,6 +1,6 @@
 // 万象守望：ningine 引擎的塔防演示。先布置，再观战。
 // 模拟（物理、燃烧、冰冻、导电、爆炸、坍塌）全部在 ningine 里；这里是宿主：载入、画面、界面、输入、声音。
-import { initPhysics, RAPIER_WASM_FILE, type CommandLog, type CompiledProject } from '@ningine/core';
+import { initPhysics, PHYSICS_HZ, RAPIER_WASM_FILE, type CommandLog, type CompiledProject } from '@ningine/core';
 import { Vector3 } from 'three';
 import { Defs } from './core/defs';
 import { TOOLS } from './game/kinds';
@@ -488,7 +488,7 @@ class App {
         } else {
           const slow = this.slowmo > 0 ? 0.35 : 1;
           this.slowmo -= dt;
-          s.update(dt, this.mode === 'title' ? 1 : this.speed * slow);
+          s.update(dt, this.mode === 'title' ? 1 : this.speed * slow, this.mode === 'replay' ? this.record?.tick : undefined);
         }
       }
       if (this.mode === 'title') this.attract(dt);
@@ -534,7 +534,7 @@ class App {
   private attract(dt: number): void {
     const s = this.session!, v = this.view!;
     v.rig.rotate(dt * 0.05);
-    if (s.state !== 'playing' || s.tick > 60 * 180) this.showTitle();
+    if (s.state !== 'playing' || s.tick > PHYSICS_HZ * 180) this.showTitle();
   }
 }
 

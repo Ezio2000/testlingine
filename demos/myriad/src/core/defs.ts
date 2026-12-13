@@ -1,6 +1,6 @@
 // 编译产物的名字 → 编号查询，以及构造部位点初始绑定的工具。
 // 宿主只认名字；编号由编译器按名称排序分配。
-import type { Binding, CompiledProject, ObjectDesc, PointDesc, ShapeDesc } from '@ningine/core';
+import type { Binding, CompiledProject, ObjectDesc, PointDesc, Quat, ShapeDesc, Vec3 } from '@ningine/core';
 
 export type AttrName =
   | 'Temperature' | 'Ambient' | 'Ignition' | 'Fuel' | 'BurnRate' | 'Wet' | 'Humidity' | 'Charge'
@@ -17,6 +17,7 @@ export interface Overrides {
   /** 环境：写入所有点。温度只在材料没有特别指定时跟随气候。 */
   climate?: { ambient: number; humidity: number };
   addTags?: TagName[];
+  hpScale?: number;
 }
 
 export class Defs {
@@ -24,8 +25,6 @@ export class Defs {
   readonly tag: Record<TagName, number>;
   readonly mat: Record<string, number>;
   readonly matName: string[];
-  readonly matTags: Set<number>[];
-  readonly defaults: (number | null)[];
 
   constructor(readonly project: CompiledProject) {
     const d = project.definitions;
@@ -33,8 +32,6 @@ export class Defs {
     this.tag = Object.fromEntries(d.tags.map((t, i) => [t, i])) as Record<TagName, number>;
     this.mat = Object.fromEntries(d.materials.map((m, i) => [m.name, i]));
     this.matName = d.materials.map(m => m.name);
-    this.matTags = d.materials.map(m => new Set(m.tags));
-    this.defaults = d.attributes.map(a => a.default);
     for (const name of ['Health', 'Speed', 'Charge', 'Temperature', 'Burning', 'Enemy'] as const) {
       if ((this.attr as Record<string, number>)[name] === undefined && (this.tag as Record<string, number>)[name] === undefined) {
         throw new Error('数据缺少 ' + name);
@@ -48,28 +45,25 @@ export class Defs {
     return id;
   }
 
-  materialHasTag(material: number, tag: TagName): boolean {
-    return this.matTags[material]!.has(this.tag[tag]);
-  }
-
   materialValue(material: number, attr: AttrName): number | null {
     return this.project.definitions.materials[material]!.values[this.attr[attr]] ?? null;
   }
 
   /** 以材料（或已有绑定）为基础，叠加覆盖，得到一个合法的初始绑定。 */
-  bind(material: number, over: Overrides = {}, base?: Binding): Binding {
+  private bind(material: number, over: Overrides, base?: Binding): Binding {
     const defs = this.project.definitions;
     const src = base ?? defs.materials[material]!;
-    const values = src.values.slice() as (number | null)[];
-    const tags = new Set(src.tags);
+    const values = src.values.slice();
+    const hp = values[this.attr.Health];
+    if (over.hpScale !== undefined && hp != null) values[this.attr.Health] = hp * over.hpScale;
     if (over.climate) {
       const { ambient, humidity } = over.climate;
       values[this.attr.Ambient] = ambient;
       const temp = values[this.attr.Temperature];
-      if (temp === this.defaults[this.attr.Temperature]) values[this.attr.Temperature] = ambient;
-      // 火焰、熔岩、霜晶这类自带状态的东西不受潮
+      if (temp === defs.attributes[this.attr.Temperature]!.default) values[this.attr.Temperature] = ambient;
+      // 按材料判断防潮，保留花岗岩等材料在预制体中被点燃前的环境湿度。
       const dry = ['Burning', 'HeatSource', 'Lava', 'Cataclysm', 'ColdSource', 'Splash']
-        .some(t => tags.has(this.tag[t as TagName]));
+        .some(t => defs.materials[material]!.tags.includes(this.tag[t as TagName]));
       if (!dry) {
         values[this.attr.Humidity] = Math.max(values[this.attr.Humidity] ?? 0, humidity);
         values[this.attr.Wet] = Math.max(values[this.attr.Wet] ?? 0, humidity * 0.9);
@@ -80,34 +74,21 @@ export class Defs {
       const def = defs.attributes[id]!;
       values[id] = Math.min(def.max ?? Infinity, Math.max(def.min ?? -Infinity, value!));
     }
-    for (const t of over.addTags ?? []) tags.add(this.tag[t]);
-    return { values, tags: [...tags] };
+    const tags = over.addTags ? [...new Set([...src.tags, ...over.addTags.map(t => this.tag[t])])] : src.tags;
+    return { values, tags };
   }
 
-  point(material: string, shape: ShapeDesc, position: readonly [number, number, number], over?: Overrides,
-    rotation?: readonly [number, number, number, number]): PointDesc {
-    const m = this.material(material);
-    const p: PointDesc = { shape, position, material: m, initial: this.bind(m, over) };
-    return rotation ? { ...p, rotation } : p;
+  point(material: string, shape: ShapeDesc, position: Vec3, over?: Overrides, rotation?: Quat): PointDesc {
+    const id = this.material(material);
+    return { shape, position, rotation, material: id, initial: over && this.bind(id, over) };
   }
 
-  /** 复制预制体并应用覆盖。预制体的部位点已经带有编译期的初始绑定。 */
-  prefab(name: string, position: readonly [number, number, number], over: Overrides = {},
-    perPoint?: (index: number, material: string) => Overrides | undefined): ObjectDesc {
+  /** 保留编译好的连接、形状和部位绑定，只覆盖关卡相关的值。 */
+  prefab(name: string, position: Vec3, over?: Overrides): ObjectDesc {
     const src = this.project.prefabs[name];
     if (!src) throw new Error('未知预制体 ' + name);
-    return {
-      position,
-      fixed: src.fixed,
-      connections: src.connections,
-      points: src.points.map((p, i) => {
-        const extra = perPoint?.(i, this.matName[p.material]!);
-        const merged: Overrides = extra ? {
-          climate: over.climate, attrs: { ...over.attrs, ...extra.attrs }, addTags: [...(over.addTags ?? []), ...(extra.addTags ?? [])],
-        } : over;
-        return { ...p, initial: this.bind(p.material, merged, p.initial) };
-      }),
-    };
+    const points = over ? src.points.map(p => ({ ...p, initial: this.bind(p.material, over, p.initial) })) : src.points;
+    return { ...src, position, points };
   }
 }
 

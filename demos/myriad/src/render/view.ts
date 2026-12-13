@@ -118,11 +118,10 @@ export class GameView {
       ...this.shared, uGlow: { value: new Color(theme.night ? '#7ad8ff' : '#ff7a2a') },
       uBed: { value: new Color(theme.water.deep).lerp(new Color('#ffffff'), 0.35) },
     } as never);
-    this.things = new Things(scene, level, theme, this.textures, this.shared, session.pointMat);
-    for (const k of ['SlimeGel', 'GoblinHide', 'OgreHide', 'BeetleShell', 'BatWing', 'ImpFlame', 'WispFrost', 'DrummerHide', 'GolemCore', 'WyvernBody', 'TitanCore']) this.things.skip.add(k);
+    this.things = new Things(scene, level, theme, this.textures, this.shared);
     this.liquids = new Liquids(level, theme, scene, this.shared.uState, this.shared.uTime, this.sunDir);
-    this.grass = new Grass(level, scene, this.shared, { a: theme.foliage.a, b: theme.layers.Grass?.colors[2] ?? theme.foliage.b },
-      stage.quality === 'low' ? 2 : stage.quality === 'medium' ? 4 : 6, session.pointMat);
+    this.grass = new Grass(session, scene, this.shared, { a: theme.foliage.a, b: theme.layers.Grass?.colors[2] ?? theme.foliage.b },
+      stage.quality === 'low' ? 2 : stage.quality === 'medium' ? 4 : 6);
     this.creatures = new Creatures(scene, this.shared);
     this.fx = new Fx(scene, stage.quality, stage.camera);
     this.heart = new HeartView(scene, level, theme.night ? '#7affe0' : '#5ff0d8');
@@ -139,7 +138,7 @@ export class GameView {
   bind(session: Session): void {
     this.off();
     this.session = session;
-    this.things.rebind(session.pointMat);
+    this.things.rebind();
     this.creatures.reset();
     this.overlay.bind(session);
     this.state.update(session.view, this.defs, 0);
@@ -341,7 +340,7 @@ export class GameView {
 
   /** 持续特效：燃烧点的火焰、带电点的电火花、霜晶的寒气、熔岩、心核与裂隙 */
   private emitters(dt: number, time: number): void {
-    const v = this.session.view, fx = this.fx, pm = this.session.pointMat;
+    const v = this.session.view, fx = this.fx;
     const burning = this.state.burning;
     const step = burning.length > 90 ? burning.length / 90 : 1;
     const cells = new Map<number, { x: number; y: number; z: number; n: number }>();
@@ -350,7 +349,7 @@ export class GameView {
       if (!v.pointAlive[p]) continue;
       v.pointPosition(p, this.pos);
       const shape = v.pointShape(p);
-      const mat = pm[p] ?? '';
+      const mat = this.session.materialAt(p);
       let x = this.pos[0]!, y = this.pos[1]!, z = this.pos[2]!;
       let scale = 1, spread = 0.4;
       if (shape.kind === 'box') { y += shape.hy; spread = Math.min(1.0, Math.max(shape.hx, shape.hz) * 1.6); scale = Math.min(1.6, 0.35 + (shape.hx + shape.hz) * 0.6); }
@@ -372,7 +371,7 @@ export class GameView {
     if (v.pointCount !== this.springScan) {
       this.springScan = v.pointCount;
       this.springs.length = 0;
-      for (let p = this.session.level.pointCount; p < v.pointCount; p++) if (pm[p] === 'SpringWater') this.springs.push(p);
+      for (let p = this.session.level.pointCount; p < v.pointCount; p++) if (this.session.materialAt(p) === 'SpringWater') this.springs.push(p);
     }
     for (const p of this.springs) {
       if (!v.pointAlive[p] || Math.random() > dt * 26) continue;
@@ -469,8 +468,8 @@ export class GameView {
       this.aimShown.set(d.head, next);
       if (d.tool !== 'gust') this.things.aim.set(d.head, next);
     }
-    this.things.update(s.view, s.driver.prev, s.alpha);
-    if (s.planning) this.creatures.preview(this.foePreview(), time, s.level.heart.pedestal);
+    this.things.update(s);
+    if (s.planning) this.creatures.preview(s, this.foePreview(), time, s.level.heart.pedestal);
     else this.creatures.update(s, time, this.state.hit);
     this.heart.hp = s.heartHp / s.heartMax;
     this.heart.update(time, dt);

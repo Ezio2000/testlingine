@@ -8,35 +8,16 @@
 
 import { existsSync, watch } from 'node:fs';
 import { copyFile, mkdir, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
 import { compileProject, readProject } from '@ningine/compiler';
+import { buildEngine } from './engine.mjs';
 
 const here = join(dirname(fileURLToPath(import.meta.url)), '..');
-const root = join(here, '../..');
 const out = join(here, 'dist');
 const vendor = join(here, 'vendor/node_modules');
-const rapierDir = join(root, 'node_modules/@dimforge/rapier3d-deterministic');
-const WASM_FILE = 'rapier_wasm3d_bg.wasm';
 const serve = process.argv.includes('--serve');
-
-if (!existsSync(join(vendor, 'three'))) {
-  console.error('缺少 three：请先运行 npm ci --prefix demos/myriad/vendor');
-  process.exit(1);
-}
-
-// 与 scripts/build.mjs 相同：Rapier 的 wasm 由平台层实例化后注入（见 packages/core/physics.ts）
-function rapierWasmPlugin() {
-  return {
-    name: 'rapier-wasm',
-    setup(build) {
-      build.onLoad({ filter: /[\\/]rapier3d-deterministic[\\/]rapier_wasm3d\.js$/ }, () => (
-        { contents: 'export * from "./rapier_wasm3d_bg.js";', loader: 'js' }
-      ));
-    },
-  };
-}
 
 async function compileData() {
   const data = compileProject(readProject(join(here, 'data')));
@@ -46,6 +27,13 @@ async function compileData() {
   console.log(`数据 ✓ ${d.attributes.length} 属性 · ${d.tags.length} 标签 · ${d.materials.length} 材料 · ${d.modifiers.length} 规律 · ${Object.keys(data.prefabs).length} 预制体`);
 }
 
+await compileData();
+if (process.argv.includes('--data')) process.exit(0);
+if (!existsSync(join(vendor, 'three'))) {
+  console.error('缺少 three：请先运行 npm ci --prefix demos/myriad/vendor');
+  process.exit(1);
+}
+const { alias, wasm } = await buildEngine();
 const options = {
   entryPoints: { game: join(here, 'src/main.ts') },
   bundle: true,
@@ -59,19 +47,24 @@ const options = {
   logLevel: 'info',
   nodePaths: [vendor],
   define: { DEV: String(serve) },
-  plugins: [rapierWasmPlugin()],
+  alias,
 };
 
-await compileData();
-if (process.argv.includes('--data')) process.exit(0);
 await copyFile(join(here, 'index.html'), join(out, 'index.html'));
-await copyFile(join(rapierDir, WASM_FILE), join(out, WASM_FILE));
+await copyFile(wasm, join(out, basename(wasm)));
 
 if (!serve) {
   await esbuild.build(options);
 } else {
   const context = await esbuild.context(options);
   await context.watch();
+  // esbuild 监听的是独立核心的产物。引擎源码改动时先更新这份产物。
+  let engineTimer;
+  watch(new URL('.', import.meta.resolve('@ningine/core')), (_, path) => {
+    if (path && !path.endsWith('.ts')) return;
+    clearTimeout(engineTimer);
+    engineTimer = setTimeout(() => buildEngine().catch(error => console.error(error.message)), 100);
+  });
   let timer;
   watch(join(here, 'data'), { recursive: true }, (_, path) => {
     if (path && !path.endsWith('.jsonc')) return;

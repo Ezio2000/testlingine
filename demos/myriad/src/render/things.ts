@@ -3,7 +3,9 @@ import {
   BufferGeometry, Color, DoubleSide, FrontSide, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion,
   type Scene, type Texture, Vector3,
 } from 'three';
-import type { ShapeDesc, SimView } from '@ningine/core';
+import type { Session } from '../game/session';
+import { interpolate } from './transform';
+import { TRANSFORM_STRIDE, type ShapeDesc } from '@ningine/core';
 import type { Theme } from '../levels/themes';
 import type { BuiltLevel } from '../levels/types';
 import { NOISE, TRIPLANAR } from './glsl';
@@ -269,12 +271,10 @@ export class Things {
   private m = new Matrix4();
   private o = new Matrix4();
   private q = new Quaternion();
-  private q2 = new Quaternion();
   private v = new Vector3();
   private s = new Vector3();
-  private local = new Float32Array(7);
+  private local = new Float32Array(TRANSFORM_STRIDE);
   /** 由其他模块绘制的点（敌人核心、心核） */
-  skip = new Set<string>();
   /** 会转向目标的部位：点 → 朝向（绕竖轴），只用于画面 */
   readonly aim = new Map<number, number>();
   private aimQ = new Quaternion();
@@ -282,7 +282,7 @@ export class Things {
   private aimS = new Vector3();
   private aimP = [0, 0, 0];
 
-  constructor(private scene: Scene, private level: BuiltLevel, theme: Theme, private textures: TextureSet, private shared: SharedUniforms, private pointMat: string[]) {
+  constructor(private scene: Scene, private level: BuiltLevel, theme: Theme, private textures: TextureSet, private shared: SharedUniforms) {
     this.specs = specs(theme);
     this.terrainPoints = new Uint8Array(level.pointCount + 1);
     for (const c of level.columns) {
@@ -293,9 +293,9 @@ export class Things {
     for (const l of level.liquids) this.terrainPoints[l.point] = 1;
   }
 
-  private kindName(point: number, shape: ShapeDesc): string | null {
-    const mat = this.pointMat[point] ?? '';
-    if (this.skip.has(mat)) return null;
+  private kindName(session: Session, point: number, shape: ShapeDesc): string | null {
+    if (session.isFoeCore(point)) return null;
+    const mat = session.materialAt(point);
     const hint = point < this.level.pointCount ? this.level.hints.get(point) : undefined;
     switch (mat) {
       case 'Granite': case 'Millstone': return 'boulder';
@@ -357,31 +357,20 @@ export class Things {
     return b;
   }
 
-  update(view: SimView, prev: Float32Array, alpha: number): void {
-    const t = view.transforms;
-    const first = this.level.objectCount === 0 ? 0 : 0;
-    for (let o = first; o < view.objectCount; o++) {
+  update(session: Session): void {
+    const view = session.view;
+    for (let o = 0; o < view.objectCount; o++) {
       if (!view.objectAlive(o)) continue;
       const pts = view.objectPoints(o);
       if (!pts.length) continue;
       const p0 = pts[0]!;
       if (p0 < this.terrainPoints.length && this.terrainPoints[p0]) continue;
-      // 插值
-      const i = o * 7;
-      const valid = i + 6 < prev.length && (prev[i + 3] !== 0 || prev[i + 4] !== 0 || prev[i + 5] !== 0 || prev[i + 6] !== 0);
-      const a = valid ? alpha : 1;
-      this.v.set(
-        valid ? prev[i]! + (t[i]! - prev[i]!) * a : t[i]!,
-        valid ? prev[i + 1]! + (t[i + 1]! - prev[i + 1]!) * a : t[i + 1]!,
-        valid ? prev[i + 2]! + (t[i + 2]! - prev[i + 2]!) * a : t[i + 2]!,
-      );
-      this.q.set(t[i + 3]!, t[i + 4]!, t[i + 5]!, t[i + 6]!);
-      if (valid && a < 1) { this.q2.set(prev[i + 3]!, prev[i + 4]!, prev[i + 5]!, prev[i + 6]!); this.q2.slerp(this.q, a); this.q.copy(this.q2); }
+      interpolate(session, o, this.v, this.q);
       this.o.compose(this.v, this.q, this.s.set(1, 1, 1));
       for (const p of pts) {
         let batch = this.kindOf[p];
         if (batch === undefined) {
-          const name = this.kindName(p, view.pointShape(p));
+          const name = this.kindName(session, p, view.pointShape(p));
           batch = name ? this.batch(name) : null;
           this.kindOf[p] = batch;
         }
@@ -417,8 +406,7 @@ export class Things {
   }
 
   /** 换成另一局的点表：各点的外观缓存作废，批次与材质沿用 */
-  rebind(pointMat: string[]): void {
-    this.pointMat = pointMat;
+  rebind(): void {
     this.kindOf = [];
     this.localOf = [];
     this.aim.clear();

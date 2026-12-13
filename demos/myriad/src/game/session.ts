@@ -3,14 +3,17 @@
 // 从头新建一局，装置在第 0 步生成，之后全部自行运作，玩家只需观看。
 // 宿主只做两件事：读只读视图、下命令（生成、冲量、移除）。伤害、燃烧、冻结、导电、爆炸
 // 全由 data/ 里的规律决定。回放模式下不下任何命令，只按日志重放，画面由同样的状态推导。
-import type { CommandLog, ObjectDesc, SimEvent } from '@ningine/core';
-import { OBJECT_SPLIT } from '@ningine/core';
+import {
+  matches, OBJECT_SPLIT, PHYSICS_DT, PHYSICS_HZ, PHYSICS_STEPS_PER_RULE_STEP, POINT_REMOVED,
+  RULE_DT, TRANSFORM_STRIDE, type CommandLog, type ObjectDesc, type Quat, type Vec3,
+} from '@ningine/core';
+import { quatY } from '../levels/builder';
 import { Defs, descMass, shapeMass } from '../core/defs';
 import type { Overrides } from '../core/defs';
-import { Driver, STEP, type RemovedPoint } from '../core/driver';
+import { Driver, type RemovedPoint } from '../core/driver';
 import { Rng } from '../core/rng';
 import type { BuiltLevel, EnemyKind, ToolId } from '../levels/types';
-import { BIG_KINDS, CORE_KIND, KINDS, TOOLS, type KindInfo } from './kinds';
+import { BIG_KINDS, KINDS, TOOLS, type KindInfo } from './kinds';
 import { Nav } from './nav';
 
 const G = 9.81;
@@ -44,7 +47,6 @@ export interface Foe {
   info: KindInfo;
   object: number;
   core: number;
-  points: number[];
   wings: number[];
   mass: number;
   born: number;
@@ -96,13 +98,11 @@ export interface SessionOptions {
 }
 
 /** 鼓风机：每 3 秒吹一次 */
-const FAN_PERIOD = 180;
+const FAN_PERIOD = 3 * PHYSICS_HZ;
 /** 引力石：每 2.5 秒吸一次 */
-const WELL_PERIOD = 150;
+const WELL_PERIOD = 2.5 * PHYSICS_HZ;
 /** 有可转动部位的装置（预制体里排在底座后面的那个点） */
 const HEADED = new Set<ToolId>(['ballista', 'mortar', 'flamer', 'gust']);
-/** 预制体里会被宿主当成固定物体的材料（运行中生成的物体按第一个部位点的材料推断） */
-const FIXED_SPAWN = new Set(['Bramble', 'Spring', 'FanBase', 'Beacon', 'TowerStone', 'PadPlate', 'Lodestone']);
 
 export class Session {
   readonly driver: Driver;
@@ -116,14 +116,9 @@ export class Session {
   waveIndex = -1;
   nextWaveAt: number;
   state: 'playing' | 'won' | 'lost' = 'playing';
-  /** 点编号 → 材料名（含运行中生成的点） */
-  readonly pointMat: string[] = [];
-  objFixed = new Uint8Array(256);
-  private knownObjects = 0;
-  private fromSplit = new Set<number>();
-  private knownPoints = 0;
+  private readonly coreKinds = new Map<number, EnemyKind>();
   private pending: Pending[] = [];
-  /** 规划沙盘里的布置，与生成的物体一一对应 */
+  /** 按生成顺序保存布置，沙盘中可修改。 */
   readonly placements: Placement[] = [];
   private placedObjects: number[] = [];
   /** 布置每变一次加一（叠加层据此重画范围圈） */
@@ -131,16 +126,12 @@ export class Session {
   /** 开战后的装置（画面读它们的瞄准方向） */
   readonly devices: Device[] = [];
   private listeners: ((e: GameEvent) => void)[] = [];
-  private spawnedObjects = 0;
-  private spawnedPoints = 0;
   private acc = 0;
   private sink = new Map<number, number>();
-  private coils = new Set<number>();
-  private coilCharge = new Map<number, number>();
+  private arcs = new Map<number, Int32Array>();
   private burning = new Uint8Array(256);
   private frozen = new Uint8Array(256);
   private found = new Set<string>();
-  private endAt = -1;
   private hazardAt: number[] = [];
   private cruise: number;
   private tmp = [0, 0, 0];
@@ -161,21 +152,19 @@ export class Session {
     for (const s of level.surfaces) maxY = Math.max(maxY, s.y);
     this.cruise = maxY + 2.2;
     for (const h of level.spec.hazards ?? []) this.hazardAt.push(h.start);
-    // 关卡物体：固定与否来自场景数据
-    level.scene.objects.forEach((o, i) => this.setFixed(i, o.fixed ?? false));
-    this.classify();
+    for (const kind of Object.keys(KINDS) as EnemyKind[]) {
+      const core = defs.project.prefabs[KINDS[kind].prefab]!.points[0]!;
+      this.coreKinds.set(core.material, kind);
+    }
+    this.observeArcs();
     const plan = opts.plan ?? [];
     if (this.planning) {
       for (const p of plan) this.spawnPlacement(p);
       this.settle();
     } else {
-      // 开战：布置在第 0 步按顺序生成；物体与部位点的编号因此是确定的（回放时同样推得出）
-      let point = level.pointCount;
-      plan.forEach((p, i) => {
-        if (!this.replay) this.driver.command({ type: 'spawn', desc: this.placementDesc(p) });
-        this.devices.push({ tool: p.tool, point, head: HEADED.has(p.tool) ? point + 1 : point, yaw: p.yaw, aim: p.yaw, phase: (i * 47) % FAN_PERIOD, ready: 0, spent: false });
-        point += defs.project.prefabs[TOOLS[p.tool].prefab]!.points.length;
-      });
+      // 回放里的布置来自日志，物体生成后再从视图绑定装置的部位点。
+      if (!this.replay) for (const p of plan) this.driver.spawn(this.placementDesc(p));
+      this.placements.push(...plan);
       this.stats.devices = plan.length;
       this.refreshObstacles();
       this.nav.update(this.driver.view);
@@ -183,9 +172,9 @@ export class Session {
   }
 
   get view() { return this.driver.view; }
-  get tick() { return this.driver.tick; }
-  get time() { return this.driver.tick * STEP; }
-  get alpha() { return this.acc / STEP; }
+  get tick() { return this.view.tick; }
+  get time() { return this.view.tick * PHYSICS_DT; }
+  get alpha() { return this.acc / PHYSICS_DT; }
   get waves() { return this.level.spec.waves.length; }
   get betweenWaves() { return this.pending.length === 0 && this.waveIndex < this.waves - 1; }
 
@@ -201,43 +190,49 @@ export class Session {
     this.emit({ type: 'discovery', key });
   }
 
-  private setFixed(o: number, fixed: boolean): void {
-    if (o >= this.objFixed.length) {
-      const n = new Uint8Array(Math.max(o + 1, this.objFixed.length * 2));
-      n.set(this.objFixed);
-      this.objFixed = n;
-    }
-    this.objFixed[o] = fixed ? 1 : 0;
+  isFoeCore(point: number): boolean {
+    return this.coreKinds.has(this.view.pointMaterial[point]!);
+  }
+
+  foeRadius(kind: EnemyKind): number {
+    const info = KINDS[kind];
+    if (info.radius !== undefined) return info.radius;
+    const shape = this.defs.project.prefabs[info.prefab]!.points[0]!.shape;
+    if (shape.kind !== 'sphere') throw new Error('缺少导航半径 ' + kind);
+    return shape.radius;
+  }
+
+  materialAt(point: number): string {
+    return this.defs.matName[this.view.pointMaterial[point]!]!;
   }
 
   // ------------------------------------------------------------------ 推进
 
-  /** 按真实时间推进，返回本帧走了几步。 */
-  update(dt: number, speed: number): number {
+  /** 按真实时间推进，倍速回放的最后一帧精确停在记录步。 */
+  update(dt: number, speed: number, stopTick = Infinity): number {
     this.acc += Math.min(dt, 0.1) * speed;
     let steps = 0;
     const max = Math.ceil(5 * speed);
-    while (this.acc >= STEP && steps < max) {
+    while (this.acc >= PHYSICS_DT && steps < max && this.tick < stopTick) {
       this.step();
-      this.acc -= STEP;
+      this.acc -= PHYSICS_DT;
       steps++;
     }
-    if (this.acc > STEP) this.acc = STEP * 0.99;
+    if (this.tick === stopTick) this.acc = PHYSICS_DT;
+    else if (this.acc > PHYSICS_DT) this.acc = PHYSICS_DT * 0.99;
     return steps;
   }
 
   step(): void {
-    this.spawnedObjects = 0;
-    this.spawnedPoints = 0;
-    this.driver.step({
-      before: tick => this.before(tick),
-      after: (tick, events, removed, rule) => this.after(tick, events, removed, rule),
-    });
+    if (!this.replay) this.before(this.tick);
+    const firstObject = this.view.objectCount, firstPoint = this.view.pointCount;
+    const rule = this.driver.step();
+    this.after(firstObject, firstPoint, rule);
   }
 
   private before(tick: number): void {
     if (this.state !== 'playing') return;
-    const t = tick * STEP;
+    const t = this.time;
     // 波次
     if (this.waveIndex < this.waves - 1 && this.pending.length === 0 && t >= this.nextWaveAt) this.startWave();
     while (this.pending.length && this.pending[0]!.at <= tick) this.spawnFoe(this.pending.shift()!);
@@ -249,29 +244,41 @@ export class Session {
     for (const foe of this.foes.values()) this.control(foe, tick);
   }
 
-  private after(tick: number, events: readonly SimEvent[], removed: readonly RemovedPoint[], rule: boolean): void {
-    const v = this.view;
-    // 拆分出的新物体继承固定属性
-    for (const e of events) {
+  private after(firstObject: number, firstPoint: number, rule: boolean): void {
+    const v = this.view, tick = v.tick;
+    if (tick === 1) {
+      this.placements.forEach((p, i) => {
+        const points = v.objectPoints(firstObject + i);
+        const point = points[0]!, head = HEADED.has(p.tool) ? points[1]! : point;
+        this.devices.push({ tool: p.tool, point, head, yaw: p.yaw, aim: p.yaw, phase: (i * 47) % FAN_PERIOD, ready: 0, spent: false });
+      });
+    }
+    for (const e of v.events) {
       if (e.kind === OBJECT_SPLIT) {
-        this.setFixed(e.object, this.objFixed[e.other] === 1);
-        this.fromSplit.add(e.object);
         const p = this.tmp;
         v.pointPosition(e.point, p);
         this.emit({ type: 'split', x: p[0]!, y: p[1]!, z: p[2]! });
       }
     }
-    this.classify();
-    for (const r of removed) this.onRemoved(r);
+    // 拆分沿用旧部位点。只把这一物理步生成的新核心登记为敌人。
+    for (let o = firstObject; o < v.objectCount; o++) {
+      const points = v.objectPoints(o), core = points[0];
+      if (core === undefined || core < firstPoint) continue;
+      const kind = this.coreKinds.get(v.pointMaterial[core]!);
+      if (kind) this.addFoe(kind, o, points);
+    }
+    for (const e of v.events) {
+      if (e.kind === POINT_REMOVED) this.onRemoved(this.driver.removedPoint(e));
+    }
     // 估计敌人速度、朝向
     const t = v.transforms, prev = this.driver.prev;
     for (const foe of this.foes.values()) {
-      const o = foe.object * 7;
+      const o = foe.object * TRANSFORM_STRIDE;
       foe.x = t[o]!; foe.y = t[o + 1]!; foe.z = t[o + 2]!;
       if (prev[o + 3] !== 0 || prev[o + 6] !== 0) {
-        foe.vx = (t[o]! - prev[o]!) / STEP;
-        foe.vy = (t[o + 1]! - prev[o + 1]!) / STEP;
-        foe.vz = (t[o + 2]! - prev[o + 2]!) / STEP;
+        foe.vx = (t[o]! - prev[o]!) / PHYSICS_DT;
+        foe.vy = (t[o + 1]! - prev[o + 1]!) / PHYSICS_DT;
+        foe.vz = (t[o + 2]! - prev[o + 2]!) / PHYSICS_DT;
       }
       const sp = Math.hypot(foe.vx, foe.vz);
       if (sp > 0.25) {
@@ -282,51 +289,45 @@ export class Session {
       }
     }
     if (rule) this.ruleTick(tick);
-    // 回放时不跑 before：装置逻辑在这里走一遍，只为同步特效（命令在回放里不会下达）
+    // 回放只更新装置特效，Driver 忽略宿主命令。
     if (this.replay && this.state === 'playing') this.devicesTick(tick);
   }
 
-  /** 新出现的物体：登记材料，识别敌人、雷塔 */
-  private classify(): void {
-    const v = this.view;
-    for (let p = this.knownPoints; p < v.pointCount; p++) this.pointMat[p] = this.defs.matName[v.pointMaterial[p]!]!;
-    this.knownPoints = v.pointCount;
-    if (this.burning.length < v.pointCount) {
-      const grow = (a: Uint8Array) => { const n = new Uint8Array(v.pointCount * 2); n.set(a); return n; };
-      this.burning = grow(this.burning);
-      this.frozen = grow(this.frozen);
-    }
-    for (let o = this.knownObjects; o < v.objectCount; o++) {
-      const pts = v.objectPoints(o);
-      if (!pts.length) continue;
-      const mat = this.pointMat[pts[0]!]!;
-      const spawned = o >= this.level.objectCount && !this.fromSplit.has(o);
-      // 运行中生成的物体：荆棘、泉眼、鼓风机、信标和落雷是固定的，其余都是动态的（回放时也能这样推断）
-      if (spawned) this.setFixed(o, FIXED_SPAWN.has(mat) || (mat === 'TeslaCoil' && pts.length === 1));
-      const kind = CORE_KIND.get(mat);
-      if (kind && spawned) this.addFoe(kind, o, [...pts]);
-      for (const p of pts) {
-        if (this.pointMat[p] !== 'TeslaCoil') continue;
-        this.coils.add(p);
-        // 落雷带着寿命出生：视为刚放过电
-        this.coilCharge.set(p, v.hasAttribute(p, this.defs.attr.Life) ? 100 : 0);
+  /** Arc 的来源条件与空间查询复用引擎。只缓存候选点，规律提交后再按最终电量绘制。 */
+  private observeArcs(): void {
+    const arc = this.defs.project.definitions.modifiers.find(m => m.name === 'Arc');
+    if (!arc || typeof arc.target !== 'object') throw new Error('缺少范围规律 Arc');
+    const radius = arc.target.radius + 0.1; // 电弧特效略宽于作用范围
+    const source = { all: arc.requirements };
+    let nearby = new Int32Array(0);
+    this.driver.observe({ name: 'ArcFlash', step: ctx => {
+      this.arcs.clear();
+      for (let i = 0; i < ctx.activeCount; i++) {
+        const c = ctx.activeAt(i);
+        if (!matches(ctx, source, c)) continue;
+        if (nearby.length < this.view.pointCount) nearby = new Int32Array(this.view.pointCount);
+        const n = ctx.nearby(c, radius, nearby);
+        this.arcs.set(c, nearby.slice(0, n));
       }
-    }
-    this.knownObjects = v.objectCount;
-    this.fromSplit.clear();
+    } });
   }
 
-  private addFoe(kind: EnemyKind, object: number, points: number[]): void {
+  private mass(object: number): number {
+    let mass = 0;
+    for (const p of this.view.objectPoints(object)) mass += shapeMass(this.view.pointShape(p));
+    return mass;
+  }
+
+  private addFoe(kind: EnemyKind, object: number, points: readonly number[]): void {
     const v = this.view, d = this.defs;
     const info = KINDS[kind];
-    let mass = 0;
-    for (const p of points) mass += shapeMass(v.pointShape(p));
+    const mass = this.mass(object);
     const core = points[0]!;
     const hp = v.attribute(core, d.attr.Health) ?? 1;
-    const o = object * 7;
+    const o = object * TRANSFORM_STRIDE;
     this.foes.set(core, {
-      kind, info, object, core, points,
-      wings: points.filter(p => this.pointMat[p] === 'WyvernWing'),
+      kind, info, object, core,
+      wings: points.filter(p => this.materialAt(p) === 'WyvernWing'),
       mass, born: this.tick, lastHop: this.tick, phase: Math.floor(this.rng.next() * 12),
       x: v.transforms[o]!, y: v.transforms[o + 1]!, z: v.transforms[o + 2]!, vx: 0, vy: 0, vz: 0,
       yaw: this.rng.range(-Math.PI, Math.PI), hp, hpMax: hp, hit: -10, grounded: false, speed: 1,
@@ -336,7 +337,7 @@ export class Session {
   }
 
   private onRemoved(r: RemovedPoint): void {
-    const mat = this.pointMat[r.point] ?? '';
+    const mat = this.materialAt(r.point);
     const v = this.view, T = this.defs.tag, A = this.defs.attr;
     // 烧尽的那一步，BurnOut 已把 Burning 换成 Charred，BurnAway 随后移除了这个点
     const burned = (v.hasTag(r.point, T.Burning) || v.hasTag(r.point, T.Charred)) && (v.attribute(r.point, A.Fuel) ?? 1) <= 0;
@@ -366,7 +367,7 @@ export class Session {
       this.emit({ type: 'explosion', x: r.x, y: r.y, z: r.z, radius, big });
       if (!this.replay) this.blast(r.x, r.y, r.z, radius, big ? 16 : shell ? 7 : 10, r.object);
       this.recentBlasts.push(this.tick);
-      this.recentBlasts = this.recentBlasts.filter(t => this.tick - t < 60);
+      this.recentBlasts = this.recentBlasts.filter(t => this.tick - t < PHYSICS_HZ);
       if (this.recentBlasts.length >= 3) this.discover('chain');
     }
     if (mat === 'Levistone') this.discover('levitator');
@@ -379,7 +380,7 @@ export class Session {
   // ------------------------------------------------------------------ 规律步之后的检查（10 Hz）
 
   private ruleTick(tick: number): void {
-    const v = this.view, d = this.defs, A = d.attr, T = d.tag;
+    const v = this.view, A = this.defs.attr, T = this.defs.tag;
     this.foeObjects.clear();
     for (const f of this.foes.values()) this.foeObjects.add(f.object);
     // 心核
@@ -392,6 +393,11 @@ export class Session {
       if (h < foe.hp - 0.5) foe.hit = tick;
       foe.hp = h;
       foe.speed = v.attribute(foe.core, A.Speed) ?? 1;
+    }
+    if (this.burning.length < v.pointCount) {
+      const grow = (a: Uint8Array) => { const n = new Uint8Array(v.pointCount * 2); n.set(a); return n; };
+      this.burning = grow(this.burning);
+      this.frozen = grow(this.frozen);
     }
     // 状态变化：着火、结冰（用于声音与提示）
     let burningNow = 0, liveWater = 0;
@@ -412,39 +418,28 @@ export class Session {
       }
       this.frozen[p] = f;
       if (v.hasTag(p, T.Water) && (v.attribute(p, A.Charge) ?? 0) > 30) liveWater++;
-      if (v.hasTag(p, T.Crust) && this.pointMat[p] === 'Lava') this.discover('crust');
+      if (v.hasTag(p, T.Crust) && this.materialAt(p) === 'Lava') this.discover('crust');
     }
     this.stats.peakBurning = Math.max(this.stats.peakBurning, burningNow);
     if (burningNow > 24) this.discover('wildfire');
     if (liveWater > 3) this.discover('shockwater');
-    // 雷塔放电：线圈电量从满跌到零 → 找出刚被电到 90 的点
-    for (const c of this.coils) {
-      if (!v.pointAlive[c]) { this.coils.delete(c); continue; }
-      const now = v.attribute(c, A.Charge) ?? 0;
-      const before = this.coilCharge.get(c) ?? 0;
-      this.coilCharge.set(c, now);
-      if (before > 80 && now < 20) {
-        v.pointPosition(c, this.tmp);
-        const [cx, cy, cz] = this.tmp as [number, number, number];
-        const targets: [number, number, number][] = [];
-        const q = [0, 0, 0];
-        for (let p = 0; p < v.pointCount && targets.length < 24; p++) {
-          if (!v.pointAlive[p] || p === c) continue;
-          const ch = v.attribute(p, A.Charge) ?? 0;
-          if (ch < 60) continue;
-          v.pointPosition(p, q);
-          if (Math.hypot(q[0]! - cx, q[1]! - cy, q[2]! - cz) <= 3.3) targets.push([q[0]!, q[1]!, q[2]!]);
-        }
-        this.emit({ type: 'arc', x: cx, y: cy, z: cz, targets });
+    for (const [c, candidates] of this.arcs) {
+      if (!v.pointAlive[c]) continue;
+      const targets: [number, number, number][] = [];
+      for (const p of candidates) {
+        if (!v.pointAlive[p] || (v.attribute(p, A.Charge) ?? 0) < 60) continue;
+        const pos: [number, number, number] = [0, 0, 0];
+        v.pointPosition(p, pos);
+        targets.push(pos);
+        if (targets.length === 24) break;
       }
+      v.pointPosition(c, this.tmp);
+      this.emit({ type: 'arc', x: this.tmp[0]!, y: this.tmp[1]!, z: this.tmp[2]!, targets });
     }
-    if (this.replay) {
-      if (this.driver.replayDone && this.foes.size === 0 && this.endAt < 0) this.endAt = this.time;
-      return;
-    }
+    if (this.replay) return;
     this.sinkAndFall();
     // 每半秒：重建障碍与流场
-    if (tick % 30 === 0) {
+    if (tick % (PHYSICS_HZ / 2) === 0) {
       this.refreshObstacles();
       this.nav.update(v);
     }
@@ -457,7 +452,6 @@ export class Session {
 
   private finish(won: boolean): void {
     this.state = won ? 'won' : 'lost';
-    this.endAt = this.time;
     this.emit({ type: 'end', won });
   }
 
@@ -465,8 +459,8 @@ export class Session {
   private sinkAndFall(): void {
     const v = this.view, t = v.transforms;
     for (let o = 0; o < v.objectCount; o++) {
-      if (!v.objectAlive(o) || this.objFixed[o]) continue;
-      const y = t[o * 7 + 1]!, x = t[o * 7]!, z = t[o * 7 + 2]!;
+      if (!v.objectAlive(o) || this.driver.isFixed(o)) continue;
+      const y = t[o * TRANSFORM_STRIDE + 1]!, x = t[o * TRANSFORM_STRIDE]!, z = t[o * TRANSFORM_STRIDE + 2]!;
       if (y < this.level.killY) {
         this.driver.command({ type: 'remove', object: o });
         continue;
@@ -478,11 +472,11 @@ export class Session {
         this.emit({ type: 'splash', x, y: liquid.level - 0.2, z, lava: false });
         continue;
       }
-      if (this.isFoeObject(o)) continue;
+      if (this.foeObjects.has(o)) continue;
       if (liquid && (liquid.kind === 'deep' || liquid.kind === 'lava') && y < liquid.level + 0.9) {
         const frozen = this.view.hasTag(liquid.point, this.defs.tag.Frozen) || this.view.hasTag(liquid.point, this.defs.tag.Crust);
         if (frozen || !v.pointAlive[liquid.point]) { this.sink.delete(o); continue; }
-        const s = (this.sink.get(o) ?? 0) + 0.1;
+        const s = (this.sink.get(o) ?? 0) + RULE_DT;
         this.sink.set(o, s);
         if (s > 0.7) {
           this.driver.command({ type: 'remove', object: o });
@@ -505,7 +499,6 @@ export class Session {
   }
 
   private foeObjects = new Set<number>();
-  private isFoeObject(o: number): boolean { return this.foeObjects.has(o); }
 
   /** 动态物体（敌人除外）登记为导航障碍 */
   private refreshObstacles(): void {
@@ -515,12 +508,12 @@ export class Session {
     for (let o = 0; o < v.objectCount; o++) {
       if (!v.objectAlive(o) || this.foeObjects.has(o)) continue;
       const pts = v.objectPoints(o);
-      const fixed = this.objFixed[o] === 1;
+      const fixed = this.driver.isFixed(o);
       // 关卡里的固定物体已经在静态导航里处理过；动态的和玩家造的固定物体（荆棘）在这里登记
       if (fixed && o < this.level.objectCount) continue;
       for (const pt of pts) {
         if (v.hasTag(pt, T.Debris) || v.hasTag(pt, T.Enemy)) continue;
-        const mat = this.pointMat[pt]!;
+        const mat = this.materialAt(pt);
         if (mat === 'Plank' || mat === 'Beam' || mat === 'Ember' || mat === 'WaterOrb' || mat === 'Bolt' || mat === 'Shell') continue;
         const s = v.pointShape(pt);
         const r = s.kind === 'sphere' ? s.radius : Math.max(s.hx, s.hz);
@@ -551,29 +544,21 @@ export class Session {
       const count = Math.max(1, Math.round(g.count * swarm)), every = g.every / Math.sqrt(swarm);
       for (let k = 0; k < count; k++) {
         const rift = g.rift ?? pool[(cursor++) % pool.length]!.i;
-        this.pending.push({ at: now + Math.round(((g.delay ?? 0) + k * every) * 60), kind: g.kind, rift });
+        this.pending.push({ at: now + Math.round(((g.delay ?? 0) + k * every) * PHYSICS_HZ), kind: g.kind, rift });
       }
     }
     this.pending.sort((a, b) => a.at - b.at);
     const last = this.pending.length ? this.pending[this.pending.length - 1]!.at : now;
-    this.nextWaveAt = last * STEP + this.level.spec.pause;
+    this.nextWaveAt = last * PHYSICS_DT + this.level.spec.pause;
     this.emit({ type: 'wave', index: this.waveIndex, total: this.waves });
   }
 
-  private climateOver(): Overrides { return { climate: this.level.spec.climate }; }
-
-  private spawn(desc: ObjectDesc): { object: number; first: number } {
-    const v = this.view;
-    const object = v.objectCount + this.spawnedObjects;
-    const first = v.pointCount + this.spawnedPoints;
-    this.spawnedObjects++;
-    this.spawnedPoints += desc.points.length;
-    this.driver.command({ type: 'spawn', desc });
-    return { object, first };
+  private prefab(name: string, position: Vec3, over?: Overrides): ObjectDesc {
+    return this.defs.prefab(name, position, { climate: this.level.spec.climate, ...over });
   }
 
   private impulse(object: number, ix: number, iy: number, iz: number): void {
-    const t = this.view.transforms, o = object * 7;
+    const t = this.view.transforms, o = object * TRANSFORM_STRIDE;
     if (!Number.isFinite(ix + iy + iz)) return;
     this.driver.command({ type: 'impulse', object, ix, iy, iz, px: t[o]!, py: t[o + 1]!, pz: t[o + 2]! });
   }
@@ -583,12 +568,9 @@ export class Session {
     const info = KINDS[p.kind];
     const scale = this.level.spec.hpScale;
     const jx = this.rng.range(-0.5, 0.5), jz = this.rng.range(-0.5, 0.5);
-    const y = rift.air ? rift.y : rift.y + info.radius + 0.2;
-    const desc = this.defs.prefab(info.prefab, [rift.x + jx, y, rift.z + jz], this.climateOver(), (_, mat) => {
-      const hp = this.defs.materialValue(this.defs.material(mat), 'Health');
-      return hp !== null ? { attrs: { Health: hp * scale } } : undefined;
-    });
-    this.spawn(desc);
+    const y = rift.air ? rift.y : rift.y + this.foeRadius(p.kind) + 0.2;
+    const desc = this.prefab(info.prefab, [rift.x + jx, y, rift.z + jz], { hpScale: scale });
+    this.driver.spawn(desc);
   }
 
   // ------------------------------------------------------------------ 敌人控制
@@ -601,26 +583,26 @@ export class Session {
     if (speed <= 0.02) {
       // 长时间动弹不得（冻住、电晕）也算卡住，只是宽限更久
       foe.frozenFor = (foe.frozenFor ?? 0) + 1;
-      if (foe.frozenFor < 60 * 45) foe.bestTick = tick;
+      if (foe.frozenFor < PHYSICS_HZ * 45) foe.bestTick = tick;
     } else foe.frozenFor = 0;
-    if (tick - foe.bestTick > 60 * 30 && tick % 30 === 0) {
+    if (tick - foe.bestTick > PHYSICS_HZ * 30 && tick % (PHYSICS_HZ / 2) === 0) {
       this.driver.command({ type: 'remove', object: foe.object });
       this.emit({ type: 'devoured', x: foe.x, y: foe.y, z: foe.z, kind: foe.kind });
       foe.bestTick = tick;
       return;
     }
     if (info.gait === 'fly') {
-      if ((tick + foe.phase) % 6 !== 0) return;
+      if ((tick + foe.phase) % PHYSICS_STEPS_PER_RULE_STEP !== 0) return;
       const wingsOk = foe.wings.every(w => this.view.pointAlive[w] === 1);
       if (speed <= 0.02 || !wingsOk) return; // 冻住、被电晕、翅膀烧掉：掉下去
       this.fly(foe, speed);
       return;
     }
     if (speed <= 0.02) return;
-    const interval = Math.round(info.interval * 60);
+    const interval = Math.round(info.interval * PHYSICS_HZ);
     if (tick - foe.lastHop < interval) return;
     // 是否着地：身体正下方的射线
-    const r = info.radius;
+    const r = this.foeRadius(foe.kind);
     const hit = { body: -1, distance: 0 };
     const down = this.view.raycast(foe.x, foe.y - r * 0.98 - 0.02, foe.z, 0, -1, 0, 1.5, hit);
     const gap = down ? hit.distance : 99;
@@ -647,7 +629,7 @@ export class Session {
     const len = Math.hypot(dx, dz) || 1;
     dx /= len; dz /= len;
     // 卡住 4 秒以上就使劲跳一下（每 2 秒最多一次）；这个计时与“消散”用的进展计时分开
-    const stuck = tick - foe.bestTick > 240 && tick - (foe.kickTick ?? -999) > 120;
+    const stuck = tick - foe.bestTick > 4 * PHYSICS_HZ && tick - (foe.kickTick ?? -999) > 2 * PHYSICS_HZ;
     if (stuck) foe.kickTick = tick;
     const vH = info.speed * Math.min(2, speed) * (stuck ? 1.3 : 1);
     const ground = foe.y - r - gap;
@@ -677,7 +659,7 @@ export class Session {
     const k = 0.5;
     this.impulse(foe.object,
       m * (dx * vH - foe.vx) * k,
-      m * ((vyDes - foe.vy) * k + G * 0.1),
+      m * ((vyDes - foe.vy) * k + G * RULE_DT),
       m * (dz * vH - foe.vz) * k);
   }
 
@@ -685,13 +667,12 @@ export class Session {
 
   /** 装置的生成描述：物体原点在地面上，绕竖轴转 yaw */
   placementDesc(p: Placement): ObjectDesc {
-    const desc = this.defs.prefab(TOOLS[p.tool].prefab, [p.x, p.y + 0.02, p.z], this.climateOver());
-    const h = p.yaw / 2;
-    return { ...desc, rotation: [0, Math.sin(h), 0, Math.cos(h)] };
+    const desc = this.prefab(TOOLS[p.tool].prefab, [p.x, p.y + 0.02, p.z]);
+    return { ...desc, rotation: quatY(p.yaw) };
   }
 
   private spawnPlacement(p: Placement): void {
-    const { object } = this.spawn(this.placementDesc(p));
+    const object = this.driver.spawn(this.placementDesc(p));
     this.placements.push({ ...p });
     this.placedObjects.push(object);
   }
@@ -737,11 +718,8 @@ export class Session {
 
   /** 规划沙盘：执行命令、只走一步物理（不跑规律，什么都不会烧起来），再重算障碍和路线 */
   settle(): void {
-    this.spawnedObjects = 0;
-    this.spawnedPoints = 0;
     this.driver.settle();
     this.planVersion++;
-    this.classify();
     this.refreshObstacles();
     this.nav.update(this.view);
   }
@@ -801,7 +779,7 @@ export class Session {
 
   private devicesTick(tick: number): void {
     if (this.state !== 'playing') return;
-    const scan = tick % 6 === 0;
+    const scan = tick % PHYSICS_STEPS_PER_RULE_STEP === 0;
     for (const d of this.devices) {
       if (d.spent || tick < d.ready || !this.view.pointAlive[d.point]) continue;
       if (d.tool === 'gust') { if ((tick + d.phase) % FAN_PERIOD === 0) this.fanGust(d); continue; }
@@ -830,10 +808,10 @@ export class Session {
     }
     if (n < 3 && !big) return;
     // 换成一只已经点着、引信极短的同样的桶
-    const o = v.pointObject[d.point]!, t = v.transforms, i = o * 7;
-    const desc = this.defs.prefab('PowderKeg', [t[i]!, t[i + 1]!, t[i + 2]!], { ...this.climateOver(), attrs: { Fuel: 0.45, Temperature: 700 }, addTags: ['Burning'] });
+    const o = v.pointObject[d.point]!, t = v.transforms, i = o * TRANSFORM_STRIDE;
+    const desc = this.prefab(TOOLS.keg.prefab, [t[i]!, t[i + 1]!, t[i + 2]!], { attrs: { Fuel: 0.45, Temperature: 700 }, addTags: ['Burning'] });
     this.driver.command({ type: 'remove', object: o });
-    this.spawn({ ...desc, rotation: [t[i + 3]!, t[i + 4]!, t[i + 5]!, t[i + 6]!] });
+    this.driver.spawn({ ...desc, rotation: [t[i + 3]!, t[i + 4]!, t[i + 5]!, t[i + 6]!] });
     d.spent = true;
     this.emit({ type: 'fuse', x: p[0]!, y: p[1]!, z: p[2]! });
   }
@@ -841,18 +819,13 @@ export class Session {
   /** 滚石：停稳时，4.5 米内同一高度附近有敌人，就朝最近的那个滚过去 */
   private rollerCheck(d: Device, tick: number): void {
     const v = this.view, p = this.tmp, t = v.transforms, prev = this.driver.prev;
-    const o = v.pointObject[d.point]!, i = o * 7;
+    const o = v.pointObject[d.point]!, i = o * TRANSFORM_STRIDE;
     if (i + 2 < prev.length) {
-      const sp = Math.hypot(t[i]! - prev[i]!, t[i + 1]! - prev[i + 1]!, t[i + 2]! - prev[i + 2]!) / STEP;
+      const sp = Math.hypot(t[i]! - prev[i]!, t[i + 1]! - prev[i + 1]!, t[i + 2]! - prev[i + 2]!) / PHYSICS_DT;
       if (sp > 0.8) return;
     }
     v.pointPosition(d.point, p);
-    let best: Foe | null = null, bestD = 4.5;
-    for (const f of this.foes.values()) {
-      if (!f.alive || f.info.gait === 'fly' || Math.abs(f.y - p[1]!) > 1.8) continue;
-      const dist = Math.hypot(f.x - p[0]!, f.z - p[2]!);
-      if (dist < bestD) { bestD = dist; best = f; }
-    }
+    const best = this.nearest(p[0]!, p[1]!, p[2]!, TOOLS.boulder.radius, 1.8, true);
     if (!best) return;
     // 瞄准敌人半秒后的位置
     const tx = best.x + best.vx * 0.5 - p[0]!, tz = best.z + best.vz * 0.5 - p[2]!;
@@ -866,21 +839,20 @@ export class Session {
   /** 鼓风机：朝风口方向的一个扇形里，所有动态物体被推开、掀起 */
   private fanGust(d: Device): void {
     const v = this.view, t = v.transforms, p = this.tmp;
-    const horn = d.point + 1;
+    const horn = d.head;
     v.pointPosition(v.pointAlive[horn] ? horn : d.point, p);
     const ox = p[0]!, oy = p[1]!, oz = p[2]!;
     const dx = Math.sin(d.yaw), dz = Math.cos(d.yaw);
     const L = TOOLS.gust.radius;
     const self = v.pointObject[d.point];
     for (let o = 0; o < v.objectCount; o++) {
-      if (o === self || !v.objectAlive(o) || this.objFixed[o]) continue;
-      const rx = t[o * 7]! - ox, ry = t[o * 7 + 1]! - oy, rz = t[o * 7 + 2]! - oz;
+      if (o === self || !v.objectAlive(o) || this.driver.isFixed(o)) continue;
+      const rx = t[o * TRANSFORM_STRIDE]! - ox, ry = t[o * TRANSFORM_STRIDE + 1]! - oy, rz = t[o * TRANSFORM_STRIDE + 2]! - oz;
       const along = rx * dx + rz * dz;
       if (along < 0.1 || along > L || ry < -2.5 || ry > 3.5) continue;
       const side = Math.abs(rx * dz - rz * dx);
       if (side > 0.7 + along * 0.32) continue;
-      let m = 0;
-      for (const q of v.objectPoints(o)) m += shapeMass(v.pointShape(q));
+      const m = this.mass(o);
       const k = 8 * (1 - (along / L) * 0.45) / Math.max(1, Math.sqrt(m * 1.2));
       this.impulse(o, m * dx * k, m * k * 0.32, m * dz * k);
     }
@@ -936,9 +908,8 @@ export class Session {
     const yaw = Math.atan2(dx, dz), pitch = Math.atan2(vy, Math.hypot(vx, vz));
     // 箭从弩臂前方出膛，不和塔身重叠
     const ox = sx + (dx / h) * 1.0, oz = sz + (dz / h) * 1.0;
-    const desc = { ...this.defs.prefab('Bolt', [ox, sy, oz], this.climateOver()), rotation: yawPitch(yaw, pitch) };
-    const { object } = this.spawn(desc);
-    this.impulse2(object, desc, vx, vy, vz);
+    const desc = { ...this.prefab('Bolt', [ox, sy, oz]), rotation: yawPitch(yaw, pitch) };
+    this.launch(desc, vx, vy, vz);
     d.aim = yaw;
     d.ready = tick + 54;
     this.emit({ type: 'shot', tool: 'ballista', x: ox, y: sy, z: oz, tx, ty, tz });
@@ -963,9 +934,8 @@ export class Session {
     const tx = best.x + best.vx * T * 0.85, tz = best.z + best.vz * T * 0.85;
     const ty = this.groundAt(tx, tz, best.y + 2) ?? best.y;
     const vx = (tx - sx) / T, vz = (tz - sz) / T, vy = (ty + 0.2 - sy + 0.5 * G * T * T) / T;
-    const desc = this.defs.prefab('Shell', [sx, sy, sz], { ...this.climateOver(), attrs: { Fuel: T + 0.04 } });
-    const { object } = this.spawn(desc);
-    this.impulse2(object, desc, vx, vy, vz);
+    const desc = this.prefab('Shell', [sx, sy, sz], { attrs: { Fuel: T + 0.04 } });
+    this.launch(desc, vx, vy, vz);
     d.aim = Math.atan2(tx - sx, tz - sz);
     d.ready = tick + 162;
     this.emit({ type: 'shot', tool: 'mortar', x: sx, y: sy, z: sz, tx, ty, tz });
@@ -980,17 +950,12 @@ export class Session {
     if (!f) return;
     const dx = f.x - sx, dz = f.z - sz, h = Math.hypot(dx, dz) || 1;
     d.aim = Math.atan2(dx, dz);
-    const over = this.climateOver();
     for (let k = 0; k < 2; k++) {
       const a = (this.rng.next() - 0.5) * 0.4, c = Math.cos(a), s = Math.sin(a);
       const ux = (dx / h) * c - (dz / h) * s, uz = (dx / h) * s + (dz / h) * c;
       const speed = 6.5 + this.rng.next() * 2.5;
-      const desc: ObjectDesc = {
-        position: [sx + ux * 0.78, sy + 0.05, sz + uz * 0.78],
-        points: [this.defs.point('Ember', { kind: 'sphere', radius: 0.13 }, [0, 0, 0], { ...over, attrs: { Fuel: 0.6, Life: 0.7 } })],
-      };
-      const { object } = this.spawn(desc);
-      this.impulse2(object, desc, ux * speed, (f.y - sy) * 0.6 + 1.4, uz * speed);
+      const desc = this.prefab('FlameJet', [sx + ux * 0.78, sy + 0.05, sz + uz * 0.78]);
+      this.launch(desc, ux * speed, (f.y - sy) * 0.6 + 1.4, uz * speed);
     }
     d.ready = tick + 1;
     this.emit({ type: 'shot', tool: 'flamer', x: sx, y: sy, z: sz, tx: f.x, ty: f.y, tz: f.z });
@@ -1038,33 +1003,32 @@ export class Session {
     const sx = x - 9, sy = y + 24, sz = z - 5;
     const vx = (x - sx) / T, vz = (z - sz) / T;
     const vy = (y + 0.85 - sy + 0.5 * G * T * T) / T;
-    const desc = this.defs.prefab('Meteor', [sx, sy, sz], { ...this.climateOver(), attrs: { Fuel: T + 0.05 } });
-    const { object } = this.spawn(desc);
-    this.impulse2(object, desc, vx, vy, vz);
+    const desc = this.prefab('Meteor', [sx, sy, sz], { attrs: { Fuel: T + 0.05 } });
+    this.launch(desc, vx, vy, vz);
   }
 
   /** 给刚生成的物体一个初速度（冲量 = 质量 × 速度） */
-  private impulse2(object: number, desc: ObjectDesc, vx: number, vy: number, vz: number): void {
+  private launch(desc: ObjectDesc, vx: number, vy: number, vz: number): void {
+    const object = this.driver.spawn(desc);
     const m = descMass(desc);
     this.driver.command({ type: 'impulse', object, ix: m * vx, iy: m * vy, iz: m * vz, px: desc.position[0], py: desc.position[1], pz: desc.position[2] });
   }
 
-  /** 爆炸与狂风：给范围内的动态物体径向冲量 */
-  private blast(x: number, y: number, z: number, radius: number, power: number, skip: number, wind = false): void {
+  /** 爆炸：给范围内的动态物体径向冲量 */
+  private blast(x: number, y: number, z: number, radius: number, power: number, skip: number): void {
     const v = this.view, t = v.transforms;
     for (let o = 0; o < v.objectCount; o++) {
-      if (o === skip || !v.objectAlive(o) || this.objFixed[o]) continue;
-      const ox = t[o * 7]!, oy = t[o * 7 + 1]!, oz = t[o * 7 + 2]!;
+      if (o === skip || !v.objectAlive(o) || this.driver.isFixed(o)) continue;
+      const ox = t[o * TRANSFORM_STRIDE]!, oy = t[o * TRANSFORM_STRIDE + 1]!, oz = t[o * TRANSFORM_STRIDE + 2]!;
       let dx = ox - x, dy = oy - y, dz = oz - z;
       const dist = Math.hypot(dx, dy, dz);
       if (dist > radius) continue;
       const len = dist || 1;
       dx /= len; dy /= len; dz /= len;
-      dy = Math.max(dy, 0) + (wind ? 0.55 : 0.75);
+      dy = Math.max(dy, 0) + 0.75;
       const n = Math.hypot(dx, dy, dz);
       const k = Math.pow(1 - dist / radius, 0.6) * power;
-      let m = 0;
-      for (const p of v.objectPoints(o)) m += shapeMass(v.pointShape(p));
+      const m = this.mass(o);
       // 重物不会飞得像轻物一样远
       const vel = k / Math.max(1, Math.sqrt(m * 1.2));
       this.impulse(o, m * vel * dx / n, m * vel * dy / n, m * vel * dz / n);
@@ -1079,28 +1043,18 @@ export class Session {
       if (t < this.hazardAt[i]!) return;
       this.hazardAt[i] = t + h.every * this.rng.range(0.7, 1.3);
       const L = this.level;
-      const over = this.climateOver();
       if (h.kind === 'lavabomb') {
         const vents = L.decor.filter(dc => dc.kind === 'vent');
         const vent = vents.length ? this.rng.pick(vents) : { x: L.width / 2, y: 2, z: L.depth / 2 };
         for (let k = 0; k < 2; k++) {
-          const desc: ObjectDesc = {
-            position: [vent.x, vent.y + 1, vent.z],
-            points: [d(this.defs, 'Ember', 0.3, over, { Fuel: 4 })],
-          };
-          const { object } = this.spawn(desc);
+          const desc = this.prefab('LavaBomb', [vent.x, vent.y + 1, vent.z]);
           const ang = this.rng.range(0, Math.PI * 2), sp = this.rng.range(2.5, 6);
-          this.impulse2(object, desc, Math.cos(ang) * sp, this.rng.range(7, 10), Math.sin(ang) * sp);
+          this.launch(desc, Math.cos(ang) * sp, this.rng.range(7, 10), Math.sin(ang) * sp);
         }
       } else if (h.kind === 'starfall') {
         const x = this.rng.range(2, L.width - 2), z = this.rng.range(2, L.depth - 2);
-        const desc: ObjectDesc = {
-          position: [x - 4, 22, z - 3],
-          points: [this.defs.point('Granite', { kind: 'sphere', radius: 0.45 }, [0, 0, 0],
-            { ...over, attrs: { Fuel: 5, BurnRate: 1, Ignition: 100, Temperature: 900, Life: 14 }, addTags: ['Burning', 'Consumable'] })],
-        };
-        const { object } = this.spawn(desc);
-        this.impulse2(object, desc, 3, -10, 2.2);
+        const desc = this.prefab('Starfall', [x - 4, 22, z - 3]);
+        this.launch(desc, 3, -10, 2.2);
       } else if (h.kind === 'lightning') {
         // 落雷：瞬间出现又消失的线圈点，放一次电
         const foes = [...this.foes.values()];
@@ -1108,11 +1062,7 @@ export class Session {
         const x = target ? target.x + this.rng.range(-1, 1) : this.rng.range(1, L.width - 1);
         const z = target ? target.z + this.rng.range(-1, 1) : this.rng.range(1, L.depth - 1);
         const gy = this.groundAt(x, z) ?? 0;
-        this.spawn({
-          position: [x, gy + 0.4, z], fixed: true,
-          points: [this.defs.point('TeslaCoil', { kind: 'sphere', radius: 0.05 }, [0, 0, 0],
-            { ...over, attrs: { Charge: 100, Life: 0.25 } })],
-        });
+        this.driver.spawn(this.prefab('Lightning', [x, gy + 0.4, z]));
         this.emit({ type: 'lightning', x, y: gy, z });
       }
     });
@@ -1124,12 +1074,8 @@ export class Session {
   }
 }
 
-function d(defs: Defs, mat: string, r: number, over: Overrides, attrs: Overrides['attrs']) {
-  return defs.point(mat, { kind: 'sphere', radius: r }, [0, 0, 0], { ...over, attrs });
-}
-
 /** 先绕竖轴转 yaw、再抬头 pitch 的四元数（局部 +z 指向前方） */
-function yawPitch(yaw: number, pitch: number): [number, number, number, number] {
+function yawPitch(yaw: number, pitch: number): Quat {
   const cy = Math.cos(yaw / 2), sy = Math.sin(yaw / 2), cp = Math.cos(-pitch / 2), sp = Math.sin(-pitch / 2);
   return [cy * sp, sy * cp, -sy * sp, cy * cp];
 }

@@ -3,7 +3,7 @@ import {
   BufferAttribute, BufferGeometry, Color, DoubleSide, InstancedBufferAttribute, InstancedMesh, Matrix4,
   MeshStandardMaterial, Quaternion, type Scene, type Texture, Vector3,
 } from 'three';
-import type { BuiltLevel } from '../levels/types';
+import type { Session } from '../game/session';
 import { NOISE } from './glsl';
 import { STATE_GLSL } from './state';
 
@@ -33,14 +33,14 @@ function tuftGeometry(): BufferGeometry {
 export class Grass {
   mesh?: InstancedMesh;
 
-  constructor(level: BuiltLevel, scene: Scene, shared: { uState: { value: Texture }; uTime: { value: number } }, colors: { a: string; b: string }, density: number, pointMat: string[]) {
+  constructor(session: Session, scene: Scene, shared: { uState: { value: Texture }; uTime: { value: number } }, colors: { a: string; b: string }, density: number) {
+    const { level, view, defs } = session;
     const items: { x: number; y: number; z: number; point: number; s: number; r: number }[] = [];
     let seed = 1;
     const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
     for (const c of level.columns) {
       if (!c || !c.cap || c.capPoint < 0) continue;
-      if (c.cap !== 'Grass' && c.cap !== 'DryGrass' && c.cap !== 'Moss') continue;
-      void pointMat;
+      if (!view.hasTag(c.capPoint, defs.tag.Grass)) continue;
       const n = Math.round(density * (c.cap === 'Moss' ? 0.6 : 1) * (0.6 + rnd() * 0.8));
       for (let i = 0; i < n; i++) {
         items.push({ x: c.x + 0.08 + rnd() * 0.84, y: c.top, z: c.z + 0.08 + rnd() * 0.84, point: c.capPoint, s: 0.7 + rnd() * 0.7, r: rnd() * Math.PI * 2 });

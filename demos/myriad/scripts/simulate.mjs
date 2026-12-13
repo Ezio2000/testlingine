@@ -9,18 +9,17 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as esbuild from 'esbuild';
 import { compileProject, readProject } from '@ningine/compiler';
+import { buildEngine } from './engine.mjs';
 
 const here = join(dirname(fileURLToPath(import.meta.url)), '..');
-const root = join(here, '../..');
 const out = join(here, 'dist/test/headless.mjs');
 await mkdir(dirname(out), { recursive: true });
+const { alias, wasm } = await buildEngine();
 await esbuild.build({
   entryPoints: [join(here, 'src/headless.ts')], bundle: true, format: 'esm', platform: 'neutral',
   mainFields: ['module', 'main'], target: 'es2022', outfile: out, logLevel: 'warning',
   nodePaths: [join(here, 'vendor/node_modules')], define: { DEV: 'false' },
-  plugins: [{ name: 'rapier-wasm', setup(b) {
-    b.onLoad({ filter: /[\\/]rapier3d-deterministic[\\/]rapier_wasm3d\.js$/ }, () => ({ contents: 'export * from "./rapier_wasm3d_bg.js";', loader: 'js' }));
-  } }],
+  alias,
 });
 if (process.argv.includes('--trace')) globalThis.TRACE = true;
 const { runHeadless } = await import(pathToFileURL(out).href);
@@ -32,5 +31,4 @@ const seed = value('--seed', 1);
 const levels = args.filter((a, i) => !a.startsWith('--') && !['--minutes', '--search', '--seed'].includes(args[i - 1]));
 const mode = tries > 0 ? 'search' : args.includes('--idle') ? 'idle' : 'solution';
 const project = compileProject(readProject(join(here, 'data')));
-const wasm = readFileSync(join(root, 'node_modules/@dimforge/rapier3d-deterministic/rapier_wasm3d_bg.wasm'));
-await runHeadless(project, wasm, { levels, mode, tries, minutes, seed, log: s => console.log(s) });
+await runHeadless(project, readFileSync(wasm), { levels, mode, tries, minutes, seed, log: s => console.log(s) });

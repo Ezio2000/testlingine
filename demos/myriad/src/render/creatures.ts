@@ -6,6 +6,7 @@ import {
   type Scene, SphereGeometry, type Texture, TorusGeometry, Vector3, type BufferGeometry as BG,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { interpolate } from './transform';
 import type { Foe, Session } from '../game/session';
 import { KINDS } from '../game/kinds';
 import type { EnemyKind } from '../levels/types';
@@ -136,7 +137,6 @@ function model(kind: EnemyKind): BG {
   return g;
 }
 
-const ROLLERS = new Set<EnemyKind>(['beetle', 'golem', 'titan']);
 
 class Herd {
   mesh: InstancedMesh;
@@ -164,7 +164,6 @@ export class Creatures {
   private barData: InstancedBufferAttribute;
   private m = new Matrix4();
   private q = new Quaternion();
-  private q2 = new Quaternion();
   private v = new Vector3();
   private s = new Vector3();
   private up = new Vector3(0, 1, 0);
@@ -267,30 +266,18 @@ export class Creatures {
   }
 
   update(session: Session, time: number, hit: Map<number, number>): void {
-    const view = session.view, t = view.transforms, prev = session.driver.prev, alpha = session.alpha;
+    const view = session.view;
     for (const h of this.herds.values()) h.count = 0;
     let bars = 0;
     for (const foe of session.foes.values()) {
       if (!view.pointAlive[foe.core]) continue;
       const h = this.herd(foe.kind);
       if (h.count >= 64) continue;
-      const o = foe.object * 7;
-      const valid = o + 6 < prev.length && (prev[o + 6] !== 0 || prev[o + 3] !== 0);
-      const a = valid ? alpha : 1;
-      this.v.set(
-        valid ? prev[o]! + (t[o]! - prev[o]!) * a : t[o]!,
-        valid ? prev[o + 1]! + (t[o + 1]! - prev[o + 1]!) * a : t[o + 1]!,
-        valid ? prev[o + 2]! + (t[o + 2]! - prev[o + 2]!) * a : t[o + 2]!,
-      );
-      const r = foe.info.radius;
-      if (ROLLERS.has(foe.kind)) {
-        this.q.set(t[o + 3]!, t[o + 4]!, t[o + 5]!, t[o + 6]!);
-        if (valid && a < 1) { this.q2.set(prev[o + 3]!, prev[o + 4]!, prev[o + 5]!, prev[o + 6]!).slerp(this.q, a); this.q.copy(this.q2); }
-      } else {
-        this.q.setFromAxisAngle(this.up, foe.yaw);
-      }
+      const roll = foe.info.gait === 'roll';
+      interpolate(session, foe.object, this.v, roll ? this.q : undefined);
+      if (!roll) this.q.setFromAxisAngle(this.up, foe.yaw);
       const shape = view.pointShape(foe.core);
-      const radius = shape.kind === 'sphere' ? shape.radius : r;
+      const radius = shape.kind === 'sphere' ? shape.radius : session.foeRadius(foe.kind);
       // 被淹的敌人沉下去一些
       const liquid = session.liquidAt(this.v.x, this.v.z);
       if (liquid && liquid.kind === 'deep' && !foe.info.altitude) this.v.y -= radius * 0.55;
@@ -335,13 +322,13 @@ export class Creatures {
    * 布置阶段的敌情预览：不在模拟里的、原地待命的敌人模型（裂隙旁边一字排开）。
    * neutral 是一个状态始终平常的点，用来读状态纹理。
    */
-  preview(list: readonly { kind: EnemyKind; x: number; y: number; z: number; yaw: number; phase: number }[], time: number, neutral: number): void {
+  preview(session: Session, list: readonly { kind: EnemyKind; x: number; y: number; z: number; yaw: number; phase: number }[], time: number, neutral: number): void {
     for (const h of this.herds.values()) h.count = 0;
     for (const c of list) {
       const h = this.herd(c.kind);
       if (h.count >= 64) continue;
       const info = KINDS[c.kind];
-      const r = info.radius;
+      const r = session.foeRadius(c.kind);
       const fly = info.gait === 'fly';
       const bob = fly ? Math.sin(time * 2.2 + c.phase) * 0.18 : Math.max(0, Math.sin(time * 4 + c.phase)) * 0.08;
       this.v.set(c.x, c.y + r + bob, c.z);

@@ -2,7 +2,7 @@
 //   空布置（--idle）必须输；参考布置（--solution）必须赢；--search N 随机生成 N 份启发式布置，
 //   逐一模拟，打印最好的一份，供 src/levels/solutions.ts 使用。
 import type { CompiledProject } from '@ningine/core';
-import { initPhysics, RAPIER_WASM_FILE } from '@ningine/core';
+import { initPhysics, PHYSICS_HZ } from '@ningine/core';
 import { Defs } from './core/defs';
 import { Rng } from './core/rng';
 import { TOOLS } from './game/kinds';
@@ -33,12 +33,12 @@ export function runLevel(defs: Defs, level: BuiltLevel, plan: readonly Placement
   s.on(e => {
     events[e.type] = (events[e.type] ?? 0) + 1;
     if (trace && (e.type === 'devoured' || e.type === 'wave' || e.type === 'fuse' || e.type === 'beacon')) {
-      trace(`  t=${(s.tick / 60).toFixed(1)} ${e.type} ${'kind' in e ? e.kind : ''}${'index' in e ? e.index : ''} heart=${s.heartHp.toFixed(0)} foes=${s.foes.size}`);
+      trace(`  t=${s.time.toFixed(1)} ${e.type} ${'kind' in e ? e.kind : ''}${'index' in e ? e.index : ''} heart=${s.heartHp.toFixed(0)} foes=${s.foes.size}`);
     }
     if (e.type === 'discovery') discoveries.push(e.key);
   });
   let stepMs = 0, maxStep = 0, steps = 0;
-  const limit = minutes * 3600;
+  const limit = minutes * 60 * PHYSICS_HZ;
   while (s.state === 'playing' && s.tick < limit) {
     const a = performance.now();
     s.step();
@@ -47,7 +47,7 @@ export function runLevel(defs: Defs, level: BuiltLevel, plan: readonly Placement
   }
   const r: RunResult = {
     won: s.state === 'won', heart: Math.round(s.heartHp), wave: s.waveIndex + 1, kills: s.stats.kills, explosions: s.stats.explosions,
-    peakFire: s.stats.peakBurning, time: Math.round(s.tick / 60), stepMs: stepMs / Math.max(1, steps), maxStep,
+    peakFire: s.stats.peakBurning, time: Math.round(s.time), stepMs: stepMs / Math.max(1, steps), maxStep,
     log: s.driver.log.commands.length, events, discoveries,
   };
   s.destroy();
@@ -58,7 +58,6 @@ const score = (r: RunResult) => (r.won ? 100000 + r.heart * 100 : r.wave * 1000 
 
 export async function runHeadless(project: CompiledProject, wasm: Uint8Array, o: HeadlessOptions) {
   await initPhysics(async imports => (await WebAssembly.instantiate(wasm as BufferSource, imports as WebAssembly.Imports)).instance.exports);
-  void RAPIER_WASM_FILE;
   const defs = new Defs(project);
   const trace = (globalThis as { TRACE?: boolean }).TRACE ? o.log : undefined;
   const out: Record<string, unknown>[] = [];
@@ -95,8 +94,6 @@ export async function runHeadless(project: CompiledProject, wasm: Uint8Array, o:
 }
 
 // ---------------------------------------------------------------- 启发式布置
-
-const FLAMMABLE = new Set(['Grass', 'DryGrass', 'Moss']);
 
 /** 一份“还算会摆”的布置：沿着敌人的预测路线，按装置的脾性挑位置，带随机扰动。 */
 export function planHeuristic(defs: Defs, level: BuiltLevel, rng: Rng): Placement[] {
@@ -139,7 +136,7 @@ export function planHeuristic(defs: Defs, level: BuiltLevel, rng: Rng): Placemen
     }
     return false;
   };
-  const flammable = (p: ReturnType<typeof at>) => FLAMMABLE.has(s.pointMat[p.n.support] ?? '');
+  const flammable = (p: ReturnType<typeof at>) => s.view.hasTag(p.n.support, defs.tag.Grass);
   const liquidKind = (x: number, z: number) => s.liquidAt(x, z)?.kind;
   /** 路线一侧 2~3 米处是悬空、深水或熔岩 */
   const dropSide = (p: ReturnType<typeof at>): number => {

@@ -1,6 +1,6 @@
 // 关卡构建器：地形柱、液面、结构和装饰 → ningine 场景数据 + 导航表面 + 渲染元数据。
 // loadScene 按数组顺序生成物体、按顺序给部位点编号，所以构建时就能算出每个点的编号。
-import type { ObjectDesc, PointDesc, SceneData, ShapeDesc, Vec3 } from '@ningine/core';
+import type { ObjectDesc, PointDesc, Quat, SceneData, ShapeDesc, Vec3 } from '@ningine/core';
 import type { Defs, Overrides } from '../core/defs';
 import { Rng, fbm2 } from '../core/rng';
 import type {
@@ -10,24 +10,8 @@ import type {
 export const CAP = 0.12;
 const Q_IDENTITY = [0, 0, 0, 1] as const;
 
-export function quatY(angle: number): readonly [number, number, number, number] {
+export function quatY(angle: number): Quat {
   return [0, Math.sin(angle / 2), 0, Math.cos(angle / 2)];
-}
-export function quatAxis(ax: number, ay: number, az: number, angle: number): readonly [number, number, number, number] {
-  const l = Math.hypot(ax, ay, az) || 1, s = Math.sin(angle / 2);
-  return [ax / l * s, ay / l * s, az / l * s, Math.cos(angle / 2)];
-}
-export function quatMul(a: readonly number[], b: readonly number[]): readonly [number, number, number, number] {
-  const [ax, ay, az, aw] = a as [number, number, number, number];
-  const [bx, by, bz, bw] = b as [number, number, number, number];
-  const q: [number, number, number, number] = [
-    aw * bx + ax * bw + ay * bz - az * by,
-    aw * by - ax * bz + ay * bw + az * bx,
-    aw * bz + ax * by - ay * bx + az * bw,
-    aw * bw - ax * bx - ay * by - az * bz,
-  ];
-  const l = Math.hypot(...q);
-  return [q[0] / l, q[1] / l, q[2] / l, q[3] / l];
 }
 
 export interface AddOptions {
@@ -127,18 +111,18 @@ export class LevelBuilder {
     return { object, first };
   }
 
-  point(material: string, shape: ShapeDesc, position: Vec3, over: Overrides = {}, rotation?: readonly [number, number, number, number]): PointDesc {
+  point(material: string, shape: ShapeDesc, position: Vec3, over: Overrides = {}, rotation?: Quat): PointDesc {
     return this.defs.point(material, shape, position, { climate: this.climate, ...over }, rotation);
   }
 
-  prefab(name: string, x: number, y: number, z: number, opts: AddOptions & { rot?: number; over?: Overrides; rotation?: readonly [number, number, number, number] } = {}) {
+  prefab(name: string, x: number, y: number, z: number, opts: AddOptions & { rot?: number; over?: Overrides; rotation?: Quat } = {}) {
     const desc = this.defs.prefab(name, [x, y, z], { climate: this.climate, ...opts.over });
     const rotation = opts.rotation ?? (opts.rot ? quatY(opts.rot) : undefined);
     return this.add(rotation ? { ...desc, rotation } : desc, opts);
   }
 
   box(material: string, x: number, y: number, z: number, hx: number, hy: number, hz: number,
-    opts: AddOptions & { fixed?: boolean; rot?: number; over?: Overrides; rotation?: readonly [number, number, number, number] } = {}) {
+    opts: AddOptions & { fixed?: boolean; rot?: number; over?: Overrides; rotation?: Quat } = {}) {
     const rotation = opts.rotation ?? (opts.rot ? quatY(opts.rot) : undefined);
     const desc: ObjectDesc = {
       position: [x, y, z], fixed: opts.fixed ?? true,
@@ -437,11 +421,11 @@ function worldOf(desc: ObjectDesc, p: PointDesc): [number, number, number] {
   ];
 }
 
-function halfExtents(shape: ShapeDesc, rotation?: readonly number[]): [number, number, number] {
+function halfExtents(shape: ShapeDesc, rotation?: Quat): [number, number, number] {
   if (shape.kind === 'sphere') return [shape.radius, shape.radius, shape.radius];
   if (!rotation) return [shape.hx, shape.hy, shape.hz];
   // 旋转后的轴对齐包围盒
-  const [x, y, z, w] = rotation as [number, number, number, number];
+  const [x, y, z, w] = rotation;
   const m = [
     1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w),
     2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w),

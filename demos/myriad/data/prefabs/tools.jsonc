@@ -71,6 +71,19 @@
       },
       "connections": [["a_base", "b_tank"]]
     },
+    // 喷火塔与关卡灾害。宿主决定生成时机、位置和初速度。
+    "FlameJet": { "points": { "ember": { "material": "Ember", "position": [0, 0, 0], "shape": { "kind": "sphere", "radius": 0.13 }, "attributes": { "Fuel": 0.6, "Life": 0.7 } } } },
+    "LavaBomb": { "points": { "ember": { "material": "Ember", "position": [0, 0, 0], "shape": { "kind": "sphere", "radius": 0.3 }, "attributes": { "Fuel": 4 } } } },
+    "Starfall": {
+      "points": {
+        "rock": {
+          "material": "Granite", "position": [0, 0, 0], "shape": { "kind": "sphere", "radius": 0.45 },
+          "attributes": { "Fuel": 5, "BurnRate": 1, "Ignition": 100, "Temperature": 900, "Life": 14 },
+          "tags": ["Burning", "Consumable"]
+        }
+      }
+    },
+    "Lightning": { "fixed": true, "points": { "coil": { "material": "TeslaCoil", "position": [0, 0, 0], "shape": { "kind": "sphere", "radius": 0.05 }, "attributes": { "Charge": 100, "Life": 0.25 } } } },
     "Bolt": { "points": { "bolt": { "material": "Bolt", "position": [0, 0, 0], "shape": { "kind": "box", "hx": 0.045, "hy": 0.045, "hz": 0.32 } } } },
     "Shell": { "points": { "shell": { "material": "Shell", "position": [0, 0, 0], "shape": { "kind": "sphere", "radius": 0.18 } } } },
     "LaunchPad": { "fixed": true, "points": { "plate": { "material": "PadPlate", "position": [0, 0.07, 0], "shape": { "kind": "box", "hx": 0.5, "hy": 0.07, "hz": 0.5 } } } },
