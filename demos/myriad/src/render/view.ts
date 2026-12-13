@@ -52,7 +52,6 @@ export class GameView {
   private v2 = new Vector3();
   private sunDir: Vector3;
   private weatherAcc = 0;
-  private springs: number[] = [];
   private aimShown = new Map<number, number>();
   private previewList?: FoePreview[];
 
@@ -88,7 +87,6 @@ export class GameView {
     this.previewList = out;
     return out;
   }
-  private springScan = -1;
   private thunder = 6;
   /** 给音效、提示等外部模块的事件转发 */
   onEvent?: (e: GameEvent) => void;
@@ -106,7 +104,7 @@ export class GameView {
       uAlbedo: { value: albedo! }, uNormal: { value: normal! }, uState: { value: this.state.texture }, uTime: { value: 0 },
     };
     this.state.onResize = t => { this.shared.uState.value = t; };
-    this.state.update(session.view, defs, 0);
+    this.state.bind(session.driver, defs);
     let minY = Infinity, maxY = -Infinity;
     for (const s of level.surfaces) { minY = Math.min(minY, s.y); maxY = Math.max(maxY, s.y); }
     const center = new Vector3(level.width / 2, (minY + maxY) / 2, level.depth / 2);
@@ -118,6 +116,7 @@ export class GameView {
       ...this.shared, uGlow: { value: new Color(theme.night ? '#7ad8ff' : '#ff7a2a') },
       uBed: { value: new Color(theme.water.deep).lerp(new Color('#ffffff'), 0.35) },
     } as never);
+    this.terrain.bind(session.view);
     this.things = new Things(scene, level, theme, this.textures, this.shared);
     this.liquids = new Liquids(level, theme, scene, this.shared.uState, this.shared.uTime, this.sunDir);
     this.grass = new Grass(session, scene, this.shared, { a: theme.foliage.a, b: theme.layers.Grass?.colors[2] ?? theme.foliage.b },
@@ -141,10 +140,9 @@ export class GameView {
     this.things.rebind();
     this.creatures.reset();
     this.overlay.bind(session);
-    this.state.update(session.view, this.defs, 0);
-    this.terrain.sync(session.view);
+    this.state.bind(session.driver, this.defs);
+    this.terrain.bind(session.view);
     this.lastTick = -1;
-    this.springScan = -1;
     this.aimShown.clear();
     this.off = session.on(e => this.event(e));
   }
@@ -180,7 +178,10 @@ export class GameView {
         fx.flash(h.x, h.y + 1.4, h.z, 0xff4050, 20, 7, 0.4);
         break;
       }
-      case 'removed': this.removed(e); break;
+      case 'removed':
+        this.terrain.removed(e.point);
+        this.removed(e);
+        break;
       case 'split':
         fx.burst(P.Smoke, e.x, e.y, e.z, 4, 0.6, 1, 0.25, 0x8a8070, 0xb0a898, false, { alpha: 0.5 });
         fx.burst(P.Chip, e.x, e.y, e.z, 6, 2.5, 0.9, 0.07, 0x5a4a3a, 0x3a2a1a, false, { grav: 10 });
@@ -341,11 +342,13 @@ export class GameView {
   /** 持续特效：燃烧点的火焰、带电点的电火花、霜晶的寒气、熔岩、心核与裂隙 */
   private emitters(dt: number, time: number): void {
     const v = this.session.view, fx = this.fx;
-    const burning = this.state.burning;
-    const step = burning.length > 90 ? burning.length / 90 : 1;
+    const burning = this.session.burning;
+    const step = Math.max(1, burning.size / 90);
     const cells = new Map<number, { x: number; y: number; z: number; n: number }>();
-    for (let f = 0; f < burning.length; f += step) {
-      const p = burning[Math.floor(f)]!;
+    let index = 0, sample = 0;
+    for (const p of burning) {
+      if (index++ < Math.floor(sample * step)) continue;
+      sample++;
       if (!v.pointAlive[p]) continue;
       v.pointPosition(p, this.pos);
       const shape = v.pointShape(p);
@@ -362,18 +365,13 @@ export class GameView {
     }
     // 每个格子一盏火光：放在火堆重心、最高火苗上方，避免贴着表面把木构照成白色
     for (const c of cells.values()) fx.light(c.x / c.n, c.y + 1.5, c.z / c.n, FIRE, Math.min(5, 1.4 + c.n * 0.6), 3.5 + Math.min(3, c.n * 0.5));
-    for (const p of this.state.charged) {
-      if (Math.random() > dt * 6) continue;
+    for (const p of this.session.charged) {
+      if (!v.pointAlive[p] || Math.random() > dt * 6) continue;
       v.pointPosition(p, this.pos);
       fx.burst(P.Spark, this.pos[0]!, this.pos[1]! + 0.1, this.pos[2]!, 2, 3, 0.18, 0.035, 0xffffff, 0x7ac8ff, true, { stretch: 0.05, drag: 4 });
     }
     // 泉眼：水珠从石盆里不停地涌出、落下
-    if (v.pointCount !== this.springScan) {
-      this.springScan = v.pointCount;
-      this.springs.length = 0;
-      for (let p = this.session.level.pointCount; p < v.pointCount; p++) if (this.session.materialAt(p) === 'SpringWater') this.springs.push(p);
-    }
-    for (const p of this.springs) {
+    for (const p of this.session.springs) {
       if (!v.pointAlive[p] || Math.random() > dt * 26) continue;
       v.pointPosition(p, this.pos);
       const a = Math.random() * 6.28, sp = 0.6 + Math.random() * 0.9;
@@ -486,7 +484,7 @@ export class GameView {
     this.off();
     for (const d of [this.terrain, this.things, this.liquids, this.grass, this.creatures, this.fx, this.heart, this.rifts, this.overlay, this.decor]) d.dispose();
     this.textures.dispose();
-    this.state.texture.dispose();
+    this.state.dispose();
   }
 }
 

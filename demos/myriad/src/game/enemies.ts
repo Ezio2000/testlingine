@@ -37,12 +37,15 @@ export class Enemies {
   addFoe(kind: EnemyKind, object: number, points: readonly number[], core: number): void {
     const v = this.session.view, d = this.session.defs;
     const info = KINDS[kind];
+    const { parts } = d.project.prefabs[info.prefab]!;
+    if (points[parts.core ?? parts.body!] !== core) return;
     const mass = v.objectMass(object);
     const hp = v.attribute(core, d.attr.Health) ?? 1;
     const o = object * TRANSFORM_STRIDE;
+    this.session.foeObjects.add(object);
     this.session.foes.set(core, {
       kind, info, object, core,
-      wings: points.filter(p => this.session.materialAt(p) === 'WyvernWing'),
+      wings: [parts.wingL, parts.wingR].flatMap(index => index === undefined ? [] : [points[index]!]),
       mass, born: this.session.tick, lastHop: this.session.tick, phase: Math.floor(this.session.rng.next() * 12),
       x: v.transforms[o]!, y: v.transforms[o + 1]!, z: v.transforms[o + 2]!, vx: 0, vy: 0, vz: 0,
       yaw: this.session.visualRng.range(-Math.PI, Math.PI), hp, hpMax: hp, hit: -10, grounded: false, speed: 1,
@@ -54,7 +57,12 @@ export class Enemies {
   sync(): void {
     const v = this.session.view;
     for (const foe of this.session.foes.values()) {
-      foe.object = v.pointObject[foe.core]!;
+      const object = v.pointObject[foe.core]!;
+      if (foe.object !== object) {
+        this.session.foeObjects.delete(foe.object);
+        this.session.foeObjects.add(object);
+        foe.object = object;
+      }
       foe.mass = v.objectMass(foe.object);
       v.pointPosition(foe.core, this.tmp);
       foe.x = this.tmp[0]!; foe.y = this.tmp[1]!; foe.z = this.tmp[2]!;

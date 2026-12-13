@@ -23,7 +23,11 @@ export interface Device {
 }
 
 export function mainPart(parts: Readonly<Record<string, number>>): number {
-  return parts.a_base ?? parts.base ?? 0;
+  const primary = parts.a_base ?? parts.base ?? parts.basin ?? parts.a;
+  if (primary !== undefined) return primary;
+  const indices = Object.values(parts);
+  if (indices.length === 1) return indices[0]!;
+  throw new Error(`未指定装置主部位：${Object.keys(parts).join(', ')}`);
 }
 
 export class Devices {
@@ -46,10 +50,13 @@ export class Devices {
   }
 
   private candidates = new Int32Array(0);
-  private *nearFoes(d: Device, height: number): Iterable<Foe> {
+  // 用包围球取候选，水平射程和上下限仍按各装置的规则判断。
+  private *nearFoes(d: Device, height: number, point = d.point): Iterable<Foe> {
+    if (!this.session.foes.size) return;
     const v = this.session.view;
+    if (!v.pointAlive[point]) { yield* this.session.foes.values(); return; }
     if (this.candidates.length < v.pointCount) this.candidates = new Int32Array(v.pointCount * 2);
-    const count = v.nearby(d.point, Math.hypot(this.radius(d), height), this.candidates);
+    const count = v.nearby(point, Math.hypot(this.radius(d), height), this.candidates);
     for (let i = 0; i < count; i++) {
       const foe = this.session.foes.get(this.candidates[i]!);
       if (foe) yield foe;
@@ -99,7 +106,7 @@ export class Devices {
     v.objectVelocity(o, p);
     if (Math.hypot(...p) > 0.8) return;
     v.pointPosition(d.point, p);
-    const best = this.nearest(p[0]!, p[1]!, p[2]!, this.radius(d), 1.8, true);
+    const best = this.nearest(d, p, 1.8, true);
     if (!best) return;
     // 瞄准敌人半秒后的位置
     const tx = best.x + best.vx * 0.5 - p[0]!, tz = best.z + best.vz * 0.5 - p[2]!;
@@ -119,8 +126,8 @@ export class Devices {
     const dx = Math.sin(d.yaw), dz = Math.cos(d.yaw);
     const L = this.radius(d);
     const self = v.pointObject[d.point];
-    for (let o = 0; o < v.objectCount; o++) {
-      if (o === self || !v.objectAlive(o) || v.objectFixed(o)) continue;
+    for (const o of this.session.driver.dynamicObjects) {
+      if (o === self) continue;
       const rx = t[o * TRANSFORM_STRIDE]! - ox, ry = t[o * TRANSFORM_STRIDE + 1]! - oy, rz = t[o * TRANSFORM_STRIDE + 2]! - oz;
       const along = rx * dx + rz * dz;
       if (along < 0.1 || along > L || ry < -2.5 || ry > 3.5) continue;
@@ -155,10 +162,10 @@ export class Devices {
     this.session.emit({ type: 'beacon', x: p[0]!, y: p[1]!, z: p[2]!, tx, ty: gy, tz });
   }
 
-  /** 离 (x, y, z) 最近、在 range 以内的敌人 */
-  private nearest(x: number, y: number, z: number, range: number, dy: number, ground: boolean): Foe | null {
-    let best: Foe | null = null, bestD = range;
-    for (const f of this.session.foes.values()) {
+  private nearest(device: Device, pos: number[], dy: number, ground: boolean, offset = 0): Foe | null {
+    const x = pos[0]!, y = pos[1]! + offset, z = pos[2]!;
+    let best: Foe | null = null, bestD = this.radius(device);
+    for (const f of this.nearFoes(device, dy + Math.abs(offset), device.head)) {
       if (!f.alive || (ground && f.info.gait === 'fly') || Math.abs(f.y - y) > dy) continue;
       const d = Math.hypot(f.x - x, f.z - z);
       if (d < bestD) { bestD = d; best = f; }
@@ -171,7 +178,7 @@ export class Devices {
     const v = this.session.view, p = this.tmp;
     v.pointPosition(d.head, p);
     const sx = p[0]!, sy = p[1]! + 0.1, sz = p[2]!;
-    const f = this.nearest(sx, sy, sz, this.radius(d), 7, false);
+    const f = this.nearest(d, p, 7, false, 0.1);
     if (!f) return;
     const speed = 24;
     let t = Math.hypot(f.x - sx, f.y - sy, f.z - sz) / speed;
@@ -194,6 +201,7 @@ export class Devices {
     const v = this.session.view, p = this.tmp;
     v.pointPosition(d.head, p);
     const sx = p[0]!, sy = p[1]! + 0.6, sz = p[2]!;
+    // 密度按水平距离计算，射程外和不同高度的邻居也计入。
     const foes = [...this.session.foes.values()].filter(f => f.alive && f.info.gait !== 'fly');
     let best: Foe | null = null, bestN = 0;
     for (const f of foes) {
@@ -220,7 +228,7 @@ export class Devices {
     const v = this.session.view, p = this.tmp;
     v.pointPosition(d.head, p);
     const sx = p[0]!, sy = p[1]!, sz = p[2]!;
-    const f = this.nearest(sx, sy, sz, this.radius(d), 2.5, true);
+    const f = this.nearest(d, p, 2.5, true);
     if (!f) return;
     const dx = f.x - sx, dz = f.z - sz, h = Math.hypot(dx, dz) || 1;
     d.aim = Math.atan2(dx, dz);

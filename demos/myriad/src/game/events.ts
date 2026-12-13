@@ -30,23 +30,40 @@ export class GameEvents {
   constructor(private readonly session: Session) {}
 
   private arcs = new Map<number, Int32Array>();
-  private readonly burning = new Set<number>();
+  readonly burning = new Set<number>();
+  readonly charged = new Set<number>();
+  private readonly devoured = new Set<number>();
   private readonly frozen = new Set<number>();
   private readonly liveWater = new Set<number>();
   private tmp = [0, 0, 0];
-  /** Arc 的来源条件与空间查询复用引擎。只缓存候选点，规律提交后再按最终电量绘制。 */
-  observeArcs(): void {
+  /** 提交前用编译好的规律筛选候选，提交后再按移除事件和最终电量生成特效。 */
+  observeRules(): void {
+    const devour = this.session.defs.project.definitions.modifiers.find(m => m.name === 'Devour');
+    if (!devour || typeof devour.target !== 'object') throw new Error('缺少范围规律 Devour');
+    const heart = this.session.heartPoint;
+    const devourRadius = devour.target.radius;
+    const devourSource = { all: devour.requirements };
+    const devourTarget = { all: devour.targetRequirements };
     const arc = this.session.defs.project.definitions.modifiers.find(m => m.name === 'Arc');
     if (!arc || typeof arc.target !== 'object') throw new Error('缺少范围规律 Arc');
     const radius = arc.target.radius + 0.1; // 电弧特效略宽于作用范围
     const source = { all: arc.requirements };
     let nearby = new Int32Array(0);
-    this.session.driver.observe({ name: 'ArcFlash', step: ctx => {
+    this.session.driver.observe({ name: 'GameObservations', step: ctx => {
+      // 在移除前用编译后的条件和心核实际位置匹配，避免把心核旁的其他死亡算成吞噬。
+      this.devoured.clear();
+      if (nearby.length < this.session.view.pointCount) nearby = new Int32Array(this.session.view.pointCount * 2);
+      if (ctx.isActive(heart) && matches(ctx, devourSource, heart)) {
+        const n = ctx.nearby(heart, devourRadius, nearby);
+        for (let i = 0; i < n; i++) {
+          const p = nearby[i]!;
+          if (matches(ctx, devourTarget, p, heart)) this.devoured.add(p);
+        }
+      }
       this.arcs.clear();
       for (let i = 0; i < ctx.activeCount; i++) {
         const c = ctx.activeAt(i);
         if (!matches(ctx, source, c)) continue;
-        if (nearby.length < this.session.view.pointCount) nearby = new Int32Array(this.session.view.pointCount);
         const n = ctx.nearby(c, radius, nearby);
         this.arcs.set(c, nearby.slice(0, n));
       }
@@ -62,9 +79,9 @@ export class GameEvents {
     if (foe) {
       foe.alive = false;
       this.session.foes.delete(r.point);
+      this.session.foeObjects.delete(foe.object);
       // 被心核吞没的不算击杀
-      const h = this.session.level.heart;
-      if (Math.hypot(r.x - h.x, r.y - (h.y + 1.3), r.z - h.z) < 1.6) {
+      if (this.devoured.has(r.point)) {
         this.session.emit({ type: 'devoured', x: r.x, y: r.y, z: r.z, kind: foe.kind });
         this.session.emit({ type: 'removed', point: r.point, material: mat, x: r.x, y: r.y, z: r.z, burned });
         return;
@@ -94,17 +111,28 @@ export class GameEvents {
   }
   private recentBlasts: number[] = [];
 
-  update(): void {
+  syncPoints(): void {
     const v = this.session.view, A = this.session.defs.attr, T = this.session.defs.tag;
     for (const p of this.session.driver.dirty) {
       const alive = !!v.pointAlive[p];
+      const foe = this.session.foes.get(p);
+      if (foe) {
+        const hp = v.attribute(p, A.Health) ?? 0;
+        if (hp < foe.hp - 0.5) foe.hit = this.session.tick;
+        foe.hp = hp;
+        foe.speed = v.attribute(p, A.Speed) ?? 1;
+      }
+      const charged = alive && (v.attribute(p, A.Charge) ?? 0) > 30;
+      if (charged) this.charged.add(p);
+      else this.charged.delete(p);
       if (alive && v.hasTag(p, T.Burning)) {
-        if (!this.burning.has(p) && this.session.visualRng.next() < 0.25) {
+        if (!this.session.planning && !this.burning.has(p) && this.session.visualRng.next() < 0.25) {
           v.pointPosition(p, this.tmp);
           this.session.emit({ type: 'ignite', x: this.tmp[0]!, y: this.tmp[1]!, z: this.tmp[2]! });
         }
         this.burning.add(p);
       } else this.burning.delete(p);
+      if (this.session.planning) continue;
       if (alive && v.hasTag(p, T.Frozen)) {
         if (!this.frozen.has(p)) {
           v.pointPosition(p, this.tmp);
@@ -113,11 +141,16 @@ export class GameEvents {
         }
         this.frozen.add(p);
       } else this.frozen.delete(p);
-      if (alive && v.hasTag(p, T.Water) && (v.attribute(p, A.Charge) ?? 0) > 30) this.liveWater.add(p);
+      if (charged && v.hasTag(p, T.Water)) this.liveWater.add(p);
       else this.liveWater.delete(p);
       if (alive && v.hasTag(p, T.Crust) && this.session.materialAt(p) === 'Lava') this.session.discover('crust');
     }
     this.session.driver.dirty.clear();
+  }
+
+  update(): void {
+    this.syncPoints();
+    const v = this.session.view, A = this.session.defs.attr;
     this.session.stats.peakBurning = Math.max(this.session.stats.peakBurning, this.burning.size);
     if (this.burning.size > 24) this.session.discover('wildfire');
     if (this.liveWater.size > 3) this.session.discover('shockwater');
@@ -139,8 +172,8 @@ export class GameEvents {
   /** 爆炸：给范围内的动态物体径向冲量 */
   private blast(x: number, y: number, z: number, radius: number, power: number, skip: number): void {
     const v = this.session.view, t = v.transforms;
-    for (let o = 0; o < v.objectCount; o++) {
-      if (o === skip || !v.objectAlive(o) || v.objectFixed(o)) continue;
+    for (const o of this.session.driver.dynamicObjects) {
+      if (o === skip) continue;
       const ox = t[o * TRANSFORM_STRIDE]!, oy = t[o * TRANSFORM_STRIDE + 1]!, oz = t[o * TRANSFORM_STRIDE + 2]!;
       let dx = ox - x, dy = oy - y, dz = oz - z;
       const dist = Math.hypot(dx, dy, dz);

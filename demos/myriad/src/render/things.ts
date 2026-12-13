@@ -359,8 +359,7 @@ export class Things {
 
   update(session: Session): void {
     const view = session.view;
-    for (let o = 0; o < view.objectCount; o++) {
-      if (!view.objectAlive(o)) continue;
+    for (const o of session.driver.liveObjects) {
       const pts = view.objectPoints(o);
       if (!pts.length) continue;
       const p0 = pts[0]!;

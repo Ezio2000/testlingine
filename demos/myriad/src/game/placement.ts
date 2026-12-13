@@ -1,5 +1,5 @@
 import type { Session } from './session';
-import { OBJECT_SPAWNED, type ObjectDesc } from '@ningine/core';
+import type { ObjectDesc } from '@ningine/core';
 import { quatY } from '../levels/builder';
 import type { ToolId } from '../levels/types';
 import { TOOLS } from './kinds';
@@ -11,6 +11,8 @@ export class Planner {
   constructor(private readonly session: Session) {}
 
   private placedObjects: number[] = [];
+  bind(index: number, object: number): void { this.placedObjects[index] = object; }
+
   /** 装置的生成描述：物体原点在地面上，绕竖轴转 yaw */
   placementDesc(p: Placement): ObjectDesc {
     const desc = this.session.prefab(TOOLS[p.tool].prefab, [p.x, p.y + 0.02, p.z]);
@@ -64,10 +66,7 @@ export class Planner {
   /** 规划沙盘：执行命令、只走一步物理（不跑规律，什么都不会烧起来），再重算障碍和路线 */
   settle(): void {
     this.session.driver.settle();
-    for (const e of this.session.view.events) {
-      if (e.kind === OBJECT_SPAWNED && e.requestId !== undefined) this.placedObjects[e.requestId] = e.object;
-    }
-    this.session.driver.dirty.clear();
+    this.session.processEvents();
     this.session.planVersion++;
     this.session.refreshObstacles();
     this.session.nav.update(this.session.view);

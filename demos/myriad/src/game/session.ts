@@ -12,7 +12,7 @@ import type { Overrides } from '../core/defs';
 import { Driver } from '../core/driver';
 import { Rng } from '../core/rng';
 import type { BuiltLevel, EnemyKind, ToolId } from '../levels/types';
-import { KINDS } from './kinds';
+import { KINDS, TOOLS } from './kinds';
 import { Nav } from './navigation';
 import { Devices, type Device } from './devices';
 import { Enemies, type Foe } from './enemies';
@@ -37,6 +37,9 @@ export class Session {
   readonly nav: Nav;
   readonly rng: Rng;
   readonly foes = new Map<number, Foe>();
+  readonly springs = new Set<number>();
+  get burning(): ReadonlySet<number> { return this.effects.burning; }
+  get charged(): ReadonlySet<number> { return this.effects.charged; }
   readonly replay: boolean;
   readonly planning: boolean;
   heartHp: number;
@@ -70,7 +73,7 @@ export class Session {
   constructor(readonly defs: Defs, readonly level: BuiltLevel, opts: SessionOptions = {}) {
     this.replay = !!opts.replay;
     this.planning = !!opts.planning;
-    this.driver = new Driver(defs.project, level.scene, opts.replay);
+    this.driver = new Driver(defs, level.scene, opts.replay);
     this.visualRng = new Rng(level.spec.seed * 17 + 13);
     this.rng = new Rng(level.spec.seed * 31 + 7);
     this.nav = new Nav(level, defs, this.driver.view);
@@ -86,7 +89,7 @@ export class Session {
       const core = points[parts.core ?? parts.body!]!;
       this.coreKinds.set(core.material, kind);
     }
-    this.effects.observeArcs();
+    this.effects.observeRules();
     const plan = opts.plan ?? [];
     if (this.planning) {
       for (const p of plan) this.planner.spawnPlacement(p);
@@ -121,7 +124,7 @@ export class Session {
   }
 
   isFoeCore(point: number): boolean {
-    return this.coreKinds.has(this.view.pointMaterial[point]!);
+    return this.foes.has(point);
   }
 
   foeRadius(kind: EnemyKind): number {
@@ -172,11 +175,22 @@ export class Session {
     for (const foe of this.foes.values()) this.enemyAI.control(foe, tick);
   }
 
-  private after(rule: boolean): void {
-    const v = this.view, tick = v.tick;
+  /** 战斗和规划沙盘共用同一批生成、拆分和移除回执。 */
+  processEvents(): void {
+    const v = this.view;
     for (const e of v.events) {
       if (e.kind === OBJECT_SPAWNED && e.points) {
-        if (e.requestId !== undefined) this.deviceAI.bindDevice(e.requestId, e.points);
+        if (e.requestId !== undefined) {
+          const i = e.requestId;
+          if (this.planning) this.planner.bind(i, e.object);
+          else this.deviceAI.bindDevice(i, e.points);
+          const placement = this.placements[i];
+          if (placement) {
+            const { parts } = this.defs.project.prefabs[TOOLS[placement.tool].prefab]!;
+            if (parts.water !== undefined) this.springs.add(e.points[parts.water]!);
+          }
+        }
+        if (this.planning) continue;
         for (const core of e.points) {
           const kind = this.coreKinds.get(v.pointMaterial[core]!);
           if (kind) this.enemyAI.addFoe(kind, e.object, e.points, core);
@@ -186,10 +200,17 @@ export class Session {
         this.emit({ type: 'split', x: this.tmp[0]!, y: this.tmp[1]!, z: this.tmp[2]! });
       } else if (e.kind === POINT_REMOVED && e.position) {
         const [x, y, z] = e.position;
-        this.driver.dirty.add(e.point);
+        this.springs.delete(e.point);
+        if (this.planning) continue;
         this.effects.onRemoved({ point: e.point, object: e.object, x, y, z });
       }
     }
+    if (this.planning) this.effects.syncPoints();
+  }
+
+  private after(rule: boolean): void {
+    const tick = this.tick;
+    this.processEvents();
     this.enemyAI.sync();
     if (rule) this.ruleTick(tick);
     // 回放只更新装置特效，Driver 忽略宿主命令。
@@ -200,18 +221,10 @@ export class Session {
 
   private ruleTick(tick: number): void {
     const v = this.view, A = this.defs.attr;
-    this.foeObjects.clear();
-    for (const f of this.foes.values()) this.foeObjects.add(f.object);
-    // 心核
-    const hp = v.pointAlive[this.heartPoint] ? (v.attribute(this.heartPoint, A.Health) ?? 0) : 0;
-    if (hp < this.heartHp - 1e-3) this.emit({ type: 'heartHit', damage: this.heartHp - hp, hp });
-    this.heartHp = hp;
-    // 敌人生命与速度
-    for (const foe of this.foes.values()) {
-      const h = v.attribute(foe.core, A.Health) ?? 0;
-      if (h < foe.hp - 0.5) foe.hit = tick;
-      foe.hp = h;
-      foe.speed = v.attribute(foe.core, A.Speed) ?? 1;
+    if (this.driver.dirty.has(this.heartPoint)) {
+      const hp = v.pointAlive[this.heartPoint] ? (v.attribute(this.heartPoint, A.Health) ?? 0) : 0;
+      if (hp < this.heartHp - 1e-3) this.emit({ type: 'heartHit', damage: this.heartHp - hp, hp });
+      this.heartHp = hp;
     }
     this.effects.update();
     if (this.replay) return;
@@ -235,7 +248,7 @@ export class Session {
 
   readonly foeObjects = new Set<number>();
 
-  refreshObstacles(): void { this.nav.refreshObstacles(this.view, this.foeObjects); }
+  refreshObstacles(): void { this.nav.refreshObstacles(this.view, this.driver.liveObjects, this.foeObjects); }
   liquidAt(x: number, z: number) { return this.environment.liquidAt(x, z); }
   startWave(): void { this.waveManager.startWave(); }
   place(p: Placement): void { this.planner.place(p); }

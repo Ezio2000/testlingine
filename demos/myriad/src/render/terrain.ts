@@ -101,6 +101,8 @@ export class Terrain {
   readonly meshes = new Map<number, Mesh>();
   private cells: Cell[];
   private baseAlive: Uint8Array;
+  private readonly bases = new Map<number, Column>();
+  private readonly changed = new Set<Column>();
   private chunkX: number;
   private chunkZ: number;
   readonly material: MeshStandardMaterial;
@@ -110,6 +112,7 @@ export class Terrain {
     this.cells = new Array(W * D);
     for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) {
       const c = level.columns[z * W + x] ?? null;
+      if (c && c.basePoint >= 0) this.bases.set(c.basePoint, c);
       this.cells[z * W + x] = c ? { top: c.top, bottom: c.bottom, col: c, bed: false } : { top: -Infinity, bottom: 0, col: null, bed: false };
     }
     for (const l of level.liquids) {
@@ -237,12 +240,23 @@ export class Terrain {
     this.meshes.set(key, mesh);
   }
 
+  /** 同一关卡换局时恢复上局已被炸碎的地形。 */
+  bind(view: SimView): void {
+    for (const c of this.bases.values()) this.changed.add(c);
+    this.sync(view);
+  }
+
+  removed(point: number): void {
+    const c = this.bases.get(point);
+    if (c) this.changed.add(c);
+  }
+
   /** 地形柱基座被炸碎时重建所在与相邻的区块 */
   sync(view: SimView): void {
+    if (!this.changed.size) return;
     const W = this.level.width;
     const dirty = new Set<number>();
-    for (const c of this.level.columns) {
-      if (!c || c.basePoint < 0) continue;
+    for (const c of this.changed) {
       const i = c.z * W + c.x;
       const alive = view.pointAlive[c.basePoint] === 1 ? 1 : 0;
       if (alive === this.baseAlive[i]) continue;
@@ -252,6 +266,7 @@ export class Terrain {
         if (ccx >= 0 && ccz >= 0 && ccx < this.chunkX && ccz < this.chunkZ) dirty.add(ccz * this.chunkX + ccx);
       }
     }
+    this.changed.clear();
     for (const k of dirty) this.build(k % this.chunkX, Math.floor(k / this.chunkX));
   }
 

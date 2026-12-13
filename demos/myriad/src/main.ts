@@ -510,7 +510,7 @@ class App {
       v.frame(dt, this.time);
       this.sound.tick(dt);
       const theme = v.theme;
-      this.sound.ambience(Math.min(1, v.state.burning.length / 40), theme.weather === 'rain' ? 1 : 0, theme.weather === 'snow' || theme.cloudSea ? 0.8 : 0.25);
+      this.sound.ambience(Math.min(1, s.burning.size / 40), theme.weather === 'rain' ? 1 : 0, theme.weather === 'snow' || theme.cloudSea ? 0.8 : 0.25);
     }
     requestAnimationFrame(() => this.frame());
   }

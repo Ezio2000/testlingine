@@ -14,8 +14,7 @@ export class Hazards {
   /** 掉出世界的东西移除；沉进深水、熔岩的杂物移除（敌人由溺水与灼烧规律处理） */
   sinkAndFall(): void {
     const v = this.session.view, t = v.transforms;
-    for (let o = 0; o < v.objectCount; o++) {
-      if (!v.objectAlive(o) || v.objectFixed(o)) continue;
+    for (const o of this.session.driver.dynamicObjects) {
       const y = t[o * TRANSFORM_STRIDE + 1]!, x = t[o * TRANSFORM_STRIDE]!, z = t[o * TRANSFORM_STRIDE + 2]!;
       if (y < this.session.level.killY) {
         this.session.driver.command({ type: 'remove', object: o });

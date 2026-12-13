@@ -4,7 +4,7 @@
 
 每一章给你一套装置：弩塔、臼炮、喷火塔这类传统塔，也有火药桶、火油罐、霜晶、雷塔、滚石、鼓风机、弹射板、引力石这类不按常理出牌的机关。布置时间不限，装置可以摆在地图上任何能站人的地方，没有塔位，也没有固定路线：摆一道墙，敌人的路线立刻改道。点「开战」之后就只能看了——装置自己判断时机：火药桶等敌人扎堆才炸，滚石等敌人走近才滚，弹射板把踩上来的敌人弹下悬崖，炮弹炸断木桥，弩箭飞过火堆变成火箭。
 
-燃烧、冰冻、导电、爆炸、坍塌全部由 `data/` 里的 JSONC 规律描述，在 ningine 的确定性模拟里运行。游戏宿主从只读视图和事件获取状态，用 spawn、impulse、setAttribute、remove 命令驱动战斗，并用只读原生规律记录电弧候选点。同一份布置永远得到同一个结局，结算后可以看回放，回放与原局逐位一致。
+燃烧、冰冻、导电、爆炸、坍塌全部由 `data/` 里的 JSONC 规律描述，在 ningine 的确定性模拟里运行。游戏宿主从只读视图和事件获取状态，用 spawn、impulse、setAttribute、remove 命令驱动战斗，并用只读原生规律记录电弧与心核吞噬的候选点。同一份布置永远得到同一个结局，结算后可以看回放，回放与原局逐位一致。
 
 ## 运行
 
@@ -28,7 +28,7 @@ npm run dev -- --project demos/myriad/data
 无头模拟按布置把关卡从头跑到尾：
 
 ```bash
-node demos/myriad/scripts/test.mjs                              # 类型生成、布置撤销、原地点火、逐步回放
+node demos/myriad/scripts/test.mjs                              # 类型生成、事件与选敌、增量渲染状态、逐步回放
 node demos/myriad/scripts/simulate.mjs [章节id...]              # 参考布置，必须守住
 node demos/myriad/scripts/simulate.mjs [章节id...] --idle       # 什么都不摆，必须失守
 node demos/myriad/scripts/simulate.mjs [章节id...] --search 8   # 随机生成 8 份启发式布置，逐一模拟，打印最好的一份
@@ -115,7 +115,10 @@ node demos/myriad/scripts/simulate.mjs [章节id...] --search 8   # 随机生成
 
 ## 引擎与游戏的分工
 
-- [Driver](src/core/driver.ts) 记录绘制插值的起点，收集形状、标签和电量变化涉及的部位。[事件处理](src/game/events.ts) 从移除事件读取世界坐标，按变化集合更新燃烧、冻结和带电水面。点火提示与初始朝向使用独立的表现随机数。
+- [Driver](src/core/driver.ts) 从生成、拆分、移除事件维护存活物体和动态物体集合。形状、标签和属性通知分别供战斗和渲染使用，渲染跨多个模拟步时也能收齐变化。
+- [事件处理](src/game/events.ts) 按变化更新生命、速度、燃烧、冻结和带电状态。心核吞噬用编译后的 Devour 条件、半径和实际心核位置判断。点火提示与初始朝向使用独立的表现随机数。
+- [状态纹理](src/render/state.ts) 换局时初始化，之后只重新计算有变化的部位和受击闪光。粒子与音效共用对局的燃烧和带电集合。地形基座移除后只重建受影响的区块。
+- [装置](src/game/devices.ts) 用 nearby 筛选候选敌人，再检查水平射程和高度。臼炮按水平距离统计敌群密度。爆炸源点已移除，冲量从移除事件的世界坐标计算，只检查存活的动态物体。
 - [布置](src/game/placement.ts) 用 requestId 将装置与生成回执关联。投射物在生成时直接携带初速度。火药桶通过 setAttribute 加热，湿度和燃点继续由 Ignite 判断。
 - [导航](src/game/navigation.ts) 按支撑面、障碍和危险代价更新流场。[敌人](src/game/enemies.ts) 使用当前质量、速度和重心施加冲量，停滞后尝试侧跳和重新选择落脚点。提示箭头沿流场显示地面路线，碰撞、冲量和地形变化会影响实际轨迹。
 - 修改 [属性](data/attributes.jsonc)、材料或预制体可调整 Avoidance、TriggerRadius、TriggerCount、Cooldown、JumpHeight、MoveInterval 和各类环境代价。距离用米，时间用秒。执行 `node demos/myriad/scripts/build.mjs --data` 同步编译产物和名称类型。修改模拟定义后，旧日志会因内容指纹不匹配而拒绝回放。
