@@ -2,7 +2,7 @@
 import {
   NeutralToneMapping, BackSide, Color, DirectionalLight, HalfFloatType, HemisphereLight, Mesh, PCFShadowMap,
   PerspectiveCamera, PMREMGenerator, Scene, ShaderMaterial, SphereGeometry, Vector2, Vector3, WebGLRenderer,
-  WebGLRenderTarget, FogExp2, type Texture,
+  WebGLRenderTarget, Fog, type Texture,
 } from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -45,7 +45,7 @@ const FINAL = {
     void main() {
       // 移轴：离画面中央的水平焦带越远越模糊
       float band = abs(vUv.y - uFocus);
-      float blur = smoothstep(0.24, 0.75, band) * uTilt * 1.9;
+      float blur = smoothstep(0.3, 0.8, band) * uTilt * 1.2;
       vec3 col = texture2D(tDiffuse, vUv).rgb;
       if (blur > 0.05) {
         vec3 acc = col; float wsum = 1.0;
@@ -133,6 +133,13 @@ export class Stage {
   private size = new Vector2();
   flash = 0;
   fade = 0;
+  private fogCenter = new Vector3();
+  private fogSpan = 30;
+  private fogReach = 2.8;
+  private tiltValue = 0.55;
+  /** 移轴模糊强度：布置时为 0（要看清每一格），观战时轻微 */
+  get tilt(): number { return this.tiltValue; }
+  set tilt(v: number) { this.tiltValue = v; this.final.uniforms.uTilt!.value = this.quality === 'low' ? 0 : v; }
 
   constructor(readonly canvas: HTMLCanvasElement, readonly quality: Quality) {
     this.renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
@@ -203,7 +210,11 @@ export class Stage {
     this.hemi.color.set(theme.hemi.sky);
     this.hemi.groundColor.set(theme.hemi.ground);
     this.hemi.intensity = theme.hemi.intensity;
-    this.scene.fog = new FogExp2(new Color(theme.fog.color), theme.fog.density);
+    // 线性雾：起点在镜头与沙盘之间，沙盘本身几乎不受影响，只给远处一点空气感（每帧按镜头距离更新）
+    this.scene.fog = new Fog(new Color(theme.fog.color), 10, 100);
+    this.fogCenter.copy(center);
+    this.fogSpan = span;
+    this.fogReach = 2.8 / Math.sqrt(Math.max(0.4, theme.fog.density / 0.006));
     this.renderer.toneMappingExposure = theme.exposure;
     this.bloom.strength = theme.bloom.strength;
     this.bloom.radius = theme.bloom.radius;
@@ -214,7 +225,7 @@ export class Stage {
     f.uVignette!.value = theme.grade.vignette;
     (f.uTint!.value as Color).set(theme.grade.tint);
     f.uLift!.value = theme.grade.lift;
-    f.uTilt!.value = this.quality === 'low' ? 0 : 1;
+    f.uTilt!.value = this.quality === 'low' ? 0 : this.tilt;
     // 环境贴图：用天空本身生成
     this.envTarget?.dispose();
     const envScene = new Scene();
@@ -265,6 +276,12 @@ export class Stage {
 
   render(time: number, dt: number): void {
     this.adapt(dt);
+    const fog = this.scene.fog;
+    if (fog && 'near' in fog) {
+      const d = this.camera.position.distanceTo(this.fogCenter);
+      fog.near = d - this.fogSpan * 0.25;
+      fog.far = d + this.fogSpan * this.fogReach;
+    }
     this.back.material.uniforms.uTime!.value = time;
     this.back.position.copy(this.camera.position);
     const f = this.final.uniforms;

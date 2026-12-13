@@ -1,5 +1,5 @@
-// 敌人与工具的参数。模拟里的属性（生命、速度、可燃性……）在 data/ 的材料里；
-// 这里只有宿主控制所需的东西：用哪个预制体、怎么移动、击杀奖励。
+// 敌人与装置的参数。模拟里的属性（生命、速度、可燃性……）在 data/ 的材料里；
+// 这里只有宿主需要的东西：用哪个预制体、怎么移动、装置怎么摆放。
 import type { EnemyKind, ToolId } from '../levels/types';
 
 export type Gait = 'hop' | 'roll' | 'fly';
@@ -38,23 +38,37 @@ export const CORE_KIND = new Map<string, EnemyKind>(Object.entries(KINDS).map(([
 export interface ToolInfo {
   id: ToolId;
   name: string;
-  cost: number;
-  /** 投放方式：落下 / 放置 / 拉线 / 瞬发 */
-  mode: 'drop' | 'place' | 'line' | 'instant';
-  /** 预览圈半径（作用范围） */
+  /** 摆放方式：单点 / 拖动成墙 / 拖动定向 */
+  mode: 'place' | 'line' | 'aim';
+  /** 作用范围（预览圈半径；鼓风机是风的长度） */
   radius: number;
+  /** 占地半径：装置之间的最小间距由它决定 */
+  size: number;
+  prefab: string;
   hint: string;
 }
 
+/** 装置。摆好之后全部自行运作：触发条件写在规律或宿主的装置逻辑里，开战后玩家只需观看。 */
 export const TOOLS: Record<ToolId, ToolInfo> = {
-  boulder: { id: 'boulder', name: '巨石', cost: 3, mode: 'drop', radius: 0.6, hint: '从天而降，碾压、滚落、砸碎冰冻的敌人' },
-  ember: { id: 'ember', name: '火种', cost: 2, mode: 'drop', radius: 1.3, hint: '点燃草地、木头与敌人，火会蔓延' },
-  frost: { id: 'frost', name: '霜晶', cost: 5, mode: 'place', radius: 2.4, hint: '冻结水面与敌人；怕火' },
-  tesla: { id: 'tesla', name: '雷塔', cost: 6, mode: 'place', radius: 3.2, hint: '周期放电，经水与金属传导' },
-  keg: { id: 'keg', name: '火药', cost: 3, mode: 'place', radius: 3, hint: '敌人靠近即爆，能炸碎木石与冰' },
-  wall: { id: 'wall', name: '石垒', cost: 1, mode: 'line', radius: 0.5, hint: '拖动筑墙，改变敌人的路线' },
-  water: { id: 'water', name: '水球', cost: 2, mode: 'drop', radius: 2.3, hint: '浇湿一片：灭火、导电、结冰' },
-  bramble: { id: 'bramble', name: '荆棘', cost: 3, mode: 'place', radius: 1, hint: '刺伤并缠住敌人，极易燃' },
-  gust: { id: 'gust', name: '狂风', cost: 2, mode: 'instant', radius: 3.6, hint: '把一切吹飞：吹下悬崖、吹进水里' },
-  meteor: { id: 'meteor', name: '陨星', cost: 14, mode: 'drop', radius: 4.6, hint: '天火坠落，摧毁一切' },
+  wall: { id: 'wall', name: '石垒', mode: 'line', radius: 0.5, size: 0.48, prefab: 'WallBlock', hint: '拖动筑墙，逼敌人绕路；敌人会砸墙' },
+  keg: { id: 'keg', name: '火药桶', mode: 'place', radius: 3, size: 0.4, prefab: 'PowderKeg', hint: '敌人成群或巨物靠近时引爆；火与电也会点燃它' },
+  ember: { id: 'ember', name: '火油罐', mode: 'place', radius: 2.2, size: 0.4, prefab: 'FirePot', hint: '任何敌人靠近就破裂起火，草地上会燎原' },
+  boulder: { id: 'boulder', name: '滚石', mode: 'place', radius: 4.5, size: 0.62, prefab: 'Roller', hint: '敌人走近就滚出去碾压，坡上会滚得更远' },
+  frost: { id: 'frost', name: '霜晶', mode: 'place', radius: 2.4, size: 0.45, prefab: 'FrostCrystal', hint: '持续冻结周围的水与敌人；遇火即化' },
+  tesla: { id: 'tesla', name: '雷塔', mode: 'place', radius: 3.2, size: 0.55, prefab: 'TeslaTower', hint: '周期放电，顺着水、金属和湿透的敌人传导' },
+  water: { id: 'water', name: '泉眼', mode: 'place', radius: 2.3, size: 0.5, prefab: 'Fountain', hint: '打湿周围一切：防火、导电，火灵沾水即伤' },
+  bramble: { id: 'bramble', name: '荆棘', mode: 'place', radius: 1, size: 0.62, prefab: 'Bramble', hint: '刺伤并缠住经过的敌人；极易燃' },
+  gust: { id: 'gust', name: '鼓风机', mode: 'aim', radius: 6.5, size: 0.5, prefab: 'Fan', hint: '拖动定向，每隔几秒吹出狂风：吹下悬崖、吹进水里' },
+  meteor: { id: 'meteor', name: '星坠信标', mode: 'place', radius: 3.2, size: 0.4, prefab: 'Beacon', hint: '敌群聚集时召来一颗陨星，只能用一次' },
+  ballista: { id: 'ballista', name: '弩塔', mode: 'place', radius: 7.5, size: 0.6, prefab: 'Ballista', hint: '连射弩箭，地面空中都能打；箭飞过火堆会变成火箭' },
+  mortar: { id: 'mortar', name: '臼炮', mode: 'place', radius: 11, size: 0.68, prefab: 'Mortar', hint: '朝最密的敌群抛射炮弹，炸断木桥、震开冰面' },
+  flamer: { id: 'flamer', name: '喷火塔', mode: 'place', radius: 3.8, size: 0.6, prefab: 'Flamer', hint: '近距离喷火，点燃敌人和脚下的草' },
+  pad: { id: 'pad', name: '弹射板', mode: 'aim', radius: 4.2, size: 0.6, prefab: 'LaunchPad', hint: '拖动定向：踩上来的敌人被弹飞出去——弹下悬崖、弹进熔岩' },
+  well: { id: 'well', name: '引力石', mode: 'place', radius: 5, size: 0.5, prefab: 'Lodestone', hint: '每隔几秒把周围的敌人吸到一起，正好喂给炸药和炮弹' },
 };
+
+/** 装置栏的固定顺序 */
+export const TOOL_ORDER: ToolId[] = ['wall', 'ballista', 'mortar', 'flamer', 'tesla', 'keg', 'ember', 'boulder', 'frost', 'water', 'bramble', 'gust', 'pad', 'well', 'meteor'];
+
+/** 体型大的敌人：单独靠近也会触发火药桶和信标 */
+export const BIG_KINDS = new Set<EnemyKind>(['ogre', 'beetle', 'golem', 'titan', 'drummer']);

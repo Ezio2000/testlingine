@@ -98,6 +98,18 @@ export class Driver {
     sim.events.length = 0;
   }
 
+  /**
+   * 规划沙盘用：执行排队的命令，只走一步物理，不跑规律（火不会蔓延、冰不会冻结）。
+   * 这样的模拟只用来摆放和预览，开战时会用同一份布置从头新建一局。
+   */
+  settle(): void {
+    if (this.replayLog) return;
+    this.copy('prev');
+    stepPhysics(this.sim);
+    this.sim.events.length = 0;
+    this.copy('prev');
+  }
+
   private collect(from: number, to: number, transforms: Float32Array, phase: RemovedPoint['phase']): void {
     const events = this.sim.events;
     const v = this.view;

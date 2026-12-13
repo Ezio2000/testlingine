@@ -1,6 +1,6 @@
-// 游戏内的极简 HUD：心核、波次、能量、工具栏、迎战按钮、章节标题与发现提示。
+// 极简 HUD。布置阶段：装置栏（剩余数量）、撤销、清空、开战；观战阶段：心核、波次、速度、暂停。
 import type { Session } from '../game/session';
-import { TOOLS } from '../game/kinds';
+import { TOOL_ORDER, TOOLS } from '../game/kinds';
 import type { LevelSpec, ToolId } from '../levels/types';
 import { TOOL_ICONS } from './icons';
 
@@ -17,7 +17,15 @@ export const DISCOVERIES: Record<string, [string, string]> = {
   thinice: ['薄冰', '冰面融化，一切坠入湖底'],
   levitator: ['坠空', '浮空石碎裂，浮岛坠落'],
   crust: ['熔岩凝固', '霜冻把熔岩变成了路'],
+  meteor: ['星坠', '信标召来了陨星'],
 };
+
+export type HudMode = 'plan' | 'watch' | 'replay';
+
+/** 这一章装置栏的顺序 */
+export function kitTools(spec: LevelSpec): ToolId[] {
+  return TOOL_ORDER.filter(t => (spec.kit[t] ?? 0) > 0);
+}
 
 export class Hud {
   readonly root = $('hud');
@@ -25,31 +33,26 @@ export class Hud {
   private buttons = new Map<ToolId, HTMLButtonElement>();
   private wavesEl = $('waves');
   private hpBar = $('hp');
-  private energyBar = $('energyBar').firstElementChild as HTMLElement;
-  private energyNum = $('energyNum');
-  private next = $('next');
-  private nextRing = document.getElementById('nextRing') as unknown as SVGCircleElement;
-  private nextText = $('nextText');
   private hint = $('toolHint');
   private chapter = $('chapter');
   private lastWave = -2;
   private hintTimer = 0;
+  private spec?: LevelSpec;
+  mode: HudMode = 'plan';
 
   constructor(private onTool: (t: ToolId) => void) {}
 
-  setup(spec: LevelSpec, index: number, replay: boolean): void {
+  setup(spec: LevelSpec, index: number, mode: HudMode): void {
+    this.spec = spec;
     this.root.classList.remove('hidden');
     this.toolsEl.innerHTML = '';
     this.buttons.clear();
-    $('replayTag').classList.toggle('hidden', !replay);
-    $('bottom').classList.toggle('hidden', replay);
-    this.next.classList.toggle('hidden', replay);
-    spec.tools.forEach((t, i) => {
+    kitTools(spec).forEach((t, i) => {
       const b = document.createElement('button');
       b.className = 'tool';
       b.setAttribute('aria-label', TOOLS[t].name);
-      b.title = `${TOOLS[t].name}（${TOOLS[t].cost}）`;
-      b.innerHTML = `${TOOL_ICONS[t]}<span class="key">${i + 1}</span><span class="cost">${TOOLS[t].cost}</span>`;
+      b.title = TOOLS[t].name;
+      b.innerHTML = `${TOOL_ICONS[t]}<span class="key">${(i + 1) % 10}</span><span class="cost"></span>`;
       b.addEventListener('click', () => this.onTool(t));
       this.toolsEl.append(b);
       this.buttons.set(t, b);
@@ -58,9 +61,22 @@ export class Hud {
     this.lastWave = -2;
     $('chapterNo').textContent = `第${NUMERALS[index] ?? index + 1}章`;
     $('chapterName').textContent = spec.name;
-    $('chapterHint').textContent = replay ? '回放 · 同一份命令日志，逐位重现' : spec.hint;
+    $('chapterHint').textContent = mode === 'replay' ? '回放 · 同一份命令日志，逐位重现' : spec.hint;
     this.chapter.style.opacity = '1';
-    setTimeout(() => { this.chapter.style.opacity = '0'; }, replay ? 2600 : 4200);
+    setTimeout(() => { this.chapter.style.opacity = '0'; }, mode === 'replay' ? 2600 : 4600);
+    this.setMode(mode);
+  }
+
+  setMode(mode: HudMode): void {
+    this.mode = mode;
+    const plan = mode === 'plan';
+    $('bottom').classList.toggle('hidden', !plan);
+    $('go').classList.toggle('hidden', !plan);
+    $('planTools').classList.toggle('hidden', !plan);
+    $('speed').classList.toggle('hidden', plan);
+    $('replayTag').classList.toggle('hidden', mode !== 'replay');
+    if (!plan) this.select(null);
+    this.lastWave = -2;
   }
 
   hide(): void { this.root.classList.add('hidden'); }
@@ -71,8 +87,18 @@ export class Hud {
       const info = TOOLS[tool];
       this.hint.innerHTML = `<b>${info.name}</b>${info.hint}`;
       this.hint.style.opacity = '1';
-      this.hintTimer = 4;
+      this.hintTimer = 5;
     } else this.hint.style.opacity = '0';
+  }
+
+  /** 布置阶段：每种装置还剩几件 */
+  counts(s: Session): void {
+    const kit = this.spec?.kit ?? {};
+    for (const [t, b] of this.buttons) {
+      const left = (kit[t] ?? 0) - s.used(t);
+      (b.querySelector('.cost') as HTMLElement).textContent = String(left);
+      b.classList.toggle('poor', left <= 0);
+    }
   }
 
   toast(key: string): void {
@@ -94,19 +120,6 @@ export class Hud {
       [...this.wavesEl.children].forEach((b, i) => {
         b.className = i < s.waveIndex ? 'done' : i === s.waveIndex ? 'now' : '';
       });
-    }
-    const spec = s.level.spec;
-    this.energyBar.style.width = `${(s.energy / spec.energy.max) * 100}%`;
-    this.energyNum.textContent = String(Math.floor(s.energy));
-    for (const [t, b] of this.buttons) b.classList.toggle('poor', !s.canAfford(t));
-    // 迎战按钮：倒计时环
-    const waiting = s.betweenWaves && s.state === 'playing';
-    this.next.classList.toggle('hidden', !waiting || s.replay);
-    if (waiting) {
-      const span = s.waveIndex < 0 ? 20 : spec.pause;
-      const left = Math.max(0, s.nextWaveAt - s.time);
-      this.nextRing.style.strokeDashoffset = String(106.8 * (1 - left / span));
-      this.nextText.textContent = s.waveIndex < 0 ? '迎战' : '下一波';
     }
     if (this.hintTimer > 0) {
       this.hintTimer -= dt;

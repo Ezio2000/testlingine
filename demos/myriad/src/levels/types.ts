@@ -1,7 +1,8 @@
 import type { ObjectDesc, SceneData } from '@ningine/core';
 import type { ThemeName } from './themes';
 
-export type ToolId = 'boulder' | 'ember' | 'frost' | 'tesla' | 'keg' | 'wall' | 'water' | 'bramble' | 'gust' | 'meteor';
+export type ToolId = 'boulder' | 'ember' | 'frost' | 'tesla' | 'keg' | 'wall' | 'water' | 'bramble' | 'gust' | 'meteor'
+  | 'ballista' | 'mortar' | 'flamer' | 'pad' | 'well';
 export type EnemyKind = 'slime' | 'goblin' | 'ogre' | 'beetle' | 'bat' | 'imp' | 'wisp' | 'drummer' | 'golem' | 'wyvern' | 'titan';
 
 export interface WaveGroup {
@@ -37,12 +38,16 @@ export interface LevelSpec {
   size: [number, number];
   seed: number;
   climate: Climate;
-  tools: ToolId[];
-  energy: { start: number; regen: number; max: number };
+  /** 这一章能用的装置和数量（石垒按块计） */
+  kit: Partial<Record<ToolId, number>>;
   hpScale: number;
   waves: Wave[];
   /** 两波之间的间歇（秒） */
   pause: number;
+  /** 开战后第一波出现前的时间（秒），默认 3 */
+  lead?: number;
+  /** 敌潮规模：每组的数量乘以它，出兵间隔相应缩短（默认 1） */
+  swarm?: number;
   hazards?: Hazard[];
   camera?: { yaw?: number; pitch?: number; zoom?: number };
   build(b: import('./builder').LevelBuilder): void;

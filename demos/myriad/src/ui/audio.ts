@@ -200,6 +200,12 @@ export class Sound {
         break;
       }
       case 'ui': this.tone(t, 'sine', 880, 1100, 0.05, 0.003, 0.08, 0.1); break;
+      // 弩弦、炮口、喷火、弹簧、引力石
+      case 'twang': if (!this.throttle('twg', 0.08)) return; this.tone(t, 'triangle', 520, 180, 0.09, 0.002, 0.12, 0.05); this.noiseHit(t, 'highpass', 2600, 900, 0.05, 0.002, 0.06); break;
+      case 'boom': if (!this.throttle('bom', 0.12)) return; this.tone(t, 'sine', 120, 45, 0.35, 0.004, 0.35, 0.25); this.noiseHit(t, 'lowpass', 900, 120, 0.3, 0.003, 0.3, 0.2); break;
+      case 'whoosh': if (!this.throttle('wsh', 0.25)) return; this.noiseHit(t, 'bandpass', 500, 1600, 0.12, 0.05, 0.3, 0.1); break;
+      case 'spring': if (!this.throttle('spr', 0.1)) return; this.tone(t, 'sine', 220, 880, 0.16, 0.004, 0.22, 0.15); break;
+      case 'hum': if (!this.throttle('hum', 0.3)) return; this.tone(t, 'sine', 70, 140, 0.18, 0.12, 0.5, 0.4); this.tone(t, 'sine', 210, 105, 0.06, 0.08, 0.5, 0.4); break;
     }
   }
 

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>万象守望</title>
-<meta name="claude:search" content="万象守望是一款由 ningine 确定性物理与数据驱动化学规律驱动的 3D 塔防游戏。玩家在十个风格迥异的立体沙盘关卡里自由投放火种、巨石、霜晶、雷塔、火药与狂风，点燃草原、烧断木桥、冻结河流、炸塌石拱，改变敌人的路线。画面是俯视的微缩景观，带移轴、泛光与程序化贴图。">
+<meta name="claude:search" content="万象守望是一款先布置、再观战的 3D 塔防游戏，由 ningine 确定性物理与数据驱动的化学规律驱动。玩家在十个风格迥异的立体沙盘关卡里，不限时地自由摆放弩塔、臼炮、喷火塔、火药桶、霜晶、雷塔、滚石、鼓风机、弹射板和引力石，点开战后只需观看装置自己开火、燎原、冰封、导电和连环爆炸。画面是俯视的微缩景观，带程序化贴图、泛光与慢镜头，结算后可以看逐位一致的回放。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@600;900&family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet">
@@ -76,24 +76,21 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .toast small { font: 400 13px var(--sans); opacity: .85; margin-left: 8px; letter-spacing: 0; }
 @keyframes toast { 0% { opacity: 0; transform: translateY(-8px); } 10%, 82% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-6px); } }
 #bottom { position: absolute; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; width: max-content; max-width: calc(100vw - 24px); }
-#energy { display: flex; align-items: center; gap: 10px; padding: 6px 14px; border-radius: 999px; }
-#energy svg { width: 16px; height: 16px; }
-#energyBar { width: min(260px, 50vw); height: 6px; border-radius: 3px; background: rgba(255,255,255,.12); overflow: hidden; }
-#energyBar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #ffc46a, #ffe7b0); }
-#energyNum { font: 700 15px var(--sans); min-width: 2ch; }
 #tools { display: flex; gap: 8px; padding: 8px; border-radius: 26px; overflow-x: auto; max-width: calc(100vw - 24px); }
 .tool { position: relative; width: 56px; height: 56px; flex: none; border-radius: 18px; display: grid; place-items: center; background: rgba(255,255,255,.06); transition: background .15s, transform .15s, opacity .15s; }
 .tool svg { width: 30px; height: 30px; }
-.tool .cost { position: absolute; right: 3px; bottom: 2px; font: 700 12px var(--sans); color: #ffe3a8; text-shadow: 0 1px 2px #000; }
+.tool .cost { position: absolute; right: 5px; bottom: 3px; font: 700 13px var(--sans); color: #ffe3a8; text-shadow: 0 1px 2px #000; }
 .tool .key { position: absolute; left: 6px; top: 3px; font-size: 11px; opacity: .55; }
 .tool:hover { background: rgba(255,255,255,.14); }
 .tool.sel { background: rgba(255, 190, 110, .28); box-shadow: inset 0 0 0 2px var(--accent); transform: translateY(-3px); }
-.tool.poor { opacity: .42; }
+.tool.poor { opacity: .38; }
 #toolHint { font-size: 14px; padding: 6px 14px; border-radius: 999px; transition: opacity .3s; white-space: nowrap; }
 #toolHint b { font: 700 15px var(--serif); margin-right: 8px; letter-spacing: .1em; }
-#next { position: absolute; left: max(16px, env(safe-area-inset-left)); bottom: max(16px, env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 10px; padding: 8px 18px 8px 8px; border-radius: 999px; min-height: 52px; }
-#next svg.ring { width: 38px; height: 38px; }
-#next span { font: 600 15px var(--serif); letter-spacing: .12em; }
+#go { position: absolute; right: max(18px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 10px; padding: 10px 26px 10px 14px; border-radius: 999px; min-height: 58px;
+  background: linear-gradient(135deg, #ffd08a, #ff9a5c); color: #2a1408; box-shadow: 0 10px 30px rgba(255, 140, 60, .35); font: 800 19px var(--serif); letter-spacing: .22em; }
+#go svg { width: 30px; height: 30px; }
+#go:hover { filter: brightness(1.08); }
+#planTools { display: flex; gap: 10px; }
 #replayTag { position: absolute; left: 50%; top: max(16px, env(safe-area-inset-top)); transform: translateX(-50%); padding: 8px 18px; border-radius: 999px; font: 700 14px var(--sans); letter-spacing: .2em; }
 
 /* 结算与暂停 */
@@ -120,8 +117,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
   .tool .key { display: none; }
   #hp { width: 70px; }
   #toolHint { display: none; }
-  #next span { display: none; }
-  #next { padding: 6px; }
+  #go { padding: 8px 18px 8px 10px; min-height: 52px; font-size: 17px; bottom: calc(max(14px, env(safe-area-inset-bottom)) + 76px); }
   #topl { gap: 10px; padding: 8px 12px 8px 10px; }
 }
 @media (prefers-reduced-motion: reduce) { .toast { animation-duration: .01s; } .card { transition: none; } }
@@ -134,7 +130,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 <div id="title" class="hidden">
   <div class="brand">
     <h1>万象守望</h1>
-    <p class="sub">没有塔位，没有固定路线。点燃草原、烧断木桥、冻住河流、炸塌山岩——这个世界的每一块都在 ningine 里真实地燃烧、导电、结冰与崩塌。</p>
+    <p class="sub">先布置，再观战。弩塔、臼炮、喷火塔，火药、霜晶、雷塔、弹射板、引力石——没有塔位，没有固定路线，摆在世界的任何地方。开战之后它们自己开火、点燃草原、冻住河流、炸塌山岩，每一块都在 ningine 里真实地燃烧、导电、结冰与崩塌。</p>
   </div>
   <div class="actions">
     <button id="play" class="cta">开始守望</button>
@@ -153,15 +149,15 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
     <div id="waves"></div>
   </div>
   <div id="topr">
+    <span id="planTools"><button id="undo" class="round glass" aria-label="撤销"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 010 10h-3"/></svg></button><button id="clear" class="round glass" aria-label="清空"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg></button></span>
     <button id="speed" class="round glass" aria-label="速度"><span id="speedLabel">1×</span></button>
     <button id="pause" class="round glass" aria-label="暂停"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></button>
   </div>
   <div id="chapter"><div class="no" id="chapterNo"></div><div class="name" id="chapterName"></div><div class="hint" id="chapterHint"></div></div>
   <div id="toasts"></div>
-  <button id="next" class="glass"><svg class="ring" viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="none" stroke="rgba(255,255,255,.15)" stroke-width="3"/><circle id="nextRing" cx="20" cy="20" r="17" fill="none" stroke="#ffb85c" stroke-width="3" stroke-linecap="round" stroke-dasharray="106.8" stroke-dashoffset="0" transform="rotate(-90 20 20)"/><path d="M16 13l10 7-10 7z" fill="#ffe3b8"/></svg><span id="nextText">迎战</span></button>
+  <button id="go"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="rgba(42,20,8,.16)"/><path d="M13 9.5l10 6.5-10 6.5z" fill="#2a1408"/></svg><span>开战</span></button>
   <div id="bottom">
     <div id="toolHint" class="glass" style="opacity:0"></div>
-    <div id="energy" class="glass"><svg viewBox="0 0 16 16"><path d="M9 1L3 9h4l-1 6 6-8H8z" fill="#ffd27a"/></svg><div id="energyBar"><i></i></div><span id="energyNum">0</span></div>
     <div id="tools" class="glass"></div>
   </div>
   <div id="replayTag" class="glass hidden">回放</div>
@@ -173,7 +169,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
     <p id="endSub"></p>
     <div class="stats"><div><b id="stKills">0</b><span>击溃</span></div><div><b id="stBlasts">0</b><span>爆炸</span></div><div><b id="stFire">0</b><span>最大火场</span></div></div>
     <div id="verify"></div>
-    <div class="row"><button id="endReplay" class="btn">观看回放</button><button id="endRetry" class="btn">再来一次</button><button id="endNext" class="btn main">下一章</button></div>
+    <div class="row"><button id="endReplay" class="btn">观看回放</button><button id="endAdjust" class="btn">调整布置</button><button id="endNext" class="btn main">下一章</button></div>
     <div class="row" style="margin-top:10px"><button id="endMenu" class="btn">选择章节</button></div>
   </div>
 </div>
@@ -186,7 +182,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
       <label>画质 <select id="quality"><option value="high">高</option><option value="medium">中</option><option value="low">低</option></select></label>
       <label>路线提示 <select id="routes"><option value="on">显示</option><option value="off">隐藏</option></select></label>
     </div>
-    <div class="row"><button id="menuResume" class="btn main">继续</button><button id="menuRetry" class="btn">重来</button><button id="menuExit" class="btn">选择章节</button></div>
+    <div class="row"><button id="menuResume" class="btn main">继续</button><button id="menuAdjust" class="btn">重新布置</button><button id="menuExit" class="btn">选择章节</button></div>
   </div>
 </div>
 <script type="module" src="./game.js"></script>

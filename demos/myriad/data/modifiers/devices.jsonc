@@ -1,0 +1,66 @@
+{
+  "$schema": "../../../../packages/compiler/schemas/project.json",
+  "modifiers": {
+    // 火油罐破裂：比普通火焰烧得更猛、更远，2.2 以内的草、木、敌人迅速升温
+    "Flare": {
+      "trigger": "OnTick", "target": { "type": "Nearby", "radius": 2.2 },
+      "requirements": [
+        { "tag": "Incendiary", "exists": true },
+        { "tag": "Burning", "exists": true },
+        { "attribute": "Fuel", "op": ">", "value": 0 }
+      ],
+      "targetRequirements": [
+        { "attribute": "Temperature", "op": "<", "value": "self.Temperature" },
+        { "tag": "Water", "exists": false },
+        { "tag": "Incendiary", "exists": false }
+      ],
+      "effects": [
+        { "type": "AddAttribute", "attribute": "Temperature", "value": "0.9 * (self.Temperature - target.Temperature)", "perSecond": true }
+      ]
+    },
+    // 弩箭扎中敌人（贴近 0.8 以内的那一步伤害一次）
+    "Pierce": {
+      "trigger": "OnTick", "target": { "type": "Nearby", "radius": 0.8 },
+      "requirements": [{ "tag": "Bolt", "exists": true }],
+      "targetRequirements": [{ "tag": "Enemy", "exists": true }, { "attribute": "Health", "exists": true }],
+      "effects": [{ "type": "SubtractAttribute", "attribute": "Health", "value": 16 }]
+    },
+    // 炮弹落地爆炸：比火药桶小一圈
+    "ShellBlast": {
+      "trigger": "OnTick", "target": { "type": "Nearby", "radius": 2.2 },
+      "requirements": [
+        { "tag": "Shell", "exists": true },
+        { "tag": "Burning", "exists": true },
+        { "attribute": "Fuel", "op": "<=", "value": 0 }
+      ],
+      "targetRequirements": [{ "tag": "Heart", "exists": false }],
+      "effects": [
+        { "type": "AddAttribute", "attribute": "Temperature", "value": 220 },
+        { "type": "SubtractAttribute", "attribute": "Health", "value": 42 },
+        { "type": "SetAttribute", "attribute": "Wet", "value": 0 }
+      ]
+    },
+    // 炸碎木头、冰、叶子这类硬度不超过 3 的部位：桥板断裂、冰面开洞
+    "ShellBreach": {
+      "trigger": "OnTick", "target": { "type": "Nearby", "radius": 1.4 },
+      "requirements": [
+        { "tag": "Shell", "exists": true },
+        { "tag": "Burning", "exists": true },
+        { "attribute": "Fuel", "op": "<=", "value": 0 }
+      ],
+      "targetRequirements": [{ "attribute": "Hardness", "op": "<=", "value": 3 }, { "tag": "Explosive", "exists": false }, { "tag": "Shell", "exists": false }],
+      "effects": [{ "type": "RemovePoint" }]
+    },
+    // 炮弹引爆旁边的火药桶
+    "ShellChain": {
+      "trigger": "OnTick", "target": { "type": "Nearby", "radius": 2.2 },
+      "requirements": [
+        { "tag": "Shell", "exists": true },
+        { "tag": "Burning", "exists": true },
+        { "attribute": "Fuel", "op": "<=", "value": 0 }
+      ],
+      "targetRequirements": [{ "tag": "Explosive", "exists": true }, { "tag": "Burning", "exists": false }],
+      "effects": [{ "type": "AddTag", "tag": "Burning" }, { "type": "SetAttribute", "attribute": "Fuel", "value": 0.25 }]
+    }
+  }
+}

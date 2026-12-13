@@ -7,6 +7,7 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Foe, Session } from '../game/session';
+import { KINDS } from '../game/kinds';
 import type { EnemyKind } from '../levels/types';
 import { NOISE } from './glsl';
 import { STATE_GLSL } from './state';
@@ -328,6 +329,44 @@ export class Creatures {
     this.bars.count = bars;
     this.bars.instanceMatrix.needsUpdate = true;
     this.barData.needsUpdate = true;
+  }
+
+  /**
+   * 布置阶段的敌情预览：不在模拟里的、原地待命的敌人模型（裂隙旁边一字排开）。
+   * neutral 是一个状态始终平常的点，用来读状态纹理。
+   */
+  preview(list: readonly { kind: EnemyKind; x: number; y: number; z: number; yaw: number; phase: number }[], time: number, neutral: number): void {
+    for (const h of this.herds.values()) h.count = 0;
+    for (const c of list) {
+      const h = this.herd(c.kind);
+      if (h.count >= 64) continue;
+      const info = KINDS[c.kind];
+      const r = info.radius;
+      const fly = info.gait === 'fly';
+      const bob = fly ? Math.sin(time * 2.2 + c.phase) * 0.18 : Math.max(0, Math.sin(time * 4 + c.phase)) * 0.08;
+      this.v.set(c.x, c.y + r + bob, c.z);
+      this.q.setFromAxisAngle(this.up, c.yaw + Math.sin(time * 0.7 + c.phase) * 0.25);
+      this.s.set(r, r, r);
+      this.m.compose(this.v, this.q, this.s);
+      const i = h.count++;
+      this.m.toArray(h.mesh.instanceMatrix.array, i * 16);
+      (h.pts.array as Float32Array)[i] = neutral;
+      const an = h.anim.array as Float32Array;
+      an[i * 4] = fly ? 1 : 1 + Math.sin(time * 4 + c.phase) * 0.06; an[i * 4 + 1] = (c.phase % 6.28) / 6.28; an[i * 4 + 2] = c.kind === 'bat' ? 16 : 7; an[i * 4 + 3] = 0;
+    }
+    for (const h of this.herds.values()) {
+      h.mesh.count = h.count;
+      h.mesh.instanceMatrix.needsUpdate = true;
+      h.pts.needsUpdate = true;
+      h.anim.needsUpdate = true;
+    }
+    this.bars.count = 0;
+  }
+
+  /** 换到另一局：血条记忆清空 */
+  reset(): void {
+    this.lastHp.clear();
+    this.barTime.clear();
   }
 
   dispose(): void {

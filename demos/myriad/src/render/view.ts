@@ -2,6 +2,8 @@
 import { Color, Vector3 } from 'three';
 import type { Defs } from '../core/defs';
 import type { GameEvent, Session } from '../game/session';
+import { KINDS } from '../game/kinds';
+import type { EnemyKind } from '../levels/types';
 import { THEMES, type Layer, type Theme } from '../levels/themes';
 import { CameraRig } from './camera';
 import { Creatures } from './creatures';
@@ -22,7 +24,11 @@ const KILL_COLOR: Record<string, number> = {
   drummer: 0xffb070, golem: 0xffc860, wyvern: 0x9aff8a, titan: 0xd0a0ff,
 };
 
+interface FoePreview { kind: EnemyKind; x: number; y: number; z: number; yaw: number; phase: number }
+
 export class GameView {
+  /** 当前绑定的那一局：规划沙盘、正式开战、回放之间切换时换成新的会话，画面资源沿用 */
+  session: Session;
   readonly theme: Theme;
   readonly rig: CameraRig;
   readonly state = new StateTexture();
@@ -46,11 +52,49 @@ export class GameView {
   private v2 = new Vector3();
   private sunDir: Vector3;
   private weatherAcc = 0;
+  private springs: number[] = [];
+  private aimShown = new Map<number, number>();
+  private previewList?: FoePreview[];
+
+  /** 布置阶段：每个裂隙旁边站着从那里出来的几种敌人（数量最多的排在前面） */
+  private foePreview() {
+    if (this.previewList) return this.previewList;
+    const s = this.session, L = s.level, h = L.heart;
+    const byRift = L.rifts.map(() => new Map<EnemyKind, number>());
+    for (const wave of L.spec.waves) {
+      let cursor = 0;
+      for (const g of wave.groups) {
+        const air = KINDS[g.kind].gait === 'fly';
+        const pool = L.rifts.map((r, i) => ({ r, i })).filter(({ r }) => r.air === air);
+        const list = pool.length ? pool : L.rifts.map((r, i) => ({ r, i }));
+        for (let k = 0; k < g.count; k++) {
+          const i = g.rift ?? list[(cursor++) % list.length]!.i;
+          byRift[i]!.set(g.kind, (byRift[i]!.get(g.kind) ?? 0) + 1);
+        }
+      }
+    }
+    const out: FoePreview[] = [];
+    L.rifts.forEach((r, i) => {
+      const kinds = [...byRift[i]!.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4);
+      const toward = Math.atan2(h.x - r.x, h.z - r.z);
+      kinds.forEach(([kind], k) => {
+        const a = toward + (k - (kinds.length - 1) / 2) * 0.62;
+        const d = r.air ? 1.2 : 1.9;
+        const x = r.x + Math.sin(a) * d, z = r.z + Math.cos(a) * d;
+        const y = r.air ? r.y - 0.4 : (s.groundAt(x, z, r.y + 2) ?? r.y - 0.6);
+        out.push({ kind, x, y, z, yaw: toward, phase: i * 1.7 + k * 2.3 });
+      });
+    });
+    this.previewList = out;
+    return out;
+  }
+  private springScan = -1;
   private thunder = 6;
   /** 给音效、提示等外部模块的事件转发 */
   onEvent?: (e: GameEvent) => void;
 
-  constructor(readonly stage: Stage, readonly session: Session, readonly defs: Defs) {
+  constructor(readonly stage: Stage, session: Session, readonly defs: Defs) {
+    this.session = session;
     const level = session.level;
     this.theme = THEMES[level.spec.theme];
     const theme = this.theme;
@@ -88,6 +132,21 @@ export class GameView {
     this.rig = new CameraRig(stage.camera);
     const cam = level.spec.camera ?? {};
     this.rig.fit(level.width, level.depth, Math.min(minY, 0), maxY + 1.5, cam.yaw ?? -0.62, cam.pitch ?? 0.98, cam.zoom ?? 0.84);
+    this.off = session.on(e => this.event(e));
+  }
+
+  /** 换绑到同一关卡的另一局（贴图、地形网格、草丛都沿用） */
+  bind(session: Session): void {
+    this.off();
+    this.session = session;
+    this.things.rebind(session.pointMat);
+    this.creatures.reset();
+    this.overlay.bind(session);
+    this.state.update(session.view, this.defs, 0);
+    this.terrain.sync(session.view);
+    this.lastTick = -1;
+    this.springScan = -1;
+    this.aimShown.clear();
     this.off = session.on(e => this.event(e));
   }
 
@@ -136,16 +195,58 @@ export class GameView {
       case 'spawn':
         fx.burst(P.Glow, e.x, e.y, e.z, 12, 2.2, 0.6, 0.25, 0xc060ff, 0x4010a0, true, { drag: 3 });
         break;
-      case 'tool': this.tool(e); break;
       case 'gust': {
-        for (let i = 0; i < 40; i++) {
-          const a = Math.random() * 6.28, r = Math.random() * e.radius;
-          const tx = Math.cos(a), tz = Math.sin(a);
-          fx.spawn(P.Spark, e.x + tx * r * 0.3, e.y + 0.3 + Math.random() * 1.2, e.z + tz * r * 0.3, tx * 9 - tz * 4, 1 + Math.random() * 2, tz * 9 + tx * 4,
-            0.5 + Math.random() * 0.3, 0.06, 0.03, 0xffffff, 0xbfe8ff, 0.55, false, { drag: 2, stretch: 0.12 });
+        // 鼓风机：一道扇形的风，带着草屑和尘土冲出去
+        const sx = -e.dz, sz = e.dx;
+        for (let i = 0; i < 46; i++) {
+          const along = Math.random() * 0.6, side = (Math.random() - 0.5) * 1.2;
+          const sp = 7 + Math.random() * 5;
+          fx.spawn(P.Spark, e.x + e.dx * along + sx * side * 0.5, e.y - 0.2 + Math.random() * 0.9, e.z + e.dz * along + sz * side * 0.5,
+            e.dx * sp + sx * side * 3, 0.6 + Math.random() * 1.6, e.dz * sp + sz * side * 3,
+            0.55 + Math.random() * 0.35, 0.07, 0.03, 0xffffff, 0xcfeeff, 0.6, false, { drag: 1.6, stretch: 0.14 });
         }
-        fx.ring(e.x, e.y + 0.08, e.z, e.radius, 0.45, 0xe8f6ff);
-        this.rig.shake(0.2);
+        for (let i = 0; i < 8; i++) {
+          const sp = 3 + Math.random() * 3;
+          fx.spawn(P.Smoke, e.x + e.dx * 0.6, e.y - 0.3, e.z + e.dz * 0.6, e.dx * sp + sx * (Math.random() - 0.5) * 2, 0.4, e.dz * sp + sz * (Math.random() - 0.5) * 2,
+            1.1, 0.25, 0.9, 0xe8e2d4, 0xffffff, 0.28, false, { drag: 1.2 });
+        }
+        this.rig.shake(0.08);
+        break;
+      }
+      case 'shot': this.shot(e); break;
+      case 'launch': {
+        fx.burst(P.Smoke, e.x, e.y + 0.1, e.z, 8, 1.6, 0.8, 0.3, 0xc8b8a0, 0xe8e0d0, false, { alpha: 0.45 });
+        for (let i = 0; i < 14; i++) {
+          fx.spawn(P.Spark, e.x + (Math.random() - 0.5) * 0.8, e.y + 0.2, e.z + (Math.random() - 0.5) * 0.8, e.dx * 2 + (Math.random() - 0.5), 7 + Math.random() * 3, e.dz * 2 + (Math.random() - 0.5),
+            0.45, 0.06, 0.03, 0xffe8a0, 0xffb040, 0.8, true, { drag: 2, stretch: 0.1 });
+        }
+        break;
+      }
+      case 'pull': {
+        for (let i = 0; i < 36; i++) {
+          const a = (i / 36) * Math.PI * 2, r = e.radius * (0.8 + Math.random() * 0.25);
+          const px = e.x + Math.cos(a) * r, pz = e.z + Math.sin(a) * r;
+          fx.spawn(P.Glow, px, e.y + 0.3 + Math.random() * 0.8, pz, (e.x - px) * 1.6, 0.3, (e.z - pz) * 1.6, 0.6, 0.1, 0.04, 0xd8b0ff, 0x8a4aff, 0.9, true, { drag: 0.2 });
+        }
+        fx.flash(e.x, e.y + 1.2, e.z, 0xa060ff, 18, 6, 0.5);
+        break;
+      }
+      case 'fuse':
+        fx.burst(P.Spark, e.x, e.y + 0.4, e.z, 16, 2.6, 0.5, 0.05, 0xffe0a0, 0xff7a20, true, { up: 1.5, stretch: 0.05 });
+        fx.flash(e.x, e.y + 0.8, e.z, 0xffa040, 12, 4, 0.5);
+        break;
+      case 'roll':
+        fx.burst(P.Chip, e.x, e.y - 0.4, e.z, 8, 2, 0.7, 0.07, 0x7a6a58, 0x4a3e32, false, { grav: 10, up: 1.5 });
+        fx.burst(P.Smoke, e.x, e.y - 0.4, e.z, 4, 0.8, 1, 0.3, 0x9a9080, 0xc0b8a8, false, { alpha: 0.4 });
+        break;
+      case 'beacon': {
+        this.v.set(e.x, e.y + 0.8, e.z);
+        this.v2.set(e.x, e.y + 22, e.z);
+        fx.bolt(this.v, this.v2, 0.6, 0.12, 0xffe6a0);
+        fx.burst(P.Star, e.x, e.y + 0.8, e.z, 30, 4, 1, 0.16, 0xffffff, 0xffc860, true, { grav: 2 });
+        fx.ring(e.tx, e.ty + 0.06, e.tz, 4.6, 1.3, 0xffb060);
+        fx.flash(e.x, e.y + 1, e.z, 0xffd080, 40, 10, 0.6);
+        this.stage.flash = Math.max(this.stage.flash, 0.3);
         break;
       }
       case 'arc': {
@@ -207,19 +308,34 @@ export class GameView {
       this.rig.shake(0.3);
     } else if (m === 'Grass' || m === 'DryGrass' || m === 'Moss' || m === 'Sand' || m === 'Snow') {
       fx.burst(P.Chip, e.x, e.y + 0.1, e.z, 4, 2, 0.8, 0.08, 0x5a4a30, 0x3a2a18, false, { grav: 10, up: 2 });
-    } else if (m === 'Ember') {
+    } else if (m === 'Ember' || m === 'FirePot') {
       fx.burst(P.Glow, e.x, e.y, e.z, 8, 1.5, 0.6, 0.08, 0xffb040, 0xff3a10, true, { up: 1 });
+    } else if (m === 'Beacon') {
+      fx.burst(P.Star, e.x, e.y, e.z, 18, 3, 0.9, 0.12, 0xffffff, 0xffd27a, true, { grav: 6 });
+    } else if (m === 'FanBase' || m === 'FanHorn' || m === 'Spring') {
+      fx.burst(P.Chip, e.x, e.y, e.z, 10, 2.5, 1.1, 0.09, 0x6a645c, 0x3a3630, false, { grav: 12, up: 2 });
     }
   }
 
-  private tool(e: Extract<GameEvent, { type: 'tool' }>): void {
+  /** 塔开火：炮口、弩弦、喷嘴 */
+  private shot(e: Extract<GameEvent, { type: 'shot' }>): void {
     const fx = this.fx;
-    switch (e.tool) {
-      case 'frost': fx.burst(P.Snow, e.x, e.y + 0.5, e.z, 24, 2.5, 1, 0.1, 0xffffff, 0x9ae8ff, true); fx.ring(e.x, e.y + 0.05, e.z, 2.4, 0.6, 0x9ae8ff); break;
-      case 'tesla': fx.burst(P.Spark, e.x, e.y + 1, e.z, 12, 3, 0.3, 0.04, 0xffffff, 0x7ad0ff, true, { stretch: 0.06 }); break;
-      case 'wall': case 'keg': case 'bramble': fx.burst(P.Smoke, e.x, e.y + 0.1, e.z, 6, 1, 0.9, 0.3, 0x9a9080, 0xc0b8a8, false, { alpha: 0.4 }); break;
-      case 'meteor': this.rig.shake(0.15); break;
-      default: break;
+    if (e.tool === 'mortar') {
+      fx.burst(P.Smoke, e.x, e.y, e.z, 10, 1.4, 1.2, 0.35, 0x8a8478, 0xd0c8bc, false, { up: 1.5, alpha: 0.55 });
+      fx.burst(P.Glow, e.x, e.y, e.z, 10, 2.5, 0.25, 0.12, 0xffe0a0, 0xff7a20, true, { up: 2 });
+      fx.flash(e.x, e.y + 0.4, e.z, 0xffb060, 25, 6, 0.25);
+      this.rig.shake(0.12);
+    } else if (e.tool === 'ballista') {
+      const dx = e.tx - e.x, dz = e.tz - e.z, len = Math.hypot(dx, dz) || 1;
+      fx.burst(P.Spark, e.x, e.y, e.z, 5, 1.2, 0.18, 0.03, 0xfff4e0, 0xc8a070, true, { drag: 4 });
+      fx.spawn(P.Spark, e.x, e.y, e.z, (dx / len) * 20, 0, (dz / len) * 20, 0.12, 0.05, 0.02, 0xffffff, 0xffe8c0, 0.7, true, { drag: 0, stretch: 0.25 });
+    } else if (e.tool === 'flamer') {
+      const dx = e.tx - e.x, dz = e.tz - e.z, len = Math.hypot(dx, dz) || 1;
+      for (let i = 0; i < 6; i++) {
+        const sp = 4 + Math.random() * 4;
+        fx.spawn(P.Glow, e.x + (dx / len) * 0.6, e.y, e.z + (dz / len) * 0.6, (dx / len) * sp + (Math.random() - 0.5), 0.8 + Math.random(), (dz / len) * sp + (Math.random() - 0.5),
+          0.35, 0.18, 0.06, 0xffe08a, 0xff4a10, 1, true, { drag: 1.5 });
+      }
     }
   }
 
@@ -251,6 +367,20 @@ export class GameView {
       if (Math.random() > dt * 6) continue;
       v.pointPosition(p, this.pos);
       fx.burst(P.Spark, this.pos[0]!, this.pos[1]! + 0.1, this.pos[2]!, 2, 3, 0.18, 0.035, 0xffffff, 0x7ac8ff, true, { stretch: 0.05, drag: 4 });
+    }
+    // 泉眼：水珠从石盆里不停地涌出、落下
+    if (v.pointCount !== this.springScan) {
+      this.springScan = v.pointCount;
+      this.springs.length = 0;
+      for (let p = this.session.level.pointCount; p < v.pointCount; p++) if (pm[p] === 'SpringWater') this.springs.push(p);
+    }
+    for (const p of this.springs) {
+      if (!v.pointAlive[p] || Math.random() > dt * 26) continue;
+      v.pointPosition(p, this.pos);
+      const a = Math.random() * 6.28, sp = 0.6 + Math.random() * 0.9;
+      fx.spawn(P.Drop, this.pos[0]!, this.pos[1]! + 0.15, this.pos[2]!, Math.cos(a) * sp, 2.2 + Math.random() * 1.2, Math.sin(a) * sp,
+        0.75, 0.05, 0.04, 0xe8f8ff, 0x7ac8f0, 0.8, false, { grav: 9 });
+      if (Math.random() < 0.15) fx.ring(this.pos[0]!, this.pos[1]! - 0.28, this.pos[2]!, 2.3, 1.4, 0x7ac8ff);
     }
     // 熔岩
     const lava = this.session.level.liquids;
@@ -329,8 +459,19 @@ export class GameView {
       this.state.update(s.view, this.defs, dt);
       this.terrain.sync(s.view);
     }
+    // 炮塔类部位平滑地转向目标
+    for (const d of s.devices) {
+      if (d.head === d.point && d.tool !== 'gust') continue;
+      const cur = this.aimShown.get(d.head) ?? d.yaw;
+      let delta = d.aim - cur;
+      delta = Math.atan2(Math.sin(delta), Math.cos(delta));
+      const next = cur + delta * Math.min(1, dt * 9);
+      this.aimShown.set(d.head, next);
+      if (d.tool !== 'gust') this.things.aim.set(d.head, next);
+    }
     this.things.update(s.view, s.driver.prev, s.alpha);
-    this.creatures.update(s, time, this.state.hit);
+    if (s.planning) this.creatures.preview(this.foePreview(), time, s.level.heart.pedestal);
+    else this.creatures.update(s, time, this.state.hit);
     this.heart.hp = s.heartHp / s.heartMax;
     this.heart.update(time, dt);
     this.rifts.update(time);

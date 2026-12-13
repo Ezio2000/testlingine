@@ -53,7 +53,8 @@ function specs(theme: Theme): Record<string, KindSpec> {
     frame: { geometry: geo('rbox', () => S.roundedBox(0.08)), layer: 'Metal', shape: 'box', metal: 0.85, texScale: 1.2 },
     coil: { geometry: geo('coil', () => S.coil()), layer: 'Metal', shape: 'sphere', metal: 0.9, mode: 2, glow: '#7fd4ff', tint: '#e8a36a' },
     keg: { geometry: geo('barrel', () => S.barrel()), layer: 'Plank', shape: 'box', mode: 1, tint: '#d04a2a', extra: [1.0, 1.0, 1.0] },
-    barrel: { geometry: geo('barrel', () => S.barrel()), layer: 'Plank', shape: 'box', mode: 1, tint: '#b8402a' },
+    // 关卡里的火药桶是本色木桶；玩家的火药桶是醒目的红色
+    barrel: { geometry: geo('barrel', () => S.barrel()), layer: 'Plank', shape: 'box', mode: 1, tint: '#9a6a44' },
     spore: { geometry: geo('spore', () => S.crown('mushroom', 5)), layer: 'Leaves', shape: 'sphere', mode: 6, glow: '#ff6ad8', tint: '#ff8ae0', extra: [1.1, 1.0, 1.1] },
     crate: { geometry: geo('rbox', () => S.roundedBox(0.08)), layer: 'Crate', shape: 'box', texScale: 1.0 },
     masonry: { geometry: geo('rbox6', () => S.roundedBox(0.06)), layer: 'Masonry', shape: 'box', texScale: 0.9 },
@@ -69,6 +70,19 @@ function specs(theme: Theme): Record<string, KindSpec> {
     lantern: { geometry: geo('lantern', () => S.lantern()), layer: 'Stone', shape: 'box', extra: [1.6, 1.0, 1.6] },
     wing: { geometry: geo('wing', () => S.wing()), layer: 'Leaves', shape: 'box', mode: 8, tint: '#7a4a8a', double: true, shadow: true },
     plank: { geometry: geo('rbox3', () => S.roundedBox(0.03, 1)), layer: 'Plank', shape: 'box', texScale: 1.0 },
+    pot: { geometry: geo('pot', () => S.pot()), layer: 'Clay', shape: 'box', texScale: 1.3 },
+    basin: { geometry: geo('basin', () => S.basin()), layer: 'Stone', shape: 'box', texScale: 1.1 },
+    horn: { geometry: geo('horn', () => S.horn()), layer: 'Metal', shape: 'box', metal: 0.75, tint: '#e8b080', texScale: 1.4 },
+    beacon: { geometry: geo('beacon', () => S.crystals(17, 6)), layer: 'Beacon', shape: 'box', mode: 4, glow: '#ffc860', tint: '#ffe6a8', extra: [1.5, 1.05, 1.5] },
+    // 塔基用深色石材，和关卡里的浅色房子区分开
+    tower: { geometry: geo('rbox8', () => S.roundedBox(0.08)), layer: 'Masonry', shape: 'box', tint: '#7a8494', texScale: 0.8 },
+    crossbow: { geometry: geo('crossbow', () => S.crossbow()), layer: 'Plank', shape: 'box', tint: '#e0b888', texScale: 1.6 },
+    mortar: { geometry: geo('mortar', () => S.mortarBarrel()), layer: 'Metal', shape: 'box', metal: 0.75, tint: '#c88a4a', texScale: 1.2 },
+    tank: { geometry: geo('tank', () => S.tank()), layer: 'Metal', shape: 'box', metal: 0.7, tint: '#d8683a', texScale: 1.2 },
+    bolt: { geometry: geo('bolt', () => S.bolt()), layer: 'Plank', shape: 'box', tint: '#f0d8a8', shadow: false },
+    shell: { geometry: geo('sphere2', () => S.sphere(2)), layer: 'Metal', shape: 'sphere', metal: 0.6, tint: '#3a3a42' },
+    pad: { geometry: geo('pad', () => S.pad()), layer: 'Metal', shape: 'box', metal: 0.55, tint: '#f2b830', texScale: 1.4 },
+    lodestone: { geometry: geo('lode', () => S.crystals(29, 4)), layer: 'Granite', shape: 'box', mode: 4, glow: '#b070ff', tint: '#5a3a8a', extra: [1.5, 1.05, 1.5] },
   };
 }
 
@@ -261,6 +275,12 @@ export class Things {
   private local = new Float32Array(7);
   /** 由其他模块绘制的点（敌人核心、心核） */
   skip = new Set<string>();
+  /** 会转向目标的部位：点 → 朝向（绕竖轴），只用于画面 */
+  readonly aim = new Map<number, number>();
+  private aimQ = new Quaternion();
+  private aimUp = new Vector3(0, 1, 0);
+  private aimS = new Vector3();
+  private aimP = [0, 0, 0];
 
   constructor(private scene: Scene, private level: BuiltLevel, theme: Theme, private textures: TextureSet, private shared: SharedUniforms, private pointMat: string[]) {
     this.specs = specs(theme);
@@ -278,7 +298,21 @@ export class Things {
     if (this.skip.has(mat)) return null;
     const hint = point < this.level.pointCount ? this.level.hints.get(point) : undefined;
     switch (mat) {
-      case 'Granite': return 'boulder';
+      case 'Granite': case 'Millstone': return 'boulder';
+      case 'FirePot': return 'pot';
+      case 'Spring': return 'basin';
+      case 'SpringWater': return 'orb';
+      case 'FanBase': return 'masonry';
+      case 'FanHorn': return 'horn';
+      case 'Beacon': return 'beacon';
+      case 'TowerStone': return 'tower';
+      case 'Crossbow': return 'crossbow';
+      case 'MortarBarrel': return 'mortar';
+      case 'FlamerTank': return 'tank';
+      case 'Bolt': return 'bolt';
+      case 'Shell': return 'shell';
+      case 'PadPlate': return 'pad';
+      case 'Lodestone': return 'lodestone';
       case 'GolemStone': return 'runestone';
       case 'TitanStone': return 'titanstone';
       case 'MeteorRock': return 'meteor';
@@ -366,11 +400,28 @@ export class Things {
           );
           this.localOf[p] = L;
         }
+        const yaw = this.aim.get(p);
+        if (yaw !== undefined) {
+          // 炮塔类：位置照旧，朝向换成瞄准方向
+          view.pointPosition(p, this.aimP);
+          this.aimS.setFromMatrixScale(L);
+          this.m.compose(this.v.set(this.aimP[0]!, this.aimP[1]!, this.aimP[2]!), this.aimQ.setFromAxisAngle(this.aimUp, yaw), this.aimS);
+          batch.add(this.m, p, (p * 0.6180339) % 1);
+          continue;
+        }
         this.m.multiplyMatrices(this.o, L);
         batch.add(this.m, p, (p * 0.6180339) % 1);
       }
     }
     for (const b of this.kinds.values()) b.finish();
+  }
+
+  /** 换成另一局的点表：各点的外观缓存作废，批次与材质沿用 */
+  rebind(pointMat: string[]): void {
+    this.pointMat = pointMat;
+    this.kindOf = [];
+    this.localOf = [];
+    this.aim.clear();
   }
 
   dispose(): void {

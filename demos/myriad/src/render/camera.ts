@@ -78,6 +78,20 @@ export class CameraRig {
     this.shakeAmp = Math.min(1.2, this.shakeAmp + amount);
   }
 
+  /**
+   * 观战镜头：玩家没有动镜头时，缓缓移向战斗最激烈的地方并略微推近；
+   * weight 是这次“想要靠近”的程度（0 = 回到全景）。
+   */
+  drift(dt: number, x: number, z: number, weight: number): void {
+    const k = 1 - Math.exp(-dt * 0.6);
+    const w = MathUtils.clamp(weight, 0, 1) * 0.55;
+    const tx = this.home.target.x + (x - this.home.target.x) * w, tz = this.home.target.z + (z - this.home.target.z) * w;
+    this.goal.target.x += (tx - this.goal.target.x) * k;
+    this.goal.target.z += (tz - this.goal.target.z) * k;
+    this.goal.dist += (this.home.dist * (1 - w * 0.45) - this.goal.dist) * k;
+    this.clamp();
+  }
+
   focus(x: number, z: number): void {
     this.goal.target.x = x;
     this.goal.target.z = z;

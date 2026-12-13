@@ -1,7 +1,7 @@
 // 装饰：不进模拟的云、浮石、火山口，以及空岛与星巅脚下的云海。
 import {
   Color, DoubleSide, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion,
-  type Scene, ShaderMaterial, UniformsLib, UniformsUtils, Vector3, ConeGeometry,
+  type Scene, ShaderMaterial, UniformsLib, UniformsUtils, Vector3, ConeGeometry, Euler,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Theme } from '../levels/themes';
@@ -23,6 +23,7 @@ function cloudGeometry(): IcosahedronGeometry {
 }
 
 export class DecorView {
+  private euler = new Euler();
   private clouds?: InstancedMesh;
   private rocks?: InstancedMesh;
   private cloudItems: Decor[] = [];
@@ -106,7 +107,7 @@ export class DecorView {
     if (this.rocks) {
       this.rockItems.forEach((d, i) => {
         const s = d.scale ?? 1;
-        this.q.setFromEuler({ x: time * 0.1 + i, y: time * 0.13 + i * 2, z: 0, order: 'XYZ', isEuler: true } as never);
+        this.q.setFromEuler(this.euler.set(time * 0.1 + i, time * 0.13 + i * 2, 0));
         this.m.compose(new Vector3(d.x, d.y + Math.sin(time * 0.6 + i) * 0.3, d.z), this.q, new Vector3(s, s * 0.8, s));
         this.rocks!.setMatrixAt(i, this.m);
       });

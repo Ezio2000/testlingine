@@ -10,7 +10,7 @@ export type TagName =
   | 'Burning' | 'Charred' | 'Frozen' | 'Crust' | 'Terrain' | 'Grass' | 'Water' | 'Deep' | 'Ice' | 'Lava'
   | 'Consumable' | 'HeatSource' | 'ColdSource' | 'FireProof' | 'ColdProof' | 'Conductive' | 'Coil' | 'Resonant'
   | 'Levitator' | 'Explosive' | 'Cataclysm' | 'Primed' | 'Heavy' | 'Thorny' | 'Splash' | 'Enemy' | 'Flying'
-  | 'Core' | 'Debris' | 'Wisp' | 'Drummer' | 'Quenchable' | 'Heart' | 'Structure' | 'Insulated';
+  | 'Core' | 'Debris' | 'Wisp' | 'Drummer' | 'Quenchable' | 'Heart' | 'Structure' | 'Insulated' | 'Incendiary' | 'Bolt' | 'Shell';
 
 export interface Overrides {
   attrs?: Partial<Record<AttrName, number>>;
