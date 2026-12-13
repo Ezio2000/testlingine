@@ -54,6 +54,8 @@ export interface Foe {
   node: number;
   best: number;
   bestTick: number;
+  frozenFor?: number;
+  kickTick?: number;
   alive: boolean;
 }
 
@@ -544,8 +546,12 @@ export class Session {
     const info = foe.info;
     const speed = foe.speed;
     // 被冻住、电晕时不算“卡住”；能动却 30 秒毫无进展的敌人就地消散（命令会记进日志，回放一致）
-    if (speed <= 0.02) foe.bestTick = tick;
-    else if (tick - foe.bestTick > 60 * 30 && tick % 30 === 0) {
+    if (speed <= 0.02) {
+      // 长时间动弹不得（冻住、电晕）也算卡住，只是宽限更久
+      foe.frozenFor = (foe.frozenFor ?? 0) + 1;
+      if (foe.frozenFor < 60 * 45) foe.bestTick = tick;
+    } else foe.frozenFor = 0;
+    if (tick - foe.bestTick > 60 * 30 && tick % 30 === 0) {
       this.driver.command({ type: 'remove', object: foe.object });
       this.emit({ type: 'devoured', x: foe.x, y: foe.y, z: foe.z, kind: foe.kind });
       foe.bestTick = tick;
@@ -588,7 +594,9 @@ export class Session {
     let dx = tx - foe.x, dz = tz - foe.z;
     const len = Math.hypot(dx, dz) || 1;
     dx /= len; dz /= len;
-    const stuck = tick - foe.bestTick > 240;
+    // 卡住 4 秒以上就使劲跳一下（每 2 秒最多一次）；这个计时与“消散”用的进展计时分开
+    const stuck = tick - foe.bestTick > 240 && tick - (foe.kickTick ?? -999) > 120;
+    if (stuck) foe.kickTick = tick;
     const vH = info.speed * Math.min(2, speed) * (stuck ? 1.3 : 1);
     const ground = foe.y - r - gap;
     const climb = Math.max(0, ty - ground);
@@ -601,7 +609,6 @@ export class Session {
     } else {
       this.impulse(foe.object, m * (dx * vH - foe.vx), m * (vy - foe.vy), m * (dz * vH - foe.vz));
     }
-    if (stuck) foe.bestTick = tick - 120;
   }
 
   private fly(foe: Foe, speed: number): void {

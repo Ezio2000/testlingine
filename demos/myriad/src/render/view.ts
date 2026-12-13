@@ -303,7 +303,11 @@ export class GameView {
         case 'leaves': fx.spawn(P.Leaf, x, y, z, 1.2, -0.7, 0.3, 9, 0.12, 0.12, 0x8ac050, 0xd8b04a, 0.9, false, { drag: 0.05, spin: 3 }); break;
         case 'petals': fx.spawn(P.Petal, x, y, z, 1.0, -0.6, 0.5, 10, 0.1, 0.1, 0xffb8cc, 0xffe0ea, 0.95, false, { drag: 0.05, spin: 4 }); break;
         case 'snow': fx.spawn(P.Snow, x, y, z, 0.3, -1.1, 0.1, 9, 0.06, 0.06, 0xffffff, 0xe8f4ff, 0.9, false, { drag: 0.02 }); break;
-        case 'rain': fx.spawn(P.Rain, x, y + 4, z, -1.5, -16, -0.8, 1.1, 0.025, 0.025, 0xa8c8d8, 0xa8c8d8, 0.35, false, { drag: 0, stretch: 0.06 }); break;
+        case 'rain':
+          fx.spawn(P.Rain, x, y + 4, z, -1.5, -16, -0.8, 1.1, 0.025, 0.025, 0xa8c8d8, 0xa8c8d8, 0.35, false, { drag: 0, stretch: 0.06 });
+          // 萤火虫：贴着水面慢慢飘
+          if (Math.random() < 0.06) fx.spawn(P.Glow, x, t.y + 0.4 + Math.random() * 1.2, z, (Math.random() - 0.5) * 0.4, 0.05, (Math.random() - 0.5) * 0.4, 5, 0.06, 0.05, 0xd8ff7a, 0x9aff6a, 1, true, { drag: 0 });
+          break;
         case 'dust': fx.spawn(P.Glow, x, t.y + Math.random() * 3, z, 1.4, 0.1, 0.4, 6, 0.05, 0.05, 0xffe0b0, 0xffc890, 0.5, true, { drag: 0.02 }); break;
         case 'motes': fx.spawn(P.Glow, x, t.y + Math.random() * 4, z, 0.2, 0.25, 0.1, 7, 0.05, 0.04, 0xfff6d0, 0xffd8f0, 0.8, true, { drag: 0.02 }); break;
         case 'sunbeams': fx.spawn(P.Glow, x, t.y + Math.random() * 4, z, 0.25, 0.1, 0.15, 8, 0.045, 0.045, 0xffe4a8, 0xffc880, 0.7, true, { drag: 0.01 }); break;

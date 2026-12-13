@@ -35,10 +35,11 @@
     // 火焰离地 1.5：立着的时候烤不到地面（热辐射半径 1.3），倒下才会点燃草地
     "Lantern": {
       "points": {
-        "base": { "material": "Stone", "position": [0, 0.62, 0], "shape": { "kind": "box", "hx": 0.22, "hy": 0.62, "hz": 0.22 } },
+        "foot": { "material": "Stone", "position": [0, 0.12, 0], "shape": { "kind": "box", "hx": 0.42, "hy": 0.12, "hz": 0.42 } },
+        "base": { "material": "Stone", "position": [0, 0.74, 0], "shape": { "kind": "box", "hx": 0.2, "hy": 0.5, "hz": 0.2 } },
         "flame": { "material": "Flame", "position": [0, 1.5, 0], "shape": { "kind": "sphere", "radius": 0.17 } }
       },
-      "connections": [["base", "flame"]]
+      "connections": [["foot", "base"], ["base", "flame"]]
     },
     "SporeCap": {
       "fixed": true,

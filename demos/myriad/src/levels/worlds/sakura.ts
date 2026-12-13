@@ -13,9 +13,9 @@ export const sakura: LevelSpec = {
   size: [W, D],
   seed: 97,
   climate: { ambient: 19, humidity: 0.1 },
-  tools: ['gust', 'ember', 'bramble', 'water', 'keg'],
+  tools: ['gust', 'ember', 'bramble', 'water', 'keg', 'boulder'],
   energy: { start: 22, regen: 1.44, max: 50 },
-  hpScale: 1.2,
+  hpScale: 1.1,
   pause: 15,
   waves: [
     { groups: [{ kind: 'goblin', count: 12, every: 0.7 }] },

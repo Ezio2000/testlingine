@@ -342,6 +342,7 @@ async function fetchWithProgress(url: string, onProgress: (n: number) => void): 
 
 async function boot(): Promise<void> {
   const bar = $('loadBar'), text = $('loadText');
+
   const [project, wasm] = await Promise.all([
     fetch('./project.json').then(r => r.json() as Promise<CompiledProject>),
     fetchWithProgress(new URL(RAPIER_WASM_FILE, document.baseURI).href, n => { bar.style.width = `${n * 70}%`; text.textContent = `正在唤醒物理引擎 ${Math.round(n * 100)}%`; }),
@@ -350,6 +351,12 @@ async function boot(): Promise<void> {
   bar.style.width = '80%';
   await initPhysics(async imports => (await WebAssembly.instantiate(wasm, imports as WebAssembly.Imports)).instance.exports);
   const defs = new Defs(project);
+  const probe = document.createElement('canvas').getContext('webgl2');
+  if (!probe) {
+    text.textContent = '物理引擎已就绪，但这个浏览器没有启用 WebGL2，无法显示三维画面。请换用最新版的 Chrome、Edge、Safari 或 Firefox。';
+    bar.parentElement?.remove();
+    return;
+  }
   const params = new URLSearchParams(location.search);
   const saved = loadSaved();
   const quality = (params.get('q') as Quality | null) ?? detectQuality();

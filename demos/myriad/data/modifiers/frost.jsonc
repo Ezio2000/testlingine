@@ -38,9 +38,10 @@
       ],
       "effects": [{ "type": "AddTag", "tag": "Frozen" }]
     },
+    // 结冰在 -10 度，解冻在 -8 度：留一点滞后，也让冰原上（气温 -6 度）冻住的东西能慢慢化开
     "Thaw": {
       "trigger": "OnTick", "target": "Self",
-      "requirements": [{ "tag": "Frozen", "exists": true }, { "attribute": "Temperature", "op": ">", "value": 0 }],
+      "requirements": [{ "tag": "Frozen", "exists": true }, { "attribute": "Temperature", "op": ">", "value": -8 }],
       "effects": [{ "type": "RemoveTag", "tag": "Frozen" }]
     },
     // 冰制的东西（薄冰、霜晶）升温就化

@@ -25,7 +25,7 @@ export const citadel: LevelSpec = {
     { groups: [{ kind: 'drummer', count: 2, every: 5 }, { kind: 'goblin', count: 16, every: 0.5, delay: 1 }] },
     { groups: [{ kind: 'golem', count: 2, every: 4 }, { kind: 'bat', count: 8, every: 0.8, delay: 2 }, { kind: 'ogre', count: 3, every: 2, delay: 4 }] },
     { groups: [{ kind: 'golem', count: 3, every: 3 }, { kind: 'drummer', count: 3, every: 3, delay: 1 }, { kind: 'goblin', count: 18, every: 0.4, delay: 3 }] },
-    { groups: [{ kind: 'ogre', count: 6, every: 1.5 }, { kind: 'golem', count: 4, every: 2.5, delay: 2 }, { kind: 'goblin', count: 20, every: 0.35, delay: 5 }, { kind: 'bat', count: 10, every: 0.6, delay: 9 }] },
+    { groups: [{ kind: 'ogre', count: 5, every: 1.6 }, { kind: 'golem', count: 3, every: 2.8, delay: 2 }, { kind: 'goblin', count: 16, every: 0.4, delay: 5 }, { kind: 'bat', count: 8, every: 0.7, delay: 9 }] },
   ],
   camera: { yaw: -0.85, pitch: 0.92, zoom: 0.82 },
   build(b: LevelBuilder) {
@@ -50,10 +50,10 @@ export const citadel: LevelSpec = {
     for (const [x0, z0, x1, z1] of houses) {
       for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) b.col(x, z, TIERS[tier(x, z)]! + 1.8, null, 'Bedrock', { style: 'house' });
     }
-    // 高架桥：二层高度，从一层街道上方跨过，西端有台座
-    for (const z of [17, 18]) b.col(8, z, 2.5, 'Cobble');
-    b.slab(9, 17, 14, 18, 3.5, 'Stone', { thick: 0.15, hint: 'slab' });
-    for (const x of [10, 13]) b.pillar(x + 0.5, 16.75, 2, 3.2, 'Stone', 0.18);
+    // 高架桥：比二层还高一点，从一层街道上方跨过（桥下净空两格，魔像也钻得过去），西端有两级台座
+    for (const z of [17, 18]) { b.col(8, z, 3, 'Cobble', 'Bedrock', { style: 'stair' }); b.col(9, z, 3.75, 'Cobble', 'Bedrock', { style: 'stair' }); }
+    b.slab(10, 17, 14, 18, 4.4, 'Stone', { thick: 0.15, hint: 'slab' });
+    for (const x of [11, 13]) b.pillar(x + 0.5, 16.75, 2, 4.1, 'Stone', 0.18);
     // 木楼板（会塌的）
     b.mezzanine(12, 9, 13, 10, 2, 3.2);
     b.mezzanine(4, 8, 5, 9, 0.5, 1.7);

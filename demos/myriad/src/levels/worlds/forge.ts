@@ -15,9 +15,9 @@ export const forge: LevelSpec = {
   climate: { ambient: 42, humidity: 0 },
   tools: ['frost', 'gust', 'keg', 'boulder', 'tesla'],
   energy: { start: 22, regen: 1.38, max: 50 },
-  hpScale: 1.1,
+  hpScale: 1.25,
   pause: 15,
-  hazards: [{ kind: 'lavabomb', every: 10, start: 30 }],
+  hazards: [{ kind: 'lavabomb', every: 15, start: 40 }],
   waves: [
     { groups: [{ kind: 'beetle', count: 6, every: 1.6 }] },
     { groups: [{ kind: 'imp', count: 8, every: 1 }, { kind: 'goblin', count: 8, every: 0.7, delay: 3 }] },

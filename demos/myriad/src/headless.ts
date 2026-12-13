@@ -50,6 +50,12 @@ export async function runHeadless(project: CompiledProject, wasm: Uint8Array, o:
       const d = performance.now() - a;
       stepMs += d; maxStep = Math.max(maxStep, d); steps++;
     }
+    if (trace) {
+      for (const f of s.foes.values()) {
+        const n = s.nav.locate(f.x, f.y, f.z, f.info.radius);
+        o.log(`  left ${f.kind} at ${f.x.toFixed(1)},${f.y.toFixed(1)},${f.z.toFixed(1)} v=${Math.hypot(f.vx, f.vz).toFixed(2)} speed=${f.speed.toFixed(2)} hp=${f.hp.toFixed(0)} node=${n} dist=${n >= 0 ? s.nav.dist[n]!.toFixed(0) : '-'} stuck=${((s.tick - f.bestTick) / 60).toFixed(0)}s grounded=${f.grounded}`);
+      }
+    }
     // 连通性：每个地面裂隙都要有通往心核的路
     const routes = level.rifts.filter(r => !r.air).map(r => {
       const n = s.nav.locate(r.x, r.y + 0.4, r.z, 0.3);

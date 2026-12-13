@@ -41,7 +41,7 @@ const COMMON = /* glsl */ `
     vec3 h = normalize(uSunDir + v);
     float spec = pow(max(dot(n, h), 0.0), mix(420.0, 40.0, rough)) * specK;
     float diff = max(dot(n, uSunDir), 0.0) * 0.35 + 0.65;
-    return base * diff + refl * fres * 0.45 + uSunColor * spec * 0.9;
+    return base * diff + refl * fres * 0.4 + uSunColor * spec * 0.4;
   }`;
 
 const WATER_FRAG = /* glsl */ `
@@ -50,7 +50,7 @@ const WATER_FRAG = /* glsl */ `
   void main() {
     vec4 sa, sb; readState(vPoint, sa, sb);
     float frozen = sb.r;
-    vec3 n = waveNormal(vW.xz, uTime, 0.55 * (1.0 - frozen));
+    vec3 n = waveNormal(vW.xz, uTime, 0.3 * (1.0 - frozen));
     float depthK = smoothstep(0.1, 1.4, vDepth);
     vec3 base = mix(uShallow, uDeep, depthK);
     // 岸边泡沫

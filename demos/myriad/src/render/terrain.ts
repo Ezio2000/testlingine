@@ -81,8 +81,8 @@ export function terrainMaterial(u: TerrainUniforms): MeshStandardMaterial {
         alb = mix(alb, vec3(0.82, 0.9, 0.98) * (0.85 + hgt * 0.2), frost * 0.85);
         rough = mix(rough, 0.3, frost);
         float flick = 0.55 + 0.45 * vnoise3(vWPos * 3.0 + vec3(uTime * 2.3, uTime * 3.1, 0.0));
-        float firePatch = smoothstep(0.35, 0.85, vnoise3(vWPos * 2.6 + vec3(0.0, uTime * 0.9, uTime * 0.4)));
-        gEmissive = vec3(1.0, 0.3, 0.05) * sa.g * capMix * (0.05 + firePatch * 0.7) * flick;
+        float firePatch = smoothstep(0.5, 0.92, vnoise3(vWPos * 3.1 + vec3(0.0, uTime * 0.9, uTime * 0.4)));
+        gEmissive = vec3(1.0, 0.28, 0.04) * sa.g * capMix * (0.02 + firePatch * 0.4) * flick;
         gEmissive += vec3(1.0, 0.25, 0.04) * smoothstep(0.75, 1.0, sa.r) * 0.6 * (1.0 - capMix * 0.7);
         gEmissive += vec3(1.0, 0.25, 0.04) * charred * ember * smoothstep(0.02, 0.35, sa.r) * 0.7 * (1.0 - frost);
         gEmissive += vec3(0.45, 0.75, 1.0) * sb.g * (0.5 + 0.5 * sin(uTime * 40.0 + vWPos.x * 9.0)) * 1.5;
