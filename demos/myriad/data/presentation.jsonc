@@ -1,0 +1,27 @@
+{
+  "$schema": "../../../packages/compiler/schemas/project.json",
+  // 供 ningine 自带播放器使用的配色。游戏自己的渲染器另有材质与贴图。
+  "presentation": {
+    "materials": {
+      "Bedrock": "#6b6259", "Sandstone": "#c98a5a", "Grass": "#6fae4a", "DryGrass": "#c2b061", "Moss": "#5e8f4e",
+      "Sand": "#e2c792", "Snow": "#eef3f8", "Cobble": "#8d8a86", "Ash": "#4a4442",
+      "Shallows": "#4fa3c7", "DeepWater": "#2d6c9a", "ThinIce": "#bfe6f5", "Lava": "#ff5a1f",
+      "Plank": "#b98250", "Beam": "#8d5f38", "Bamboo": "#9fbf5a", "Trunk": "#6e4a2e", "Root": "#5c3d24",
+      "Leaves": "#4f9a44", "Crate": "#c28d55", "Roof": "#6d4a5c", "Stone": "#9a958e", "Sandrock": "#d39a63", "Metal": "#8fa3ad",
+      "Levistone": "#8ad7ff", "Crystal": "#c77dff", "Flame": "#ffb347", "Barrel": "#a3542f", "SporePod": "#d66fd0",
+      "Pedestal": "#d8d2c4", "HeartStone": "#7af0d0",
+      "Granite": "#7b7f86", "Ember": "#ff7b2e", "FrostCore": "#9ee8ff", "TeslaFrame": "#5d6b78", "TeslaCoil": "#7fd4ff",
+      "PowderKeg": "#b4472c", "Masonry": "#a8a29a", "WaterOrb": "#5ec8ff", "Bramble": "#4d7a35", "MeteorRock": "#3b2a2a",
+      "SlimeGel": "#7ddc5a", "GoblinHide": "#79a640", "OgreHide": "#8c6f8a", "BeetleShell": "#5b7f99", "BatWing": "#4b3d5c",
+      "ImpFlame": "#ff8c2a", "WispFrost": "#bdf4ff", "DrummerHide": "#a8643a", "GolemCore": "#e0a85b", "GolemStone": "#7d7468",
+      "WyvernBody": "#5a7d4b", "WyvernWing": "#7a5a8a", "TitanCore": "#ffd36b", "TitanStone": "#4d4766"
+    },
+    "styles": [
+      { "condition": { "tag": "Burning", "exists": true }, "color": "#ff5a1b" },
+      { "condition": { "tag": "Frozen", "exists": true }, "color": "#d8f6ff" },
+      { "condition": { "attribute": "Charge", "op": ">", "value": 20 }, "color": "#fff59a" },
+      { "condition": { "tag": "Charred", "exists": true }, "color": "#2b2523" },
+      { "condition": { "attribute": "Temperature", "op": ">=", "value": 150 }, "color": "#ffbd45" }
+    ]
+  }
+}

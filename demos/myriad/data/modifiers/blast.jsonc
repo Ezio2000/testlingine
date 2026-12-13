@@ -1,0 +1,79 @@
+{
+  "$schema": "../../../../packages/compiler/schemas/project.json",
+  "modifiers": {
+    // 敌人靠近玩家的火药桶就会把它点着
+    "Prime": {
+      "trigger": "OnTick", "target": { "type": "Nearby", "radius": 1.3 },
+      "requirements": [{ "tag": "Enemy", "exists": true }],
+      "targetRequirements": [{ "tag": "Primed", "exists": true }, { "tag": "Burning", "exists": false }],
+      "effects": [{ "type": "SetAttribute", "attribute": "Temperature", "value": 999 }]
+    },
+    // 引信烧完的那一步爆炸：加热、伤害、吹干周围的一切（心核有护罩，不受爆炸伤害）
+    "Kaboom": {
+      "trigger": "OnTick", "target": { "type": "Nearby", "radius": 3 },
+      "requirements": [
+        { "tag": "Explosive", "exists": true },
+        { "tag": "Burning", "exists": true },
+        { "attribute": "Fuel", "op": "<=", "value": 0 }
+      ],
+      "targetRequirements": [{ "tag": "Heart", "exists": false }],
+      "effects": [
+        { "type": "AddAttribute", "attribute": "Temperature", "value": 450 },
+        { "type": "SubtractAttribute", "attribute": "Health", "value": 70 },
+        { "type": "SetAttribute", "attribute": "Wet", "value": 0 }
+      ]
+    },
+    // 震碎硬度不超过 4 的部位：木头、砂岩、冰、浮空石、晶簇
+    "Breach": {
+      "trigger": "OnTick", "target": { "type": "Nearby", "radius": 2.6 },
+      "requirements": [
+        { "tag": "Explosive", "exists": true },
+        { "tag": "Burning", "exists": true },
+        { "attribute": "Fuel", "op": "<=", "value": 0 }
+      ],
+      "targetRequirements": [{ "attribute": "Hardness", "op": "<=", "value": 4 }, { "tag": "Explosive", "exists": false }],
+      "effects": [{ "type": "RemovePoint" }]
+    },
+    // 连锁：波及的火药只剩极短的引信
+    "ChainFuse": {
+      "trigger": "OnTick", "target": { "type": "Nearby", "radius": 3 },
+      "requirements": [
+        { "any": [{ "tag": "Explosive", "exists": true }, { "tag": "Cataclysm", "exists": true }] },
+        { "tag": "Burning", "exists": true },
+        { "attribute": "Fuel", "op": "<=", "value": 0 }
+      ],
+      "targetRequirements": [{ "tag": "Explosive", "exists": true }, { "tag": "Burning", "exists": false }],
+      "effects": [{ "type": "AddTag", "tag": "Burning" }, { "type": "SetAttribute", "attribute": "Fuel", "value": 0.25 }]
+    },
+    "Cataclysm": {
+      "trigger": "OnTick", "target": { "type": "Nearby", "radius": 4.6 },
+      "requirements": [
+        { "tag": "Cataclysm", "exists": true },
+        { "tag": "Burning", "exists": true },
+        { "attribute": "Fuel", "op": "<=", "value": 0 }
+      ],
+      "targetRequirements": [{ "tag": "Heart", "exists": false }],
+      "effects": [
+        { "type": "AddAttribute", "attribute": "Temperature", "value": 700 },
+        { "type": "SubtractAttribute", "attribute": "Health", "value": 170 },
+        { "type": "SetAttribute", "attribute": "Wet", "value": 0 }
+      ]
+    },
+    "Obliterate": {
+      "trigger": "OnTick", "target": { "type": "Nearby", "radius": 3.8 },
+      "requirements": [
+        { "tag": "Cataclysm", "exists": true },
+        { "tag": "Burning", "exists": true },
+        { "attribute": "Fuel", "op": "<=", "value": 0 }
+      ],
+      "targetRequirements": [{ "attribute": "Hardness", "op": "<=", "value": 7 }, { "tag": "Explosive", "exists": false }],
+      "effects": [{ "type": "RemovePoint" }]
+    },
+    "Crush": {
+      "trigger": "OnTick", "target": { "type": "Nearby", "radius": 1 },
+      "requirements": [{ "tag": "Heavy", "exists": true }],
+      "targetRequirements": [{ "tag": "Enemy", "exists": true }, { "attribute": "Health", "exists": true }],
+      "effects": [{ "type": "SubtractAttribute", "attribute": "Health", "value": 90, "perSecond": true }]
+    }
+  }
+}

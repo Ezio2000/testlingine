@@ -1,0 +1,11 @@
+{
+  "name": "myriad-vendor",
+  "private": true,
+  "description": "万象守望的第三方渲染依赖。独立于根工作区，避免改动根目录的锁文件。",
+  "dependencies": {
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.187.0"
+  }
+}

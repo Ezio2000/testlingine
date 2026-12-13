@@ -1,0 +1,12 @@
+{
+  "$schema": "../../../packages/compiler/schemas/project.json",
+  "tags": [
+    "Burning", "Charred", "Frozen", "Crust",
+    "Terrain", "Grass", "Water", "Deep", "Ice", "Lava",
+    "Consumable", "HeatSource", "ColdSource", "FireProof", "ColdProof",
+    "Conductive", "Coil", "Resonant", "Levitator",
+    "Explosive", "Cataclysm", "Primed", "Heavy", "Thorny", "Splash",
+    "Enemy", "Flying", "Core", "Debris", "Wisp", "Drummer", "Quenchable",
+    "Heart", "Structure", "Insulated"
+  ]
+}

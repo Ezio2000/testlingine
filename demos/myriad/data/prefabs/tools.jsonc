@@ -1,0 +1,30 @@
+{
+  "$schema": "../../../../packages/compiler/schemas/project.json",
+  "prefabs": {
+    "Boulder": { "points": { "rock": { "material": "Granite", "position": [0, 0, 0], "shape": { "kind": "sphere", "radius": 0.55 } } } },
+    "Ember": { "points": { "ember": { "material": "Ember", "position": [0, 0, 0], "shape": { "kind": "sphere", "radius": 0.2 } } } },
+    "FrostCrystal": { "points": { "crystal": { "material": "FrostCore", "position": [0, 0.55, 0], "shape": { "kind": "box", "hx": 0.3, "hy": 0.55, "hz": 0.3 } } } },
+    // 三个部位连成一座塔：被撞倒了也照样放电
+    "TeslaTower": {
+      "points": {
+        "base": { "material": "TeslaFrame", "position": [0, 0.15, 0], "shape": { "kind": "box", "hx": 0.42, "hy": 0.15, "hz": 0.42 } },
+        "mast": { "material": "TeslaFrame", "position": [0, 0.8, 0], "shape": { "kind": "box", "hx": 0.1, "hy": 0.5, "hz": 0.1 } },
+        "coil": { "material": "TeslaCoil", "position": [0, 1.5, 0], "shape": { "kind": "sphere", "radius": 0.26 } }
+      },
+      "connections": [["base", "mast"], ["mast", "coil"]]
+    },
+    "PowderKeg": { "points": { "keg": { "material": "PowderKeg", "position": [0, 0.36, 0], "shape": { "kind": "box", "hx": 0.27, "hy": 0.36, "hz": 0.27 } } } },
+    "WallBlock": { "points": { "block": { "material": "Masonry", "position": [0, 0.48, 0], "shape": { "kind": "box", "hx": 0.48, "hy": 0.48, "hz": 0.48 } } } },
+    "WaterOrb": { "points": { "orb": { "material": "WaterOrb", "position": [0, 0, 0], "shape": { "kind": "sphere", "radius": 0.3 } } } },
+    "Bramble": {
+      "fixed": true,
+      "points": {
+        "a": { "material": "Bramble", "position": [0, 0.34, 0], "shape": { "kind": "sphere", "radius": 0.36 } },
+        "b": { "material": "Bramble", "position": [0.42, 0.26, 0.16], "shape": { "kind": "sphere", "radius": 0.28 } },
+        "c": { "material": "Bramble", "position": [-0.36, 0.24, -0.22], "shape": { "kind": "sphere", "radius": 0.27 } }
+      },
+      "connections": [["a", "b"], ["a", "c"]]
+    },
+    "Meteor": { "points": { "core": { "material": "MeteorRock", "position": [0, 0, 0], "shape": { "kind": "sphere", "radius": 0.85 } } } }
+  }
+}

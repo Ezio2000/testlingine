@@ -1,0 +1,20 @@
+{
+  "$schema": "../../../../packages/compiler/schemas/project.json",
+  "materials": {
+    // 巨石：碾压敌人，砸碎冻住的敌人，22 秒后风化
+    "Granite": { "attributes": { "Hardness": 8, "Life": 22 }, "tags": ["Heavy"] },
+    // 火种：落地即燃，点燃周围一切可燃物
+    "Ember": { "attributes": { "Temperature": 900, "Ignition": 100, "Fuel": 5, "BurnRate": 1, "Hardness": 1 }, "tags": ["Burning", "Consumable", "FireProof"] },
+    // 霜晶：持续向 -60 度回落，冻结半径内的水和敌人；怕火
+    "FrostCore": { "traits": { "Construct": { "Health": 60, "Hardness": 3 } }, "attributes": { "Temperature": -60, "Life": 16 }, "tags": ["ColdSource", "ColdProof", "Ice"] },
+    "TeslaFrame": { "traits": { "Construct": { "Health": 90, "Hardness": 7 } }, "tags": ["Conductive", "Insulated"] },
+    "TeslaCoil": { "traits": { "Construct": { "Health": 90, "Hardness": 7 } }, "tags": ["Coil", "Conductive", "Insulated"] },
+    // 玩家的火药桶：敌人靠近就引燃，引信半秒
+    "PowderKeg": { "traits": { "Volatile": { "Fuel": 0.5 } }, "tags": ["Primed"] },
+    "Masonry": { "traits": { "Construct": { "Health": 110, "Hardness": 6 } } },
+    "WaterOrb": { "attributes": { "Life": 1.4, "Hardness": 1 }, "tags": ["Splash"] },
+    "Bramble": { "traits": { "Tinder": { "Ignition": 210, "Fuel": 5, "BurnRate": 0.8 }, "Construct": { "Health": 70, "Hardness": 2 } }, "attributes": { "Life": 30 }, "tags": ["Thorny", "Consumable"] },
+    // 陨星：宿主按下落时间设定 Fuel，落地的瞬间引爆
+    "MeteorRock": { "attributes": { "Temperature": 1400, "Ignition": 100, "Fuel": 2, "BurnRate": 1, "Hardness": 99 }, "tags": ["Cataclysm", "Burning", "Heavy", "FireProof", "Consumable"] }
+  }
+}

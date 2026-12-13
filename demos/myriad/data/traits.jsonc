@@ -1,0 +1,15 @@
+{
+  "$schema": "../../../packages/compiler/schemas/project.json",
+  "traits": {
+    // 草、叶、竹：燃点低，烧得快
+    "Tinder": { "attributes": { "Ignition": 230, "Fuel": 3, "BurnRate": 1.2 } },
+    // 木料：燃点较高，能烧很久，烧尽后整个部位消失
+    "Timber": { "attributes": { "Ignition": 280, "Fuel": 9, "BurnRate": 1, "Hardness": 3 }, "tags": ["Consumable"] },
+    // 火药：一点就着，引信很短
+    "Volatile": { "attributes": { "Ignition": 150, "Fuel": 2, "BurnRate": 1, "Hardness": 1 }, "tags": ["Explosive", "Consumable"] },
+    // 能行动、能受伤的生物
+    "Creature": { "attributes": { "Health": 40, "Speed": 1, "Power": 8 }, "tags": ["Enemy"] },
+    // 玩家造物：敌人会撞击它们
+    "Construct": { "attributes": { "Health": 80, "Hardness": 5 }, "tags": ["Structure"] }
+  }
+}

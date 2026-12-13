@@ -1,0 +1,27 @@
+{
+  "$schema": "../../../packages/compiler/schemas/project.json",
+  "attributes": {
+    // 热学。Ambient 是每个点所处的气候温度，由关卡在生成时写入。
+    "Temperature": { "default": 20, "min": -80, "max": 1500 },
+    "Ambient": { "default": 20, "min": -80, "max": 300 },
+    "Ignition": {},
+    "Fuel": { "min": 0 },
+    "BurnRate": { "min": 0 },
+
+    // 水与电。Humidity 是点会被慢慢润湿到的程度（雨夜的沼泽接近 1）。
+    "Wet": { "default": 0, "min": 0, "max": 1 },
+    "Humidity": { "default": 0, "min": 0, "max": 1 },
+    "Charge": { "default": 0, "min": 0, "max": 200 },
+
+    // 生命与行动。Speed 只给会行动的单位，光环用临时修正改变它的生效值。
+    "Health": { "min": 0 },
+    "Speed": { "min": 0 },
+    "Power": { "min": 0 },
+    "Stun": { "default": 0, "min": 0, "max": 10 },
+    "Bond": { "min": 0, "max": 1 },
+
+    // 结构与寿命。Hardness 决定爆炸能否震碎这个点，Life 倒计时到零就消失。
+    "Hardness": {},
+    "Life": {}
+  }
+}

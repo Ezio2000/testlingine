@@ -1,0 +1,45 @@
+{
+  "$schema": "../../../../packages/compiler/schemas/project.json",
+  "modifiers": {
+    // 烧焦的草地慢慢长回来
+    "Regrow": {
+      "trigger": "OnTick", "target": "Self",
+      "requirements": [{ "tag": "Charred", "exists": true }, { "tag": "Grass", "exists": true }, { "tag": "Burning", "exists": false }],
+      "effects": [{ "type": "AddAttribute", "attribute": "Fuel", "value": 0.2, "perSecond": true }]
+    },
+    "Recover": {
+      "trigger": "OnTick", "target": "Self",
+      "requirements": [{ "tag": "Charred", "exists": true }, { "tag": "Grass", "exists": true }, { "attribute": "Fuel", "op": ">=", "value": 2.5 }],
+      "effects": [{ "type": "RemoveTag", "tag": "Charred" }]
+    },
+    "Prick": {
+      "trigger": "OnTick", "target": { "type": "Nearby", "radius": 1 },
+      "requirements": [{ "tag": "Thorny", "exists": true }],
+      "targetRequirements": [{ "tag": "Enemy", "exists": true }, { "tag": "Flying", "exists": false }, { "attribute": "Health", "exists": true }],
+      "effects": [{ "type": "SubtractAttribute", "attribute": "Health", "value": 22, "perSecond": true }]
+    },
+    "Snare": {
+      "trigger": "OnTick", "target": { "type": "Nearby", "radius": 1 },
+      "requirements": [{ "tag": "Thorny", "exists": true }],
+      "targetRequirements": [{ "tag": "Enemy", "exists": true }, { "tag": "Flying", "exists": false }, { "attribute": "Speed", "exists": true }],
+      "effects": [{ "type": "ModifyAttribute", "attribute": "Speed", "operation": "Multiply", "value": 0.4, "stacking": "Once" }]
+    },
+    "LavaHeat": {
+      "trigger": "OnTick", "target": "Self",
+      "requirements": [{ "tag": "Lava", "exists": true }],
+      "effects": [{ "type": "AddAttribute", "attribute": "Temperature", "value": "0.5 * (1100 - self.Temperature)", "perSecond": true }]
+    },
+    "LavaGlow": {
+      "trigger": "OnTick", "target": { "type": "Nearby", "radius": 1.3 },
+      "requirements": [{ "tag": "Lava", "exists": true }, { "attribute": "Temperature", "op": ">", "value": 600 }],
+      "targetRequirements": [{ "tag": "Lava", "exists": false }, { "attribute": "Temperature", "op": "<", "value": 600 }],
+      "effects": [{ "type": "AddAttribute", "attribute": "Temperature", "value": "0.9 * (self.Temperature - target.Temperature)", "perSecond": true }]
+    },
+    // 被霜晶冻到 380 度以下的熔岩凝成硬壳，变成路——对敌我都是
+    "Solidify": {
+      "trigger": "OnTick", "target": "Self",
+      "requirements": [{ "tag": "Lava", "exists": true }, { "attribute": "Temperature", "op": "<", "value": 380 }],
+      "effects": [{ "type": "RemoveTag", "tag": "Lava" }, { "type": "AddTag", "tag": "Crust" }]
+    }
+  }
+}

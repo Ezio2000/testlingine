@@ -1,0 +1,85 @@
+{
+  "$schema": "../../../../packages/compiler/schemas/project.json",
+  // 敌人都是球形刚体（便于跳跃和翻滚）；魔像、飞龙、泰坦由多个部位连成，会被一块块打散。
+  // 泰坦的十二块星岩位于正二十面体的顶点上，全部连在核心上。
+  "prefabs": {
+    "Slime": {
+      "points": {
+        "body": {"material": "SlimeGel", "position": [0, 0, 0], "shape": {"kind": "sphere", "radius": 0.32}}
+      }
+    },
+    "Goblin": {
+      "points": {
+        "body": {"material": "GoblinHide", "position": [0, 0, 0], "shape": {"kind": "sphere", "radius": 0.3}}
+      }
+    },
+    "Ogre": {
+      "points": {
+        "body": {"material": "OgreHide", "position": [0, 0, 0], "shape": {"kind": "sphere", "radius": 0.5}}
+      }
+    },
+    "Beetle": {
+      "points": {
+        "body": {"material": "BeetleShell", "position": [0, 0, 0], "shape": {"kind": "sphere", "radius": 0.38}}
+      }
+    },
+    "Bat": {
+      "points": {
+        "body": {"material": "BatWing", "position": [0, 0, 0], "shape": {"kind": "sphere", "radius": 0.22}}
+      }
+    },
+    "Imp": {
+      "points": {
+        "body": {"material": "ImpFlame", "position": [0, 0, 0], "shape": {"kind": "sphere", "radius": 0.26}}
+      }
+    },
+    "Wisp": {
+      "points": {
+        "body": {"material": "WispFrost", "position": [0, 0, 0], "shape": {"kind": "sphere", "radius": 0.26}}
+      }
+    },
+    "Drummer": {
+      "points": {
+        "body": {"material": "DrummerHide", "position": [0, 0, 0], "shape": {"kind": "sphere", "radius": 0.34}}
+      }
+    },
+    "Golem": {
+      "points": {
+        "core": {"material": "GolemCore", "position": [0, 0, 0], "shape": {"kind": "sphere", "radius": 0.42}},
+        "s0": {"material": "GolemStone", "position": [0.52, 0.0, 0.0], "shape": {"kind": "sphere", "radius": 0.25}},
+        "s1": {"material": "GolemStone", "position": [-0.52, 0.0, 0.0], "shape": {"kind": "sphere", "radius": 0.25}},
+        "s2": {"material": "GolemStone", "position": [0.0, 0.0, 0.52], "shape": {"kind": "sphere", "radius": 0.25}},
+        "s3": {"material": "GolemStone", "position": [0.0, 0.0, -0.52], "shape": {"kind": "sphere", "radius": 0.25}},
+        "s4": {"material": "GolemStone", "position": [0.0, 0.5, 0.0], "shape": {"kind": "sphere", "radius": 0.25}},
+        "s5": {"material": "GolemStone", "position": [0.0, -0.5, 0.0], "shape": {"kind": "sphere", "radius": 0.25}}
+      },
+      "connections": [["core", "s0"], ["core", "s1"], ["core", "s2"], ["core", "s3"], ["core", "s4"], ["core", "s5"]]
+    },
+    "Wyvern": {
+      "points": {
+        "body": {"material": "WyvernBody", "position": [0, 0, 0], "shape": {"kind": "sphere", "radius": 0.4}},
+        "wingL": {"material": "WyvernWing", "position": [-0.95, 0.08, 0], "shape": {"kind": "box", "hx": 0.5, "hy": 0.05, "hz": 0.32}},
+        "wingR": {"material": "WyvernWing", "position": [0.95, 0.08, 0], "shape": {"kind": "box", "hx": 0.5, "hy": 0.05, "hz": 0.32}}
+      },
+      "connections": [["body", "wingL"], ["body", "wingR"]]
+    },
+    "Titan": {
+      "points": {
+        "core": {"material": "TitanCore", "position": [0, 0, 0], "shape": {"kind": "sphere", "radius": 0.85}},
+        "s00": {"material": "TitanStone", "position": [0.0, 0.6046, 0.9782], "shape": {"kind": "sphere", "radius": 0.46}},
+        "s01": {"material": "TitanStone", "position": [0.0, -0.6046, 0.9782], "shape": {"kind": "sphere", "radius": 0.46}},
+        "s02": {"material": "TitanStone", "position": [0.0, 0.6046, -0.9782], "shape": {"kind": "sphere", "radius": 0.46}},
+        "s03": {"material": "TitanStone", "position": [0.0, -0.6046, -0.9782], "shape": {"kind": "sphere", "radius": 0.46}},
+        "s04": {"material": "TitanStone", "position": [0.6046, 0.9782, 0.0], "shape": {"kind": "sphere", "radius": 0.46}},
+        "s05": {"material": "TitanStone", "position": [-0.6046, 0.9782, 0.0], "shape": {"kind": "sphere", "radius": 0.46}},
+        "s06": {"material": "TitanStone", "position": [0.6046, -0.9782, 0.0], "shape": {"kind": "sphere", "radius": 0.46}},
+        "s07": {"material": "TitanStone", "position": [-0.6046, -0.9782, 0.0], "shape": {"kind": "sphere", "radius": 0.46}},
+        "s08": {"material": "TitanStone", "position": [0.9782, 0.0, 0.6046], "shape": {"kind": "sphere", "radius": 0.46}},
+        "s09": {"material": "TitanStone", "position": [-0.9782, 0.0, 0.6046], "shape": {"kind": "sphere", "radius": 0.46}},
+        "s10": {"material": "TitanStone", "position": [0.9782, 0.0, -0.6046], "shape": {"kind": "sphere", "radius": 0.46}},
+        "s11": {"material": "TitanStone", "position": [-0.9782, 0.0, -0.6046], "shape": {"kind": "sphere", "radius": 0.46}}
+      },
+      "connections": [["core", "s00"], ["core", "s01"], ["core", "s02"], ["core", "s03"], ["core", "s04"], ["core", "s05"], ["core", "s06"], ["core", "s07"], ["core", "s08"], ["core", "s09"], ["core", "s10"], ["core", "s11"]]
+    }
+  }
+}
