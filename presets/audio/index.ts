@@ -1,4 +1,4 @@
-import { AudioSynth } from '@ningine/browser/audio';
+import { AudioSynth, type AudioCue } from '@ningine/browser/audio';
 
 export interface Music {
   root: number;
@@ -6,6 +6,11 @@ export interface Music {
   pace: number;
   cutoff: number;
 }
+
+export type MusicalCue = AudioCue | {
+  tone: OscillatorType; gap?: number; root: number; multiplier?: number;
+  spacing?: number; peak: number; attack: number; decay: number; reverb: number; bend?: number;
+} & ({ intervals: number[] } | { ratios: number[] } | { sample: number });
 
 export class AmbientSynth extends AudioSynth {
   private beds: { fire?: GainNode; rain?: GainNode; wind?: GainNode } = {};
@@ -96,6 +101,22 @@ export class AmbientSynth extends AudioSynth {
     const fr = base * Math.pow(2, n / 12);
     this.tone(t, 'sine', fr, fr, 0.05, 0.01, 1.6, 0.9, this.musicBus);
     if (Math.random() < 0.35) this.tone(t + 0.18, 'triangle', fr * 1.5, fr * 1.5, 0.025, 0.01, 1.2, 0.9, this.musicBus);
+  }
+
+  /** 旋律跟随当前调式。也可传固定频率的分层音效。 */
+  cue(key: string, cue: MusicalCue, t = this.currentTime): void {
+    if ('layers' in cue) return this.playCue(key, cue, t);
+    if (!this.ctx || (cue.gap && !this.throttle(key, cue.gap))) return;
+    const root = (this.track?.root ?? cue.root) * (cue.multiplier ?? 1);
+    const scale = this.track?.scale ?? [0, 2, 4, 7, 9];
+    const intervals = 'sample' in cue ? [scale[Math.floor(Math.random() * Math.min(scale.length, cue.sample))]!]
+      : 'intervals' in cue ? cue.intervals : undefined;
+    const ratios = 'ratios' in cue ? cue.ratios : intervals!.map(n => Math.pow(2, n / 12));
+    ratios.forEach((ratio, i) => {
+      const frequency = root * ratio;
+      this.tone(t + i * (cue.spacing ?? 0), cue.tone, frequency, frequency * (cue.bend ?? 1),
+        cue.peak, cue.attack, cue.decay, cue.reverb);
+    });
   }
 
   override dispose(): void {

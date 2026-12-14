@@ -60,5 +60,10 @@
   "hum": {"gap": 0.3, "layers": [
     {"tone": "sine", "from": 70, "to": 140, "peak": 0.18, "attack": 0.12, "decay": 0.5, "reverb": 0.4},
     {"tone": "sine", "from": 210, "to": 105, "peak": 0.06, "attack": 0.08, "decay": 0.5, "reverb": 0.4}
-  ]}
+  ]},
+  "kill": {"tone": "triangle", "gap": 0.05, "root": 196, "multiplier": 2, "sample": 5, "bend": 0.99, "peak": 0.16, "attack": 0.005, "decay": 0.35, "reverb": 0.5},
+  "wave": {"tone": "sawtooth", "root": 196, "ratios": [1, 1.5, 2], "spacing": 0.02, "peak": 0.09, "attack": 0.25, "decay": 1.4, "reverb": 0.6},
+  "discovery": {"tone": "triangle", "root": 220, "multiplier": 2, "intervals": [0, 4, 7, 12], "spacing": 0.09, "peak": 0.12, "attack": 0.01, "decay": 0.7, "reverb": 0.7},
+  "win": {"tone": "triangle", "root": 220, "intervals": [0, 4, 7, 12, 16, 19, 24], "spacing": 0.11, "peak": 0.14, "attack": 0.01, "decay": 1.2, "reverb": 0.8},
+  "lose": {"tone": "sawtooth", "root": 220, "intervals": [12, 10, 7, 3, 0], "bend": 0.98, "spacing": 0.18, "peak": 0.08, "attack": 0.02, "decay": 1, "reverb": 0.8}
 }
