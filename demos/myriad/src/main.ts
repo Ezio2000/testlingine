@@ -14,7 +14,8 @@ import { MapControls } from '@ningine/presets/controls';
 import { detectQuality, type Quality, Stage } from '@ningine/presets/lighting';
 import { GameView } from './render/view';
 import { Sound } from './ui/audio';
-import { $, badges, chapterLabel, Hud } from './ui/hud';
+import { badges } from './content/badges';
+import { $, chapterLabel, Hud } from './ui/hud';
 import { chapter, present } from './present';
 import { emblem } from './ui/icons';
 
@@ -37,7 +38,7 @@ class App {
   private readonly stage;
   private readonly sound = new Sound();
   private readonly hud = new Hud(t => this.selectTool(t));
-  private input: MapControls<ToolId>;
+  private readonly input;
   private view!: GameView;
   private levelIndex = 0;
   private screen: 'title' | 'select' | 'game' = 'title';
@@ -110,13 +111,13 @@ class App {
     };
     $('undo').onclick = () => this.edit('undo');
     $('clear').onclick = () => this.edit('clear');
-    const vol = $('volume') as HTMLInputElement;
+    const vol = $<HTMLInputElement>('volume');
     vol.value = String(this.saved.volume);
     vol.addEventListener('input', () => { this.saved.volume = Number(vol.value); this.sound.setVolume(this.saved.volume); this.save(); });
-    const q = $('quality') as HTMLSelectElement;
+    const q = $<HTMLSelectElement>('quality');
     q.value = this.stage.quality;
     q.addEventListener('change', () => { this.saved.quality = q.value as Quality; this.save(); location.reload(); });
-    const routes = $('routes') as HTMLSelectElement;
+    const routes = $<HTMLSelectElement>('routes');
     routes.value = this.saved.routes ? 'on' : 'off';
     routes.addEventListener('change', () => { this.saved.routes = routes.value === 'on'; this.applyRouteAlpha(); this.save(); });
     addEventListener('keydown', e => {
@@ -139,8 +140,6 @@ class App {
       else if (k === 'r') this.view?.rig.reset();
     });
   }
-
-  // ---------------------------------------------------------------- 布置
 
   private selectTool(t: ToolId): void {
     if (!this.planningSession) return;
@@ -193,8 +192,6 @@ class App {
     this.sound.play(typeof action === 'object' && 'tool' in action ? 'place' : 'tool');
     this.savePlan(s);
   }
-
-  // ---------------------------------------------------------------- 阶段切换
 
   private setSpeed(speed: number): void {
     this.speed = speed;
@@ -340,8 +337,6 @@ class App {
     $('endReplay').classList.toggle('hidden', !this.record);
     $('end').classList.remove('hidden');
   }
-
-  // ---------------------------------------------------------------- 每帧
 
   frame(): void {
     const now = performance.now();

@@ -1,17 +1,8 @@
 // 极简 HUD。布置阶段：装置栏（剩余数量）、撤销、清空、开战；观战阶段：心核、波次、速度、暂停。
 import type { Panel } from '../contracts';
 import discoveries from '../content/discoveries.json';
-import type { Direction, Discovery, ToolId } from '../catalog';
-import artwork from '../../dist/catalog/display/badges.json';
-import type { Burst } from '../render/fx';
-
-export interface Badge extends Direction {
-  name: string; hint: string; tint: string; badge: number; icon: string;
-  mode: 'place' | 'line' | 'aim';
-  outline: { position: [number, number, number]; size: [number, number, number]; model: string | false; round: boolean }[];
-  guide?: ToolId; width?: number; lift?: number; place?: Burst; shot?: 'spark' | 'flame' | 'flash';
-}
-export const badges = artwork as unknown as Record<ToolId, Badge>;
+import type { Discovery, ToolId } from '../catalog';
+import { badges } from '../content/badges';
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 export function chapterLabel(index: number): string {
@@ -21,7 +12,7 @@ export function chapterLabel(index: number): string {
 export class Hud {
   readonly root = $('hud');
   private toolsEl = $('tools');
-  private buttons = new Map<ToolId, { button: HTMLButtonElement; badge: Badge }>();
+  private buttons = new Map<ToolId, HTMLButtonElement>();
   private wavesEl = $('waves');
   private hpBar = $('hp');
   private hint = $('toolHint');
@@ -45,7 +36,7 @@ export class Hud {
       b.innerHTML = `${badge.icon}<span class="key">${(i + 1) % 10}</span><span class="cost"></span>`;
       b.addEventListener('click', () => this.onTool(t));
       this.toolsEl.append(b);
-      this.buttons.set(t, { button: b, badge });
+      this.buttons.set(t, b);
     });
     this.wavesEl.innerHTML = '<b></b>'.repeat(spec.waves);
     $('chapterNo').textContent = chapterLabel(index);
@@ -70,8 +61,8 @@ export class Hud {
   hide(): void { this.root.classList.add('hidden'); }
 
   select(tool: ToolId | null): void {
-    for (const [t, { button }] of this.buttons) button.classList.toggle('sel', t === tool);
-    const info = tool && this.buttons.get(tool)?.badge;
+    for (const [t, button] of this.buttons) button.classList.toggle('sel', t === tool);
+    const info = tool && this.buttons.has(tool) && badges[tool];
     if (info) {
       this.hint.innerHTML = `<b>${info.name}</b>${info.hint}`;
       this.hint.style.opacity = '1';
@@ -81,7 +72,7 @@ export class Hud {
 
   /** 布置阶段：每种装置还剩几件 */
   counts(s: Panel): void {
-    for (const [t, { button: b }] of this.buttons) {
+    for (const [t, b] of this.buttons) {
       const left = s.remaining(t);
       (b.querySelector('.cost') as HTMLElement).textContent = String(left);
       b.classList.toggle('poor', left <= 0);

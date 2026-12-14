@@ -17,20 +17,7 @@ export class StateTexture extends PointTexture {
   }
 
   update(frame: Picture, dt: number): void {
-    const n = frame.pointCount;
-    this.syncPoints(n, (p, o) => frame.surface(p, this.data, o));
-    if (!this.hit.size) return;
-    const d = this.data;
-    for (const [p, v] of this.hit) {
-      const nv = v - dt * 4;
-      if (nv <= 0 || !frame.pointAlive[p]) {
-        this.hit.delete(p);
-        if (p < n) d[p * 8 + 6] = 0;
-        continue;
-      }
-      this.hit.set(p, nv);
-      d[p * 8 + 6] = Math.min(255, nv * 255);
-    }
-    this.texture.needsUpdate = true;
+    this.syncPoints(frame.pointCount, (p, o) => frame.surface(p, this.data, o));
+    this.fadeChannel(6, this.hit, dt * 4, frame.pointAlive);
   }
 }

@@ -24,7 +24,7 @@ try {
   check('weather', `Record<string, { kind: keyof typeof import('~/render/fx').P; velocity: [number, number, number] } & Record<string, unknown>>`);
   check('themes', `Record<${chapters}, import('~/render/themes').Style>`);
   check('palette', `{ recipes: Record<string, import('~/render/texgen').Recipe>; common: import('~/render/themes').Palette }`);
-  check('badges', `Record<string, import('~/ui/hud').Badge>`);
+  check('badges', `Record<string, import('~/content/badges').Badge>`);
   check('cues', `Record<string, import('~/render/view').Cue>`);
   check('bursts', `Record<string, import('~/render/fx').Emission[]>`);
   check('debris', `Record<string, import('~/render/fx').Burst>`);

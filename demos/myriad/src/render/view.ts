@@ -8,7 +8,7 @@ import type { Stage } from '@ningine/presets/lighting';
 import type { AtlasUniforms } from '@ningine/presets/materials';
 import { CameraRig } from '@ningine/presets/controls';
 import type { TextureSet } from '@ningine/renderer-three';
-import { badges } from '../ui/hud';
+import { badges } from '../content/badges';
 import profiles from '../content/cues.json';
 import weather from '../content/weather.json';
 import type { SoundName } from '../ui/audio';
@@ -36,7 +36,6 @@ export interface Cue {
 const cues = profiles as unknown as Record<string, Cue>;
 
 export class GameView {
-  source: Picture;
   readonly theme: Theme;
   readonly rig: CameraRig;
   readonly state = new StateTexture();
@@ -61,11 +60,8 @@ export class GameView {
   private thunder = 6;
   onThunder?: () => void;
 
-  constructor(readonly stage: Stage, source: Picture) {
-    this.source = source;
-    const level = source.level;
-    this.theme = THEMES[source.chapter.id];
-    const theme = this.theme;
+  constructor(readonly stage: Stage, public source: Picture) {
+    const { level } = source, theme = this.theme = THEMES[source.chapter.id];
     const layers: [string, Layer][] = Object.entries(theme.layers).filter((e): e is [string, Layer] => !!e[1]);
     layers.push(['Leaves', { recipe: 'leaves', colors: [darken(theme.foliage.a), theme.foliage.a, theme.foliage.b] }]);
     this.textures = generateTextures(stage.renderer, layers, stage.quality === 'low' ? 256 : 512);
@@ -169,7 +165,7 @@ export class GameView {
         }
         break;
       }
-      case 'shot': this.shot(e); break;
+      case 'shot': this.shot(e, id); break;
       case 'launch': {
         for (let i = 0; i < 14; i++) {
           fx.spawn(P.Spark, e.x + (Math.random() - 0.5) * 0.8, e.y + 0.2, e.z + (Math.random() - 0.5) * 0.8, e.dx * 2 + (Math.random() - 0.5), 7 + Math.random() * 3, e.dz * 2 + (Math.random() - 0.5),
@@ -224,9 +220,8 @@ export class GameView {
   }
 
   /** 塔开火：炮口、弩弦、喷嘴 */
-  private shot(e: Extract<GameEvent, { type: 'shot' }>): void {
+  private shot(e: Extract<GameEvent, { type: 'shot' }>, shot?: string): void {
     const fx = this.fx;
-    const shot = badges[e.tool].shot;
     const dx = e.tx - e.x, dz = e.tz - e.z, len = Math.hypot(dx, dz) || 1;
     if (shot === 'spark') {
       fx.spawn(P.Spark, e.x, e.y, e.z, (dx / len) * 20, 0, (dz / len) * 20, 0.12, 0.05, 0.02, 0xffffff, 0xffe8c0, 0.7, true, { drag: 0, stretch: 0.25 });

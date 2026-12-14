@@ -1,12 +1,12 @@
 // 交互叠加层：规划阶段的装置虚影（按装置形状）、作用范围、已摆装置的范围圈、鼓风机的风区，
 // 以及敌人此刻路线的流光提示（摆一块墙，路线立刻改道）。
 import {
-  AdditiveBlending, BoxGeometry, BufferGeometry, type CanvasTexture, Color, DoubleSide, Group, Mesh, MeshBasicMaterial,
+  AdditiveBlending, BoxGeometry, BufferGeometry, type CanvasTexture, Color, DoubleSide, FrontSide, Group, Mesh, MeshBasicMaterial,
   RingGeometry, type Scene, SphereGeometry, Sprite, SpriteMaterial,
 } from 'three';
 import { disposeOwned, geometry, InstanceLayer, pathGeometry, svgTexture } from '@ningine/renderer-three';
 import { field, type Clock } from './field';
-import { badges } from '../ui/hud';
+import { badges } from '../content/badges';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { gustWidth, type Placement, type Preview } from '../contracts';
 import type { Picture } from '../picture';
@@ -24,17 +24,14 @@ function ghostGeometry(tool: ToolId): BufferGeometry {
 }
 
 export class Overlay {
-  private ring: Mesh;
-  private inner: Mesh;
-  private ghost: Mesh;
-  private fan: Mesh;
+  private readonly rings;
+  private readonly ghost;
+  private readonly fan;
   private wall = new Group();
   private marks = new Group();
   private routes: Mesh;
   private routeOpacity = { value: 0.55 };
   private version = -1;
-  private ghostMat: MeshBasicMaterial;
-  private fanMat: MeshBasicMaterial;
   private geos = new Map<ToolId, BufferGeometry>();
   private blocks = new Map<ToolId, BoxGeometry>();
   private wedges = new Map<ToolId, BufferGeometry>();
@@ -49,22 +46,22 @@ export class Overlay {
       if (spec.mode === 'line') this.blocks.set(tool, new BoxGeometry(...spec.outline[0]!.size));
       else if (spec.mode === 'aim' && spec.halfWidth != null) this.wedges.set(tool, geometry.strip(source.range(tool), 12, z => gustWidth(spec, z)));
     }
-    this.ring = new Mesh(new RingGeometry(0.93, 1, 72), new MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.75, depthWrite: false, side: DoubleSide }));
-    this.ring.rotation.x = -Math.PI / 2;
-    this.ring.renderOrder = 30;
-    this.inner = new Mesh(new RingGeometry(0, 1, 72), new MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.1, depthWrite: false, side: DoubleSide }));
-    this.inner.rotation.x = -Math.PI / 2;
-    this.inner.renderOrder = 29;
-    this.ghostMat = new MeshBasicMaterial({ color: '#bfe8ff', transparent: true, opacity: 0.42, depthWrite: false, blending: AdditiveBlending });
-    this.ghost = new Mesh(new BufferGeometry(), this.ghostMat);
+    const base = { transparent: true, depthWrite: false, side: DoubleSide } as const;
+    this.rings = [0.93, 0].map((inner, index) => {
+      const ring = new Mesh(new RingGeometry(inner, 1, 72), new MeshBasicMaterial({ ...base, opacity: index ? 0.1 : 0.75 }));
+      ring.rotation.x = -Math.PI / 2;
+      ring.renderOrder = 30 - index;
+      return ring;
+    });
+    const additive = { ...base, blending: AdditiveBlending } as const;
+    this.ghost = new Mesh(new BufferGeometry(), new MeshBasicMaterial({ ...additive, side: FrontSide, color: '#bfe8ff', opacity: 0.42 }));
     this.ghost.renderOrder = 31;
-    this.fanMat = new MeshBasicMaterial({ color: '#f0f8ff', transparent: true, opacity: 0.16, depthWrite: false, side: DoubleSide, blending: AdditiveBlending });
-    this.fan = new Mesh(this.ringGeo, this.fanMat);
+    this.fan = new Mesh(this.ringGeo, new MeshBasicMaterial({ ...additive, color: '#f0f8ff', opacity: 0.16 }));
     this.fan.renderOrder = 28;
-    for (const m of [this.ring, this.inner, this.ghost, this.fan]) { m.visible = false; scene.add(m); }
+    for (const m of [...this.rings, this.ghost, this.fan]) { m.visible = false; scene.add(m); }
     scene.add(this.wall, this.marks);
     this.feet = new InstanceLayer(scene, new RingGeometry(0.56, 0.86, 40).rotateX(-Math.PI / 2),
-      new MeshBasicMaterial({ transparent: true, opacity: 0.95, depthWrite: false, side: DoubleSide, blending: AdditiveBlending }), 128, 9);
+      new MeshBasicMaterial({ ...additive, opacity: 0.95 }), 128, 9);
     const material = field('PATH', clock, { uAlpha: this.routeOpacity });
     this.routes = new Mesh(new BufferGeometry(), material);
     this.routes.renderOrder = 8;
@@ -77,12 +74,6 @@ export class Overlay {
     this.version = -1;
   }
 
-  private geometry(tool: ToolId): BufferGeometry {
-    let g = this.geos.get(tool);
-    if (!g) { g = ghostGeometry(tool); this.geos.set(tool, g); }
-    return g;
-  }
-
   private aimWedge(mesh: Mesh, p: Placement, lift: number): void {
     mesh.position.set(p.x, p.y + lift, p.z);
     mesh.rotation.y = p.yaw;
@@ -93,7 +84,8 @@ export class Overlay {
 
   /** 只绘制已经求解的落点，库存不足或位置非法时显示红色。 */
   preview(result: Preview | null): void {
-    this.ring.visible = this.inner.visible = this.ghost.visible = this.fan.visible = false;
+    for (const ring of this.rings) ring.visible = false;
+    this.ghost.visible = this.fan.visible = false;
     this.wall.clear();
     if (!result) return;
     const { placements, blocked } = result;
@@ -101,30 +93,31 @@ export class Overlay {
     if (!base) return;
     const { tool, x, y, z, yaw } = base;
     const ok = placements.length > 0;
-    this.ghostMat.color.set(ok ? '#bff0ff' : '#ff7a6a');
+    this.ghost.material.color.set(ok ? '#bff0ff' : '#ff7a6a');
     if (badges[tool].mode === 'line') {
       for (const list of [placements, blocked]) for (const p of list) {
-        const b = new Mesh(this.blocks.get(tool)!, list === placements ? this.ghostMat : this.badMat);
+        const b = new Mesh(this.blocks.get(tool)!, list === placements ? this.ghost.material : this.badMat);
         b.position.set(p.x, p.y + 0.02 + b.geometry.parameters.height / 2, p.z);
         b.rotation.y = p.yaw;
         this.wall.add(b);
       }
       return;
     }
-    this.ghost.geometry = this.geometry(tool);
+    if (!this.geos.has(tool)) this.geos.set(tool, ghostGeometry(tool));
+    this.ghost.geometry = this.geos.get(tool)!;
     this.ghost.visible = true;
     this.ghost.position.set(x, y + 0.02, z);
     this.ghost.rotation.y = yaw;
     if (badges[tool].mode === 'aim') {
       this.fan.visible = true;
-      this.fanMat.color.set(ok ? '#f0f8ff' : '#ff7a6a');
+      this.fan.material.color.set(ok ? '#f0f8ff' : '#ff7a6a');
       this.aimWedge(this.fan, base, badges[tool].lift ?? 0.08);
       return;
     }
     const radius = Math.max(0.5, this.source.range(tool));
-    for (const ring of [this.ring, this.inner]) {
+    for (const ring of this.rings) {
       ring.visible = true;
-      (ring.material as MeshBasicMaterial).color.set(ok ? badges[tool].tint : '#ff7a6a');
+      ring.material.color.set(ok ? badges[tool].tint : '#ff7a6a');
       ring.position.set(x, y + 0.06, z);
       ring.scale.setScalar(radius);
     }
@@ -201,7 +194,7 @@ export class Overlay {
   set routeAlpha(a: number) { this.routeOpacity.value = a; }
 
   dispose(): void {
-    disposeOwned(this.ring, this.inner, this.routes, this.ghost, this.fan, this.wall, this.marks, this.feet,
+    disposeOwned(...this.rings, this.routes, this.ghost, this.fan, this.wall, this.marks, this.feet,
       this.badMat, this.ringGeo, ...this.blocks.values(), ...this.wedges.values(), ...this.geos.values(), ...this.badges.values());
   }
 }

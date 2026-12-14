@@ -57,6 +57,20 @@ export abstract class PointTexture {
     this.texture.needsUpdate = true;
   }
 
+  /** 将瞬时强度按固定步幅衰减并写回一个字节通道。过期或已失效的点同时从集合移除。 */
+  protected fadeChannel(channel: number, values: Map<number, number>, decay: number, alive: ArrayLike<number>): void {
+    if (!values.size) return;
+    const stride = this.pixels * 4;
+    if (!Number.isInteger(channel) || channel < 0 || channel >= stride) throw new RangeError('无效纹理通道');
+    for (const [point, value] of values) {
+      const next = alive[point] ? Math.max(0, value - decay) : 0;
+      if (next) values.set(point, next);
+      else values.delete(point);
+      this.data[point * stride + channel] = Math.min(255, next * 255);
+    }
+    this.texture.needsUpdate = true;
+  }
+
   dispose(): void {
     this.changes?.dispose();
     this.texture.dispose();
