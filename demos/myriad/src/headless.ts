@@ -5,7 +5,7 @@ import type { CompiledProject } from '@ningine/core';
 import { initPhysics, PHYSICS_HZ } from '@ningine/core';
 import { Defs } from './core/defs';
 import { Rng, runSteps } from '@ningine/game';
-import { KINDS } from './game/kinds';
+import { gait, KINDS } from './game/kinds';
 import type { NavNode } from './game/navigation';
 import { type Placement, snapshotPlan } from './game/placement';
 import { Session } from './game/session';
@@ -198,7 +198,7 @@ function searchPlan(s: Session, rng: Rng): Placement[] {
     ['meteor', 0.4, 0.8, 1.0, 2.0],
   ];
   // 有飞行敌人时，留一座雷塔守在心核边上
-  const air = level.spec.waves.some(w => w.some(g => KINDS[g.kind].gait === 'fly'));
+  const air = level.spec.waves.some(w => w.some(g => gait(KINDS[g.kind]) === 'fly'));
   if (air && left('tesla') > 1) {
     for (let k = 0; k < 20; k++) {
       const a = rng.range(0, Math.PI * 2), r = rng.range(2.4, 3.2);

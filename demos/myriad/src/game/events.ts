@@ -20,7 +20,6 @@ export class GameEvents {
     const burned = (v.hasTag(r.point, T.Burning) || v.hasTag(r.point, T.Charred)) && (v.attribute(r.point, A.Fuel) ?? 1) <= 0;
     const foe = this.session.foes.get(r.point);
     if (foe) {
-      this.session.foes.delete(r.point);
       // 被心核吞没的不算击杀
       if (v.events.some(e => e.kind === MODIFIER_APPLIED && e.modifier === 'Devour' &&
           e.point === this.session.heartPoint && e.other === r.point)) {

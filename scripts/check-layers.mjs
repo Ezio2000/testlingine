@@ -157,9 +157,9 @@ for (const file of files) {
       const local = specifier.startsWith('.');
       const target = local ? posix(relative(myriad, resolve(dirname(file), specifier))) : specifier;
       const to = local ? side(target)
-        : /^@ningine\/(core|game|navigation)$/.test(target) ? 'logic'
+        : target === '@ningine/presets/behaviors' || /^@ningine\/(core|game|navigation)$/.test(target) ? 'logic'
         : /^(three(\/|$)|@ningine\/(presets\/|renderer-three$|browser\/))/.test(target) ? 'display' : undefined;
-      if (from === 'catalog' && typeOnly && target === 'content/discoveries.json') continue;
+      if (from === 'catalog' && typeOnly && (target === 'content/discoveries.json' || target === 'content/actors.json')) continue;
       if (from === 'catalog' && /^content\/(tools|chapters|enemies)\.json$/.test(target)) continue;
       if (from === 'picture' && typeOnly && target === '@ningine/renderer-three') continue;
       if (!edges[from]?.includes(to) || (['shared', 'picture', 'display'].includes(from) && to === 'catalog' && !typeOnly)) {
@@ -180,7 +180,7 @@ for (const file of files) {
     } else if (!typeOnly && (
       (layer === 'compiler' && specifier === '@ningine/core') ||
       (layer === 'renderer-webgl' && specifier !== 'ogl') ||
-      ((layer === 'renderer-three' || layer === 'presets') && specifier === '@ningine/game') ||
+      ((layer === 'renderer-three' || (layer === 'presets' && !rel.startsWith('presets/behaviors/'))) && specifier === '@ningine/game') ||
       rel === 'browser/platform.ts'
     )) {
       report(line, '依赖越界 ' + specifier);

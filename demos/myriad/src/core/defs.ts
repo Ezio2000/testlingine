@@ -1,8 +1,10 @@
 // 只保留本游戏的气候、难度和初始状态覆盖。
 import type { Binding, CompiledProject, ObjectDesc, PointDesc, Quat, ShapeDesc, Vec3 } from '@ningine/core';
-import { Project } from '@ningine/game';
-import { TOOLS, TOOL_ORDER, type EnemyKind, type ToolId } from '../catalog';
-import { KINDS } from '../game/kinds';
+import { EntityCatalog, Project } from '@ningine/game';
+import { TOOLS, TOOL_ORDER, type ToolId } from '../catalog';
+import { KINDS, type KindInfo } from '../game/kinds';
+import { enemies, type EnemyRegistry, type Foe } from '../game/enemies';
+import type { Session } from '../game/session';
 import type { AttrName, TagName } from './names.generated';
 export type { AttrName, TagName } from './names.generated';
 
@@ -23,22 +25,19 @@ export class Defs extends Project<AttrName, TagName> {
     return [id, { base, head: head ? this.part(prefab, head) : base, range, water: this.parts(prefab).water }];
   })) as Record<ToolId, { base: number; head: number; range: number; water?: number }>;
 
-  readonly enemies = Object.fromEntries(Object.entries(KINDS).map(([kind, info]) => {
-    const parts = this.parts(info.prefab), core = parts.core ?? this.part(info.prefab, 'body');
-    const { material, shape } = this.points(info.prefab)[core]!;
-    const radius = info.radius ?? (shape.kind === 'sphere' ? shape.radius : undefined);
-    if (radius === undefined) throw new Error('缺少导航半径 ' + kind);
-    return [kind, { core, material, radius }];
-  })) as Record<EnemyKind, { core: number; material: number; radius: number }>;
+  readonly enemies: EntityCatalog<Session, KindInfo, Foe>;
 
-  constructor(data: CompiledProject) {
+  constructor(data: CompiledProject, extra: Partial<EnemyRegistry> = {}) {
     super(data);
+    this.enemies = new EntityCatalog(this, KINDS, {
+      ...enemies, components: { ...enemies.components, ...extra.components }, controllers: extra.controllers,
+    });
     for (const name of ['Health', 'Speed', 'Charge', 'Temperature'] as const) this.attributeId(name);
     for (const name of ['Burning', 'Enemy'] as const) this.tagId(name);
   }
 
   /** 以材料（或已有绑定）为基础，叠加覆盖，得到一个合法的初始绑定。 */
-  private overrides(material: number, over: Overrides, base?: Binding) {
+  overrides(material: number, over: Overrides, base?: Binding) {
     const src = base ?? this.binding(material);
     const values = src.values;
     const attrs: Overrides['attrs'] = {};

@@ -1,7 +1,7 @@
 // 唯一读取玩法对象的表现适配器。可见对象与变换借用只读视图，变更订阅由消费者释放。
 import type { Session } from './game/session';
 import type { LevelSpec } from './levels/types';
-import { KINDS } from './game/kinds';
+import { gait, KINDS } from './game/kinds';
 import { spawns } from './game/waves';
 import { gustWidth, TOOL_ORDER, TOOLS, type EnemyKind } from './catalog';
 import type { Chapter } from './contracts';
@@ -29,7 +29,7 @@ function preview(s: Session): StandIn[] {
       const d = r.air ? 1.2 : 1.9;
       const x = r.x + Math.sin(a) * d, z = r.z + Math.cos(a) * d;
       const y = r.air ? r.y - 0.4 : (s.groundAt(x, z, r.y + 2) ?? r.y - 0.6);
-      out.push({ kind, x, y, z, yaw: toward, radius: s.foeRadius(kind), fly: KINDS[kind].gait === 'fly', phase: i * 1.7 + k * 2.3 });
+      out.push({ kind, x, y, z, yaw: toward, radius: s.foeRadius(kind), fly: gait(KINDS[kind]) === 'fly', phase: i * 1.7 + k * 2.3 });
     });
   });
   return out;
@@ -89,7 +89,7 @@ export function present(s: Session): Picture {
       for (const f of s.foes.values()) {
         if (!v.pointAlive[f.core]) continue;
         const shape = v.pointShape(f.core);
-        draw(f.kind, f.core, f.object, f.info.gait, f.yaw, f.vy, f.phase,
+        draw(f.kind, f.core, f.object, gait(f.info), f.yaw, f.vy, f.phase,
           shape.kind === 'sphere' ? shape.radius : s.foeRadius(f.kind), f.hit, f.hp, f.hpMax);
       }
     },

@@ -1,3 +1,4 @@
+import { gait } from './kinds';
 import { intervalTicks, isDue } from '@ningine/game';
 import type { GameEvent, Session } from './session';
 import { GRAVITY_Y, PHYSICS_STEPS_PER_RULE_STEP, type Quat } from '@ningine/core';
@@ -130,7 +131,7 @@ export class Devices {
     let n = 0, cx = 0, cz = 0, vx = 0, vz = 0;
     let big: Foe | null = null;
     for (const f of this.nearFoes(d, height)) {
-      if (Math.abs(f.y - y) > height || (keg && f.info.gait === 'fly')) continue;
+      if (Math.abs(f.y - y) > height || (keg && gait(f.info) === 'fly')) continue;
       const dist = Math.hypot(f.x - x, f.z - z);
       if (keg) {
         // 火药桶不计边界，巨物的贴近距离独立于计数半径。
@@ -162,7 +163,7 @@ export class Devices {
     const x = pos[0]!, y = pos[1]! + offset, z = pos[2]!;
     let best: Foe | null = null, bestD = this.radius(device);
     for (const f of this.nearFoes(device, dy + Math.abs(offset), device.head)) {
-      if ((ground && f.info.gait === 'fly') || Math.abs(f.y - y) > dy) continue;
+      if ((ground && gait(f.info) === 'fly') || Math.abs(f.y - y) > dy) continue;
       const d = Math.hypot(f.x - x, f.z - z);
       if (d < bestD) { bestD = d; best = f; }
     }
@@ -197,7 +198,7 @@ export class Devices {
     v.pointPosition(d.head, p);
     const sx = p[0]!, sy = p[1]! + 0.6, sz = p[2]!;
     // 密度按水平距离计算，射程外和不同高度的邻居也计入。
-    const foes = [...this.session.foes.values()].filter(f => f.info.gait !== 'fly');
+    const foes = [...this.session.foes.values()].filter(f => gait(f.info) !== 'fly');
     let best: Foe | null = null, bestN = 0;
     for (const f of foes) {
       const dist = Math.hypot(f.x - sx, f.z - sz);
@@ -243,7 +244,7 @@ export class Devices {
     const dx = Math.sin(d.yaw), dz = Math.cos(d.yaw);
     let fired = false;
     for (const f of this.nearFoes(d, 1.8)) {
-      if (f.info.gait === 'fly' || f.y < p[1]! - 0.3 || f.y > p[1]! + 1.8) continue;
+      if (gait(f.info) === 'fly' || f.y < p[1]! - 0.3 || f.y > p[1]! + 1.8) continue;
       if (Math.hypot(f.x - p[0]!, f.z - p[2]!) > this.radius(d)) continue;
       const m = v.objectMass(f.object), k = Math.min(1, 2 / Math.sqrt(Math.max(0.25, m)));
       this.session.driver.impulse(f.object, m * (dx * 5.5 * k - f.vx), m * (9 * k - f.vy), m * (dz * 5.5 * k - f.vz));

@@ -1,7 +1,7 @@
 import type { Session } from './session';
 import { PHYSICS_DT, TickQueue, ticks } from '@ningine/game';
 import type { BuiltLevel, EnemyKind, WaveGroup } from '../levels/types';
-import { KINDS } from './kinds';
+import { gait, KINDS } from './kinds';
 
 interface Pending { kind: EnemyKind; rift: number }
 
@@ -12,7 +12,7 @@ export function* spawns(rifts: BuiltLevel['rifts'], wave: WaveGroup[], swarm = 1
   const air = all.filter(i => rifts[i]!.air);
   let cursor = 0;
   for (const g of wave) {
-    const matching = KINDS[g.kind].gait === 'fly' ? air : ground;
+    const matching = gait(KINDS[g.kind]) === 'fly' ? air : ground;
     const pool = matching.length ? matching : all;
     const count = Math.max(1, Math.round(g.count * swarm)), every = g.every / Math.sqrt(swarm);
     for (let k = 0; k < count; k++) {

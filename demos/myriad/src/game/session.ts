@@ -5,17 +5,16 @@
 // 全由 data/ 里的规律决定。回放模式下不下任何命令，只按日志重放，画面由同样的状态推导。
 import {
   OBJECT_SPAWNED, OBJECT_SPLIT, PHYSICS_DT, PHYSICS_HZ, POINT_REMOVED,
-  type CommandLog, type ObjectDesc, type Vec3,
+  type CommandLog, type ObjectDesc, type SimEvent, type Vec3,
 } from '@ningine/core';
 import type { Discovery } from '../catalog';
 import { Defs } from '../core/defs';
 import type { Overrides } from '../core/defs';
 import { Game, GameClock, Rng, type PointSubscription } from '@ningine/game';
 import type { BuiltLevel, EnemyKind, ToolId } from '../levels/types';
-import { KINDS } from './kinds';
 import { Nav } from './navigation';
 import { Devices, type Device } from './devices';
-import { Enemies, type Foe } from './enemies';
+import { bindEnemies, type Foe } from './enemies';
 import { GameEvents, type GameEvent } from './events';
 import { Hazards } from './hazards';
 import { Planner, type Gesture, type Placement } from './placement';
@@ -37,7 +36,7 @@ export class Session {
   readonly changes: PointSubscription;
   readonly nav: Nav;
   readonly rng: Rng;
-  readonly foes = new Map<number, Foe>();
+  readonly foes: ReadonlyMap<number, Foe>;
   readonly springs = new Set<number>();
   get burning(): ReadonlySet<number> { return this.effects.burning; }
   get charged(): ReadonlySet<number> { return this.effects.charged; }
@@ -50,7 +49,6 @@ export class Session {
   state: 'playing' | 'won' | 'lost' = 'playing';
   private readonly waveManager = new Waves(this);
   private readonly planner = new Planner(this);
-  private readonly enemyAI = new Enemies(this);
   private readonly deviceAI = new Devices(this);
   private readonly effects: GameEvents;
   private readonly environment: Hazards;
@@ -87,6 +85,18 @@ export class Session {
     this.nextWaveAt = level.spec.lead ?? 3;
     this.cruise = Math.max(0, level.maxY) + 2.2;
     this.environment = new Hazards(this);
+    this.driver.use({
+      before: tick => {
+        if (this.state !== 'playing' || this.planning) return;
+        this.waveManager.update(tick, this.time);
+        this.deviceAI.devicesTick(tick);
+        this.environment.hazards(this.time);
+      },
+      event: e => this.processEvent(e),
+      replay: tick => this.deviceAI.devicesTick(tick),
+    });
+    this.foes = defs.enemies.attach(this.driver, this, bindEnemies(this));
+    this.driver.use({ after: (tick, rule) => { if (rule) this.ruleTick(tick); } });
     const plan = opts.plan ?? [];
     if (this.planning) {
       this.setPlan(plan);
@@ -96,6 +106,7 @@ export class Session {
     }
   }
 
+  get goal() { return this.level.heart; }
   get view() { return this.driver.view; }
   get tick() { return this.view.tick; }
   get time() { return this.view.tick * PHYSICS_DT; }
@@ -119,10 +130,17 @@ export class Session {
   readonly isFoeCore = (point: number) => this.foes.has(point);
 
   spawnEnemy(kind: EnemyKind, position: Vec3, over?: Overrides): void {
-    this.driver.spawn(this.prefab(KINDS[kind].prefab, position, over), { label: kind });
+    const options = { climate: this.level.spec.climate, ...over };
+    this.driver.spawn(this.defs.enemies.get(kind).instantiate({
+      position, perPoint: p => this.defs.overrides(p.material, options, p.initial),
+    }), { label: kind });
   }
 
-  foeRadius(kind: EnemyKind): number { return this.defs.enemies[kind].radius; }
+  foeRadius(kind: EnemyKind): number {
+    const { data, anchor } = this.defs.enemies.get(kind);
+    const shape = this.defs.points(data.prefab)[anchor]!.shape;
+    return data.radius ?? (shape.kind === 'sphere' ? shape.radius : 0);
+  }
 
   materialAt(point: number): string {
     return this.defs.materialName(this.view.pointMaterial[point]!);
@@ -135,46 +153,23 @@ export class Session {
     return this.clock.advance(Math.min(dt, 0.1) * speed, () => this.step(), Math.ceil(5 * speed), stopTick - this.tick);
   }
 
-  step(): void {
-    if (!this.replay && this.state === 'playing') {
-      const tick = this.tick, time = this.time;
-      this.waveManager.update(tick, time);
-      this.deviceAI.devicesTick(tick);
-      this.environment.hazards(time);
-      for (const foe of this.foes.values()) this.enemyAI.control(foe, tick);
-    }
-
-    const rule = this.driver.step();
-    this.processEvents();
-    this.enemyAI.sync();
-    if (rule) this.ruleTick(this.tick);
-    // 回放只更新装置特效，Game 忽略宿主命令。
-    if (this.replay) this.deviceAI.devicesTick(this.tick);
-  }
+  step(): void { this.driver.step(); }
 
   /** 战斗和规划沙盘共用同一批生成、拆分和移除回执。 */
-  processEvents(): void {
-    const v = this.view;
-    for (const e of v.events) {
-      if (e.kind === OBJECT_SPAWNED && e.points) {
-        if (e.requestId !== undefined && e.requestId >= 0) {
-          const i = e.requestId;
-          if (this.planning) this.planner.bind(i, e.object);
-          this.deviceAI.bindDevice(i, e.points);
-        } else if (!this.planning) {
-          this.enemyAI.bind(e.object, e.points, e.label);
-        }
-      } else if (e.kind === OBJECT_SPLIT) {
-        v.pointPosition(e.point, this.tmp);
-        this.emit({ type: 'split', x: this.tmp[0]!, y: this.tmp[1]!, z: this.tmp[2]! });
-      } else if (e.kind === POINT_REMOVED && e.position) {
-        const [x, y, z] = e.position;
-        this.springs.delete(e.point);
-        if (this.planning) continue;
-        this.effects.onRemoved({ point: e.point, object: e.object, x, y, z });
+  private processEvent(e: SimEvent): void {
+    if (e.kind === OBJECT_SPAWNED && e.points) {
+      if (e.requestId !== undefined && e.requestId >= 0) {
+        if (this.planning) this.planner.bind(e.requestId, e.object);
+        this.deviceAI.bindDevice(e.requestId, e.points);
       }
+    } else if (e.kind === OBJECT_SPLIT) {
+      this.view.pointPosition(e.point, this.tmp);
+      this.emit({ type: 'split', x: this.tmp[0]!, y: this.tmp[1]!, z: this.tmp[2]! });
+    } else if (e.kind === POINT_REMOVED && e.position) {
+      const [x, y, z] = e.position;
+      this.springs.delete(e.point);
+      if (!this.planning) this.effects.onRemoved({ point: e.point, object: e.object, x, y, z });
     }
-    if (this.planning) this.effects.syncPoints();
   }
 
   // ------------------------------------------------------------------ 规律步之后的检查（10 Hz）
@@ -204,6 +199,7 @@ export class Session {
   }
 
   refreshNavigation(): void {
+    if (this.planning) this.effects.syncPoints();
     this.nav.refreshObstacles(this.view, this.driver.liveObjects, this.isFoeCore);
     this.nav.update(this.view);
   }

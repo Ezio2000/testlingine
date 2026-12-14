@@ -1,59 +1,77 @@
 {
   "slime": {
     "prefab": "Slime",
-    "gait": "hop",
+    "anchor": "body",
+    "actor": "slime",
+    "components": ["motion", "recover", "hop"],
     "speed": 1.7,
     "reward": 1.5
   },
   "goblin": {
     "prefab": "Goblin",
-    "gait": "hop",
+    "anchor": "body",
+    "actor": "goblin",
+    "components": ["motion", "recover", "hop"],
     "speed": 2.1,
     "reward": 2.25
   },
   "ogre": {
     "prefab": "Ogre",
-    "gait": "hop",
+    "anchor": "body",
+    "actor": "ogre",
+    "components": ["motion", "recover", "hop"],
     "speed": 1.5,
     "reward": 6,
     "large": true
   },
   "beetle": {
     "prefab": "Beetle",
-    "gait": "roll",
+    "anchor": "body",
+    "actor": "beetle",
+    "components": ["motion", "recover", "roll"],
     "speed": 1.9,
     "reward": 4.5,
     "large": true
   },
   "bat": {
     "prefab": "Bat",
-    "gait": "fly",
+    "anchor": "body",
+    "actor": "bat",
+    "components": ["motion", "recover", "fly"],
     "speed": 2.6,
     "reward": 2.25,
     "altitude": 3.2
   },
   "imp": {
     "prefab": "Imp",
-    "gait": "hop",
+    "anchor": "body",
+    "actor": "imp",
+    "components": ["motion", "recover", "hop"],
     "speed": 2.2,
     "reward": 3
   },
   "wisp": {
     "prefab": "Wisp",
-    "gait": "hop",
+    "anchor": "body",
+    "actor": "wisp",
+    "components": ["motion", "recover", "hop"],
     "speed": 1.9,
     "reward": 3
   },
   "drummer": {
     "prefab": "Drummer",
-    "gait": "hop",
+    "anchor": "body",
+    "actor": "drummer",
+    "components": ["motion", "recover", "hop"],
     "speed": 1.6,
     "reward": 4.5,
     "large": true
   },
   "golem": {
     "prefab": "Golem",
-    "gait": "roll",
+    "anchor": "core",
+    "actor": "golem",
+    "components": ["motion", "recover", "roll"],
     "speed": 1.5,
     "reward": 9,
     "radius": 0.75,
@@ -61,7 +79,12 @@
   },
   "wyvern": {
     "prefab": "Wyvern",
-    "gait": "fly",
+    "anchor": "body",
+    "actor": "wyvern",
+    "components": ["motion", "recover", "fly"],
+    "wings": [
+      "wingL",
+      "wingR"],
     "speed": 2.2,
     "reward": 9,
     "altitude": 3.8,
@@ -69,7 +92,9 @@
   },
   "titan": {
     "prefab": "Titan",
-    "gait": "roll",
+    "anchor": "core",
+    "actor": "titan",
+    "components": ["motion", "recover", "roll"],
     "speed": 1.2,
     "reward": 60,
     "radius": 1.6,

@@ -24,7 +24,8 @@ async function check(entry, { physics = false, renderer = false, presets = [] } 
 }
 
 await check('packages/game/index.ts', { physics: true });
-await check('demos/myriad/src/headless.ts', { physics: true });
+await check('presets/behaviors/index.ts', { physics: true, presets: ['behaviors'] });
+await check('demos/myriad/src/headless.ts', { physics: true, presets: ['behaviors'] });
 await check('packages/renderer-three/index.ts', { renderer: true });
 await check('presets/materials/index.ts', { renderer: true, presets: ['materials'] });
 await check('presets/audio/index.ts', { presets: ['audio'] });
@@ -36,5 +37,5 @@ await check('demos/myriad/src/render/view.ts', {
 });
 await check('demos/myriad/src/main.ts', {
   physics: true, renderer: true,
-  presets: ['audio', 'controls', 'effects', 'geometry', 'lighting', 'materials', 'terrain', 'vegetation'],
+  presets: ['audio', 'behaviors', 'controls', 'effects', 'geometry', 'lighting', 'materials', 'terrain', 'vegetation'],
 });

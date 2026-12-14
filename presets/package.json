@@ -5,6 +5,7 @@
   "type": "module",
   "sideEffects": false,
   "exports": {
+    "./behaviors": "./behaviors/index.ts",
     "./materials": "./materials/index.ts",
     "./terrain": "./terrain/index.ts",
     "./vegetation": "./vegetation/index.ts",
@@ -15,10 +16,10 @@
     "./audio": "./audio/index.ts"
   },
   "dependencies": {
+    "@ningine/game": "0.2.0",
     "@ningine/renderer-three": "0.2.0",
     "@ningine/browser": "0.2.0"
   },
-  "devDependencies": { "@ningine/game": "0.2.0" },
   "peerDependencies": { "three": "0.187.0" },
   "peerDependenciesMeta": { "three": { "optional": true } }
 }

@@ -48,7 +48,6 @@ export class Planner {
     for (const p of removed) s.driver.remove(this.objects.get(p)!);
     this.queue(additions);
     s.driver.settle();
-    s.processEvents();
     s.refreshNavigation();
     return removed[0];
   }
