@@ -11,6 +11,9 @@ import { PrefabInstance } from './instance';
 import { PointChanges, type PointFilter } from './changes';
 export { PointSet, type PointFilter } from './changes';
 export type PointSubscription = Pick<PointChanges, 'pending' | 'dispose'>;
+export { SceneBuilder, gridConnections, quatY } from './scene';
+export { GameClock, TickQueue, ticks, intervalTicks, isDue } from './clock';
+export { runSteps } from './headless';
 export { Project, GameQuery, PrefabInstance, type PrefabOptions };
 export { Rng, hash2, noise2, fbm2 } from './random';
 export {
@@ -219,5 +222,3 @@ export class Game {
     }
   }
 }
-export { SceneBuilder, gridConnections, quatY } from './scene';
-export { GameClock, TickQueue, ticks, intervalTicks, isDue } from './clock';

@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { compileProject, readProject } from '@ningine/compiler';
-import { Game, initPhysics, MODIFIER_APPLIED, RAPIER_WASM_FILE } from '../dist/game/index.mjs';
+import { Game, runSteps, initPhysics, MODIFIER_APPLIED, RAPIER_WASM_FILE } from '../dist/game/index.mjs';
 
 const { values } = parseArgs({ options: {
   project: { type: 'string', default: 'demos/elements' },
@@ -19,13 +19,14 @@ await initPhysics(async imports => (await WebAssembly.instantiate(wasm, imports)
 const game = new Game(project, { scene: values.scene, observeModifiers: values.observe });
 try {
   const events = Object.create(null);
-  for (let i = 0; i < steps; i++) {
-    game.step();
-    for (const e of game.view.events) {
-      const key = e.kind === MODIFIER_APPLIED ? e.kind + '.' + e.modifier : e.kind;
-      events[key] = (events[key] ?? 0) + 1;
-    }
-  }
+  runSteps(game, steps, {
+    afterStep({ view }) {
+      for (const e of view.events) {
+        const key = e.kind === MODIFIER_APPLIED ? e.kind + '.' + e.modifier : e.kind;
+        events[key] = (events[key] ?? 0) + 1;
+      }
+    },
+  });
   const hash = game.hash();
   console.log(JSON.stringify({ scene: game.log.scene, tick: game.view.tick, hash, liveObjects: game.view.liveObjectCount, events }));
   if (values['expect-hash'] !== undefined && values['expect-hash'] !== hash) {

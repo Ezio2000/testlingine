@@ -4,7 +4,7 @@
 import type { CompiledProject } from '@ningine/core';
 import { initPhysics, PHYSICS_HZ } from '@ningine/core';
 import { Defs } from './core/defs';
-import { Rng } from '@ningine/game';
+import { Rng, runSteps } from '@ningine/game';
 import { KINDS } from './game/kinds';
 import type { NavNode } from './game/navigation';
 import { type Placement, snapshotPlan } from './game/placement';
@@ -29,33 +29,29 @@ interface RunResult {
 
 export function runLevel(defs: Defs, level: BuiltLevel, plan: readonly Placement[], minutes: number, trace?: (s: string) => void): RunResult {
   const s = new Session(defs, level, { plan });
-  const events: Record<string, number> = {};
-  const discoveries: string[] = [];
-  s.on(e => {
-    events[e.type] = (events[e.type] ?? 0) + 1;
-    if (trace && (e.type === 'devoured' || e.type === 'wave' || e.type === 'fuse' || e.type === 'beacon')) {
-      trace(`  t=${s.time.toFixed(1)} ${e.type} ${'kind' in e ? e.kind : ''}${'index' in e ? e.index : ''} heart=${s.heartHp.toFixed(0)} foes=${s.foes.size}`);
+  try {
+    const events: Record<string, number> = {};
+    const discoveries: string[] = [];
+    s.on(e => {
+      events[e.type] = (events[e.type] ?? 0) + 1;
+      if (trace && (e.type === 'devoured' || e.type === 'wave' || e.type === 'fuse' || e.type === 'beacon')) {
+        trace(`  t=${s.time.toFixed(1)} ${e.type} ${'kind' in e ? e.kind : ''}${'index' in e ? e.index : ''} heart=${s.heartHp.toFixed(0)} foes=${s.foes.size}`);
+      }
+      if (e.type === 'discovery') discoveries.push(e.key);
+    });
+    const limit = Math.ceil(minutes * 60 * PHYSICS_HZ);
+    const { stepMs, maxStep } = runSteps(s, limit, {
+      until: session => session.state !== 'playing', now: () => performance.now(),
+    });
+    if (trace && s.state === 'playing') {
+      for (const f of s.foes.values()) trace(`  仍在场 ${f.kind} (${f.x.toFixed(2)}, ${f.y.toFixed(2)}, ${f.z.toFixed(2)}) speed=${f.speed} node=${f.node} lastProgress=${(s.tick - f.bestTick) / PHYSICS_HZ}s`);
     }
-    if (e.type === 'discovery') discoveries.push(e.key);
-  });
-  let stepMs = 0, maxStep = 0, steps = 0;
-  const limit = minutes * 60 * PHYSICS_HZ;
-  while (s.state === 'playing' && s.tick < limit) {
-    const a = performance.now();
-    s.step();
-    const d = performance.now() - a;
-    stepMs += d; maxStep = Math.max(maxStep, d); steps++;
-  }
-  if (trace && s.state === 'playing') {
-    for (const f of s.foes.values()) trace(`  仍在场 ${f.kind} (${f.x.toFixed(2)}, ${f.y.toFixed(2)}, ${f.z.toFixed(2)}) speed=${f.speed} node=${f.node} lastProgress=${(s.tick - f.bestTick) / PHYSICS_HZ}s`);
-  }
-  const r: RunResult = {
-    won: s.state === 'won', result: s.state === 'playing' ? 'timeout' : s.state, heart: Math.round(s.heartHp), wave: s.waveIndex + 1, kills: s.stats.kills, explosions: s.stats.explosions,
-    peakFire: s.stats.peakBurning, time: Math.round(s.time), stepMs: stepMs / Math.max(1, steps), maxStep,
-    log: s.driver.log.commands.length, events, discoveries,
-  };
-  s.destroy();
-  return r;
+    return {
+      won: s.state === 'won', result: s.state === 'playing' ? 'timeout' : s.state, heart: Math.round(s.heartHp), wave: s.waveIndex + 1, kills: s.stats.kills, explosions: s.stats.explosions,
+      peakFire: s.stats.peakBurning, time: Math.round(s.time), stepMs, maxStep,
+      log: s.driver.log.commands.length, events, discoveries,
+    };
+  } finally { s.destroy(); }
 }
 
 const score = (r: RunResult) => (r.won ? 100000 + r.heart * 100 : r.wave * 1000 + r.kills * 10 + r.time);
@@ -102,6 +98,12 @@ export async function runHeadless(project: CompiledProject, wasm: Uint8Array, o:
 /** 一份“还算会摆”的布置：沿着敌人的预测路线，按装置的脾性挑位置，带随机扰动。 */
 export function planHeuristic(defs: Defs, level: BuiltLevel, rng: Rng): Placement[] {
   const s = new Session(defs, level, { planning: true });
+  try { return searchPlan(s, rng); }
+  finally { s.destroy(); }
+}
+
+function searchPlan(s: Session, rng: Rng): Placement[] {
+  const { defs, level } = s;
   const h = level.heart;
   const left = (t: ToolId) => s.remaining(t);
 
@@ -211,7 +213,5 @@ export function planHeuristic(defs: Defs, level: BuiltLevel, rng: Rng): Placemen
       if (left(range[0]) > 0 && near(range)) progress = true;
     }
   }
-  const out = snapshotPlan(s.placements);
-  s.destroy();
-  return out;
+  return snapshotPlan(s.placements);
 }
