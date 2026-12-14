@@ -159,66 +159,47 @@ export class Overlay {
     return g;
   }
 
-  /**
-   * 摆放预览：tool 为空时隐藏。from 是拖动的起点（石垒的起点、鼓风机的位置），at 是指针所在。
-   * 鼓风机：from 处是机身，朝 at 的方向吹。
-   */
-  preview(tool: ToolId | null, at: Vector3 | null, ok: boolean, from?: Vector3 | null): void {
-    const show = !!tool && !!at;
-    this.ring.visible = this.inner.visible = this.ghost.visible = show;
-    this.fan.visible = false;
+  /** 直接画出规划器给出的落点、有效性和朝向。 */
+  preview(result: ReturnType<Session['preview']> | null): void {
+    this.ring.visible = this.inner.visible = this.ghost.visible = this.fan.visible = false;
     this.wall.clear();
-    if (!show) return;
-    const info = TOOLS[tool!];
-    const color = new Color(ok ? '#bff0ff' : '#ff7a6a');
-    (this.ring.material as MeshBasicMaterial).color.copy(ok ? new Color(TINT[tool!]) : color);
-    (this.inner.material as MeshBasicMaterial).color.copy(ok ? new Color(TINT[tool!]) : color);
-    this.ghostMat.color.copy(color);
-    this.fanMat.color.copy(ok ? new Color('#f0f8ff') : color);
-    if (this.ghostTool !== tool) { this.ghost.geometry = this.geometry(tool!); this.ghostTool = tool; }
-    const base = info.mode === 'aim' && from ? from : at!;
-    this.ghost.position.set(base.x, base.y + 0.02, base.z);
-    this.ghost.rotation.set(0, 0, 0);
-    this.ring.position.set(base.x, base.y + 0.06, base.z);
-    this.ring.scale.setScalar(Math.max(0.5, this.range(tool!)));
-    this.inner.position.copy(this.ring.position);
-    this.inner.scale.copy(this.ring.scale);
-    if (tool === 'pad') {
-      this.ring.visible = this.inner.visible = false;
-      const yaw = from ? Math.atan2(at!.x - from.x, at!.z - from.z) : this.defaultYaw;
-      this.ghost.rotation.y = yaw;
-      this.fan.visible = true;
-      this.fan.position.set(base.x, base.y + 0.1, base.z);
-      this.fan.rotation.set(0, yaw, 0);
-      this.fan.scale.set(0.45, 1, this.range('pad') / this.range('gust'));
-    }
-    if (tool === 'gust') {
-      this.ring.visible = this.inner.visible = false;
-      const yaw = from ? Math.atan2(at!.x - from.x, at!.z - from.z) : this.defaultYaw;
-      this.ghost.rotation.y = yaw;
-      this.fan.visible = true;
-      this.fan.position.set(base.x, base.y + 0.08, base.z);
-      this.fan.rotation.set(0, yaw, 0);
-      this.fan.scale.set(1, 1, 1);
-    }
-    if (tool === 'wall' && from) {
-      this.ghost.visible = false;
-      this.ring.visible = this.inner.visible = false;
-      const cells = this.session.wallCells(from.x, from.z, at!.x, at!.z);
-      const yaw = Math.atan2(at!.x - from.x, at!.z - from.z);
-      for (const [x, z] of cells) {
-        const y = this.session.groundAt(x, z, at!.y + 6) ?? at!.y;
-        const good = this.session.canPlace('wall', x, y, z);
-        const b = new Mesh(this.wallGeo, good ? this.ghostMat : this.badMat);
-        b.position.set(x, y + 0.5, z);
-        b.rotation.y = yaw;
-        this.wall.add(b);
+    if (!result) return;
+    const { placements, rejected, line, valid: ok } = result;
+    this.ghostMat.color.set(ok ? '#bff0ff' : '#ff7a6a');
+    if (line) {
+      for (const [batch, material] of [[placements, this.ghostMat], [rejected, this.badMat]] as const) {
+        for (const p of batch) {
+          const b = new Mesh(this.wallGeo, material);
+          b.position.set(p.x, p.y + 0.5, p.z);
+          b.rotation.y = p.yaw;
+          this.wall.add(b);
+        }
       }
+      return;
+    }
+    const { tool, x, y, z, yaw } = (placements[0] ?? rejected[0])!;
+    if (this.ghostTool !== tool) { this.ghost.geometry = this.geometry(tool); this.ghostTool = tool; }
+    this.ghost.visible = true;
+    this.ghost.position.set(x, y + 0.02, z);
+    this.ghost.rotation.set(0, yaw, 0);
+    if (tool === 'pad' || tool === 'gust') {
+      this.fanMat.color.set(ok ? '#f0f8ff' : '#ff7a6a');
+      this.fan.visible = true;
+      this.fan.position.set(x, y + (tool === 'pad' ? 0.1 : 0.08), z);
+      this.fan.rotation.set(0, yaw, 0);
+      if (tool === 'pad') this.fan.scale.set(0.45, 1, this.range('pad') / this.range('gust'));
+      else this.fan.scale.set(1, 1, 1);
+      return;
+    }
+    this.ring.visible = this.inner.visible = true;
+    const radius = Math.max(0.5, this.range(tool));
+    for (const m of [this.ring, this.inner]) {
+      (m.material as MeshBasicMaterial).color.set(ok ? TINT[tool] : '#ff7a6a');
+      m.position.set(x, y + 0.06, z);
+      m.scale.setScalar(radius);
     }
   }
   private badMat = new MeshBasicMaterial({ color: '#ff6a5a', transparent: true, opacity: 0.32, depthWrite: false, blending: AdditiveBlending });
-  /** 点按放下鼓风机时的默认朝向（由界面按镜头方向设定） */
-  defaultYaw = 0;
 
   private badges = new Map<ToolId, CanvasTexture>();
   /** 布置阶段每件装置头顶的图标（和装置栏同一套图标），一眼看出哪儿摆了什么 */

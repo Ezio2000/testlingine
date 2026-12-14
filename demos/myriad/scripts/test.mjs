@@ -96,6 +96,57 @@ try {
   planner.destroy();
 }
 
+// 在同一块实际地形上检查单点、短拖动、瞄准、部分筑墙和库存耗尽。
+const site = new Session(defs, {
+  ...level, spec: { ...level.spec, kit: { wall: 2, gust: 1, keg: 1 } },
+}, { planning: true });
+const overlay = new Overlay(new Scene(), site);
+try {
+  const from = { x: 5.5, y: site.groundAt(5.5, 6.5), z: 6.5 };
+  const to = { ...from, x: from.x + 3 };
+  const before = site.driver.hash();
+  const short = site.preview({ tool: 'gust', from, at: { ...from, x: from.x + 0.3 }, yaw: -1 });
+  assert.equal(short.placements[0].yaw, -1);
+  const aim = site.preview({ tool: 'gust', from, at: to });
+  assert.equal(aim.placements[0].yaw, Math.PI / 2);
+  overlay.preview(aim);
+  assert.equal(overlay.fan.rotation.y, aim.placements[0].yaw);
+  assert.equal(overlay.ghost.position.x, from.x);
+  const miss = site.preview({ tool: 'keg', at: from, rayTop: -100 });
+  assert.equal(miss.valid, false);
+  assert.equal(miss.rejected.length, 1);
+  const close = site.preview({ tool: 'wall', from, at: { ...from, x: from.x + 0.6 } });
+  assert.equal(close.placements.length, 1);
+  assert.equal(close.rejected.length, 1);
+  const row = site.preview({ tool: 'wall', from, at: to });
+  assert.equal(row.valid, true);
+  assert.equal(row.placements.length, 2);
+  assert.equal(row.rejected.length, 2);
+  const groundAt = site.groundAt;
+  site.groundAt = () => assert.fail('绘制预览不应重新查询落点');
+  overlay.preview(row);
+  site.groundAt = groundAt;
+  assert.equal(overlay.wall.children.length, 4);
+  const shown = overlay.wall.children.filter(mesh => mesh.material === overlay.ghostMat);
+  assert.deepEqual(shown.map(m => [m.position.x, m.position.y, m.position.z, m.rotation.y]),
+    row.placements.map(p => [p.x, p.y + 0.5, p.z, p.yaw]));
+  assert.equal(site.driver.hash(), before);
+  assert.equal(site.placements.length, 0);
+  site.placeMany(row.placements);
+  assert.deepEqual(site.placements, row.placements);
+  assert.equal(site.remaining('wall'), 0);
+  assert.equal(site.preview({ tool: 'wall', at: to }).valid, false);
+  site.setPlan([]);
+  assert.equal(site.remaining('wall'), 2);
+  assert.ok(site.preview({ tool: 'wall', at: to }).valid);
+  overlay.preview(null);
+  assert.equal(overlay.wall.children.length, 0);
+} finally {
+  overlay.dispose();
+  site.destroy();
+}
+console.log('落点与方向预览、墙体间距、库存及实际布置通过');
+
 // 让敌群触发火药桶，验证物体身份、规律点火、移除和逐步回放。
 const plan = [keg];
 const live = new Session(defs, level, { plan });

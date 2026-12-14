@@ -1,7 +1,7 @@
 // 万象守望：ningine 引擎的塔防演示。先布置，再观战。
 // 模拟（物理、燃烧、冰冻、导电、爆炸、坍塌）全部在 ningine 里；这里是宿主：载入、画面、界面、输入、声音。
 import { initPhysics, PHYSICS_HZ, RAPIER_WASM_FILE, type CommandLog, type CompiledProject } from '@ningine/core';
-import { Vector3 } from 'three';
+import type { Vector3 } from 'three';
 import { Defs } from './core/defs';
 import { TOOLS } from './game/kinds';
 import { type Placement, Session } from './game/session';
@@ -68,8 +68,7 @@ class App {
     this.stage.adaptive = !new URLSearchParams(location.search).has('fixed');
     this.hud = new Hud(t => this.selectTool(t));
     this.input = new Input($('view') as HTMLCanvasElement, () => (this.session && this.view ? { session: this.session, view: this.view } : null), {
-      place: (tool, at, yaw) => this.place(tool, at, yaw),
-      line: (from, to) => this.line(from, to),
+      place: (tool, at, from) => this.place(tool, at, from),
       pick: object => this.pickUp(object),
       changed: () => this.hud.select(this.input.tool),
     });
@@ -143,13 +142,11 @@ class App {
     this.sound.play('ui');
   }
 
-  private left(tool: ToolId): number {
-    return (this.level?.spec.kit[tool] ?? 0) - (this.session?.used(tool) ?? 0);
-  }
-
-  /** 落点贴到正下方的表面上 */
-  private ground(x: number, y: number, z: number): number {
-    return this.session?.groundAt(x, z, y + 0.4) ?? y;
+  private preview(tool: ToolId, at: Vector3, from?: Vector3 | null) {
+    const { rig, stage } = this.view!;
+    const yaw = TOOLS[tool].mode === 'aim'
+      ? Math.atan2(rig.target.x - stage.camera.position.x, rig.target.z - stage.camera.position.z) : 0;
+    return this.session!.preview({ tool, at, from, yaw });
   }
 
   private remember(): void {
@@ -177,36 +174,14 @@ class App {
     if (tool === 'meteor') fx.burst(P.Star, x, y + 1, z, 12, 2, 0.8, 0.12, 0xffffff, 0xffd27a, true);
   }
 
-  private place(tool: ToolId, at: Vector3, yaw?: number): void {
+  private place(tool: ToolId, at: Vector3, from?: Vector3): void {
     const s = this.session;
-    if (!s || this.mode !== 'plan') return;
-    if (this.left(tool) <= 0) { this.sound.play('ui'); return; }
-    const y = this.ground(at.x, at.y, at.z);
-    if (!s.canPlace(tool, at.x, y, at.z)) { this.sound.play('ui'); return; }
+    if (!s || !this.view || this.mode !== 'plan') return;
+    const { placements, valid } = this.preview(tool, at, from);
+    if (!valid) { this.sound.play('ui'); return; }
     this.remember();
-    s.place({ tool, x: at.x, y, z: at.z, yaw: yaw ?? (TOOLS[tool].mode === 'aim' ? this.view!.overlay.defaultYaw : 0) });
-    this.puff(tool, at.x, y, at.z);
-    this.sound.play('place');
-    this.changed();
-  }
-
-  private line(from: Vector3, to: Vector3): void {
-    const s = this.session;
-    if (!s || this.mode !== 'plan') return;
-    const yaw = Math.atan2(to.x - from.x, to.z - from.z);
-    const list: Placement[] = [];
-    let left = this.left('wall');
-    for (const [x, z] of s.wallCells(from.x, from.z, to.x, to.z)) {
-      if (left <= 0) break;
-      const y = s.groundAt(x, z, Math.max(from.y, to.y) + 1.2);
-      if (y === null || !s.canPlace('wall', x, y, z) || list.some(p => Math.hypot(p.x - x, p.z - z) < 0.9)) continue;
-      list.push({ tool: 'wall', x, y, z, yaw });
-      left--;
-    }
-    if (!list.length) { this.sound.play('ui'); return; }
-    this.remember();
-    s.placeMany(list);
-    for (const p of list) this.puff('wall', p.x, p.y, p.z);
+    s.placeMany(placements);
+    for (const p of placements) this.puff(p.tool, p.x, p.y, p.z);
     this.sound.play('place');
     this.changed();
   }
@@ -495,18 +470,8 @@ class App {
       if (this.mode === 'watch' || this.mode === 'replay') this.followAction(dt);
       if (this.mode === 'watch' || this.mode === 'replay' || this.mode === 'plan') this.hud.update(s, dt);
       this.input.update(dt);
-      if (this.mode === 'plan') {
-        const tool = this.input.tool, at = this.input.hover;
-        // 点按放鼓风机时默认朝镜头前方吹
-        v.overlay.defaultYaw = Math.atan2(v.rig.target.x - v.stage.camera.position.x, v.rig.target.z - v.stage.camera.position.z);
-        let ok = false;
-        if (tool && at) {
-          const from = this.input.from;
-          const base = TOOLS[tool].mode === 'aim' && from ? from : at;
-          ok = this.left(tool) > 0 && s.canPlace(tool, base.x, this.ground(base.x, base.y, base.z), base.z);
-        }
-        v.overlay.preview(tool, at, ok, this.input.from);
-      } else v.overlay.preview(null, null, false);
+      const { tool, hover, from } = this.input;
+      v.overlay.preview(this.mode === 'plan' && tool && hover ? this.preview(tool, hover, from) : null);
       v.frame(dt, this.time);
       this.sound.tick(dt);
       const theme = v.theme;
