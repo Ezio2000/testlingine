@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { compileProject, readProject } from '@ningine/compiler';
 import {
-  Game, Project, GameClock, TickQueue, PointSet, SceneBuilder, gridConnections, quatY, runSteps,
+  Game, Project, EntityCatalog, GameClock, TickQueue, PointSet, SceneBuilder, gridConnections, quatY, runSteps,
   initPhysics, MODIFIER_APPLIED, OBJECT_SPAWNED, POINT_REMOVED, RAPIER_WASM_FILE,
 } from '../dist/game/index.mjs';
 
@@ -210,4 +210,75 @@ test('中途挂载的显示订阅能收到同轮回退，规划沙盘不可误�
     g.settle();
     assert.throws(() => g.captureReplay(), /settle/);
   } finally { g.destroy(); }
+});
+
+test('实体组件顺序、控制权、回放和锚点生命周期', () => {
+  const recipe = { prefab: 'Torch', anchor: 'base', components: ['watch', 'heat'], controller: 'delay' };
+  const registry = {
+    components: {
+      watch: { mount: log => ({ update: () => log.push('watch'), dispose: () => log.push('stop') }) },
+      heat: { requires: ['watch'], mount: (log, { game, instance }) => ({
+        update() { log.push('heat'); game.setAttribute(instance.part('head'), 'Temperature', 80); },
+        removed(e) { if (e.point === instance.part('base')) log.push('removed'); },
+        dispose: () => log.push('dispose'),
+      }) },
+    },
+    controllers: { delay: { mount: (log, entity, state, run) => ({
+      update(tick) { if (tick === 2) run(); }, replay: () => log.push('observe'),
+    }) } },
+  };
+  const assemble = data => new EntityCatalog(defs, { lamp: { ...recipe, ...data } }, registry);
+  assert.throws(() => assemble({ components: ['heat'] }), /lamp.*heat.*watch/);
+  assert.throws(() => assemble({ controller: 'unknown' }), /lamp.*unknown/);
+  assert.throws(() => assemble({ anchor: 'unknown' }), /lamp.*Torch.*unknown/);
+  const catalog = assemble({});
+  const bind = (g, log) => catalog.attach(g, log, { create: (_, e) => e.instance });
+  const live = new Game(defs), log = [];
+  try {
+    const lamps = bind(live, log);
+    live.spawn(catalog.get('lamp').instantiate({ position: [2, 0, 0] }), { label: 'lamp' });
+    live.step();
+    const [lamp] = lamps.values();
+    live.step();
+    assert.deepEqual(log, []);
+    live.step();
+    assert.deepEqual(log, ['watch', 'heat']);
+    live.remove(lamp.objectOf('base'));
+    live.step();
+    assert.equal(lamps.size, 0);
+    assert.deepEqual(log, ['watch', 'heat', 'removed', 'dispose', 'stop']);
+    const recording = live.captureReplay(), trace = [];
+    const copy = new Game(defs, { replay: recording.log });
+    try {
+      bind(copy, trace);
+      while (copy.view.tick < recording.tick) copy.step();
+      assert.ok(copy.verifyReplay(recording));
+      assert.deepEqual(trace, ['observe', 'observe', 'observe', 'removed', 'dispose', 'stop']);
+    } finally { copy.destroy(); }
+  } finally { live.destroy(); }
+  assert.equal(log.length, 5);
+});
+
+test('实体随锚点跨刚体拆分，末尾只释放一次', () => {
+  const scene = defs.scene('Bridge');
+  const game = new Game(defs, { scene: { ...scene, objects: scene.objects.slice(0, 3) } });
+  const catalog = new EntityCatalog(defs, {
+    deck: { prefab: 'Bridge', anchor: 'right', components: ['track'], overrides: { 'center.Temperature': 500 } },
+  }, {
+    components: { track: { mount: (log, { instance }) => ({
+      split: e => log.push([e.object, instance.objectOf('right')]),
+      dispose: () => log.push('disposed'),
+    }) } },
+  });
+  const log = [];
+  const live = catalog.attach(game, log, { create: (_, e) => e.instance });
+  try {
+    game.spawn(catalog.get('deck').instantiate({ position: [0, 1.62, 0] }), { label: 'deck' });
+    for (let i = 0; i < 600; i++) game.step();
+    const [instance] = live.values();
+    assert.notEqual(instance.objectOf('left'), instance.objectOf('right'));
+    assert.deepEqual(log, [[instance.objectOf('right'), instance.objectOf('right')]]);
+  } finally { game.destroy(); }
+  assert.equal(live.size, 0);
+  assert.equal(log.at(-1), 'disposed');
 });

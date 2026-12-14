@@ -11,6 +11,7 @@ import { PrefabInstance } from './instance';
 import { PointChanges, type PointFilter } from './changes';
 export { PointSet, type PointFilter } from './changes';
 export type PointSubscription = Pick<PointChanges, 'pending' | 'dispose'>;
+export * from './entities';
 export { SceneBuilder, gridConnections, quatY } from './scene';
 export { GameClock, TickQueue, ticks, intervalTicks, isDue } from './clock';
 export { runSteps } from './headless';
@@ -39,7 +40,18 @@ export interface Recording {
 
 interface SpawnOptions { requestId?: number; label?: string; velocity?: Vec3 }
 
+/** 每局系统按注册顺序调度，回放跳过 before，沙盘只分发事件。 */
+export interface GameSystem {
+  before?(tick: number): void;
+  event?(event: SimEvent): void;
+  after?(tick: number, rule: boolean): void;
+  replay?(tick: number): void;
+  dispose?(): void;
+}
+
 export class Game {
+  private readonly systems: GameSystem[] = [];
+  private closed = false;
   readonly defs: Project;
   readonly view: SimView;
   readonly query = new GameQuery(this);
@@ -104,10 +116,25 @@ export class Game {
       && this.log.rapier === log.rapier && this.log.contentHash === log.contentHash && this.hash() === record.hash;
   }
 
+  get replaying() { return !!this.recording; }
+
+  use(system: GameSystem): void {
+    if (this.closed || this.systems.includes(system)) throw new Error('系统已注册或游戏已销毁');
+    this.systems.push(system);
+  }
+
   destroy(): void {
+    if (this.closed) return;
+    this.closed = true;
+    const errors: unknown[] = [];
+    for (const system of this.systems.reverse()) {
+      try { system.dispose?.(); } catch (error) { errors.push(error); }
+    }
+    this.systems.length = 0;
     for (const watch of this.watches) watch.dispose();
     this.previous = undefined;
     destroySim(this.sim);
+    if (errors.length) throw new AggregateError(errors, '释放游戏系统失败');
   }
 
   watchPoints(filter: PointFilter = {}): PointSubscription {
@@ -190,11 +217,14 @@ export class Game {
   step(): boolean {
     clearEvents(this.sim);
     if (this.recording) enqueueReplayStep(this.sim, this.recording, this.log.commands.length);
+    else for (const system of this.systems) system.before?.(this.view.tick);
     this.snapshot();
     const start = this.log.commands.length;
     stepSim(this.sim);
     const rule = isRuleStepDue(this.sim);
     this.collect(start, rule);
+    for (const system of this.systems) system.after?.(this.view.tick, rule);
+    if (this.recording) for (const system of this.systems) system.replay?.(this.view.tick);
     return rule;
   }
 
@@ -223,5 +253,6 @@ export class Game {
         this.dynamic.delete(e.object);
       }
     }
+    for (const e of this.view.events) for (const system of this.systems) system.event?.(e);
   }
 }
