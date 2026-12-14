@@ -45,7 +45,7 @@ export class AmbientSynth extends AudioSynth {
 
   /** 持续环境：火势、雨、风（0..1） */
   ambience(fire: number, rain: number, wind: number): void {
-    const t = this.ctx?.currentTime ?? 0;
+    const t = this.currentTime;
     this.beds.fire?.gain.setTargetAtTime(Math.min(0.5, fire * 0.5), t, 0.3);
     this.beds.rain?.gain.setTargetAtTime(rain * 0.12, t, 0.5);
     this.beds.wind?.gain.setTargetAtTime(wind * 0.18, t, 0.8);

@@ -241,7 +241,7 @@ npm run example:three
 - `bakeTextures` 接收片元着色器、颜色附件和逐层参数。`standardSurface` 把自定义采样接入标准材质的光照和阴影。`PointTexture` 的子类自行选择每点像素数和编码方式。
 - `ChunkMeshes` 把多次 `invalidate` 合并成一次 `flush`。`GridMeshes` 跟踪支撑点变化，`columnGeometry` 生成柱体的可见面，`tileGeometry` 生成水平格面，`scatter` 按密度和种子生成实例变换。
 - `ParticlePool` 管理粒子寿命、运动与批量绘制，类型编号由自定义片元着色器解释。`PointLights` 与 `RibbonBatch` 可独立使用。
-- 浏览器还可分别从 `@ningine/browser/assets` 导入 `fetchBuffer` 获取下载进度，从 `@ningine/browser/audio` 导入 `AudioSynth` 合成波形和噪声。
+- 浏览器还可分别从 `@ningine/browser/assets` 导入 `fetchBuffer` 获取下载进度，从 `@ningine/browser/audio` 导入 `AudioSynth` 合成波形和噪声。在用户操作中调用 `start()`，把 `currentTime` 加上延迟秒数作为 `tone` 或 `noiseHit` 的首个参数，用完调用 `dispose()`。
 
 ### 选择预设
 

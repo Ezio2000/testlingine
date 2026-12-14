@@ -1,4 +1,4 @@
-// Web Audio 合成器。由用户交互触发 start，音乐可以在启动前设置。
+// 在用户交互中调用 start。tone 和 noiseHit 使用音频时钟上的绝对秒数。
 export class AudioSynth {
   protected ctx?: AudioContext;
   private master?: GainNode;
@@ -8,6 +8,7 @@ export class AudioSynth {
   protected noise?: AudioBuffer;
   private last = new Map<string, number>();
   volume = 0.7;
+  get currentTime(): number { return this.ctx?.currentTime ?? 0; }
 
   start(): void {
     if (this.ctx) { void this.ctx.resume(); return; }
@@ -48,7 +49,7 @@ export class AudioSynth {
   }
 
   protected throttle(key: string, gap: number): boolean {
-    const now = this.ctx?.currentTime ?? 0;
+    const now = this.currentTime;
     if ((this.last.get(key) ?? -9) > now - gap) return false;
     this.last.set(key, now);
     return true;
