@@ -87,7 +87,7 @@ export function present(s: Session): Picture {
       for (const f of s.foes.values()) {
         if (!v.pointAlive[f.core]) continue;
         const shape = v.pointShape(f.core);
-        draw(f.kind, f.core, f.object, gait(f.info), f.yaw, f.vy, f.phase,
+        draw(f.kind, f.core, f.pose.object, gait(f.info), f.pose.yaw, f.pose.vy, f.pose.phase,
           shape.kind === 'sphere' ? shape.radius : s.foeRadius(f.kind), f.hit, f.hp, f.hpMax);
       }
     },

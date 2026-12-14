@@ -283,14 +283,14 @@ try {
   const [foe] = battle.foes.values();
   assert.equal(battle.view.events.find(e => e.kind === 'object-spawned').label, 'wyvern');
   assert.equal(foe.kind, 'wyvern');
-  const pts = battle.view.objectPoints(foe.object);
+  const pts = battle.view.objectPoints(foe.pose.object);
   const { body, wingL, wingR } = defs.parts('Wyvern');
   assert.deepEqual([foe.core, ...foe.wings], [pts[body], pts[wingL], pts[wingR]]);
   const write = (attribute, value) => battle.driver.command({ type: 'setAttribute', point: foe.core, attribute, value });
   write(defs.attr.Health, 80);
   write(defs.attr.Speed, 0.5);
   while (battle.tick < ruleStep) battle.step();
-  assert.deepEqual([foe.hp, foe.speed, foe.hit], [80, 0.5, ruleStep]);
+  assert.deepEqual([foe.hp, foe.pose.speed, foe.hit], [80, 0.5, ruleStep]);
   write(defs.attr.Health, 0);
   while (battle.tick < 2 * ruleStep) battle.step();
   assert.ok(battle.view.events.some(e => e.kind === 'object-split'));

@@ -60,6 +60,8 @@ export interface Controller<C, D extends EntityDefinition, S> extends Lifecycle<
 }
 
 export interface Registry<C, D extends EntityDefinition, S> {
+  /** 目录中每个实体都需要的基础数据。 */
+  columns?: readonly ComponentData<unknown>[];
   components: Record<string, Component<C, D, S>>;
   controllers?: Record<string, Controller<C, D, S>>;
   validate?(plan: EntityPlan<D>): void;
@@ -79,9 +81,9 @@ export interface EntityInstances<S> extends ReadonlyMap<number, S> {
 
 // 调度表在定义载入时生成。热路径只遍历当前阶段实际需要执行的函数。
 function compile<C, D extends EntityDefinition, S>(plan: EntityPlan<D>,
-  components: Component<C, D, S>[], controller?: Controller<C, D, S>) {
+  common: readonly ComponentData<unknown>[], components: Component<C, D, S>[], controller?: Controller<C, D, S>) {
   const systems = controller ? [...components, controller] : components;
-  const columns = [...new Set(systems.flatMap(s => s.columns ?? []))];
+  const columns = [...new Set([...common, ...systems.flatMap(s => s.columns ?? [])])];
   return {
     plan, columns, systems, controller,
     update: components.flatMap(c => c.update ?? []),
@@ -101,6 +103,7 @@ export class EntityCatalog<C, D extends EntityDefinition, S> {
   constructor(private readonly project: Project, definitions: Readonly<Record<string, D>>,
     registry: Registry<C, D, S>, extra?: Partial<Registry<C, D, S>>) {
     const available = { ...registry.components, ...extra?.components };
+    const common = [...registry.columns ?? [], ...extra?.columns ?? []];
     const controllers = { ...registry.controllers, ...extra?.controllers };
     for (const [id, data] of Object.entries(definitions)) {
       let stage = 'prefab';
@@ -140,7 +143,7 @@ export class EntityCatalog<C, D extends EntityDefinition, S> {
           return item;
         });
         const controller = data.controller === undefined ? undefined : resolve(data.controller, controllers);
-        this.plans.set(id, compile(plan, components, controller));
+        this.plans.set(id, compile(plan, common, components, controller));
       } catch (cause) {
         throw new Error(`实体 ${id} / ${stage}：${String(cause)}`, { cause });
       }

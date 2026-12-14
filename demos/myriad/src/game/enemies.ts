@@ -1,5 +1,5 @@
 import { type EntityBinding, type Registry } from '@ningine/game';
-import { pursuit, type Mobile } from '@ningine/presets/behaviors';
+import { motionData, pursuit, type Mobile } from '@ningine/presets/behaviors';
 import type { EnemyKind } from '../catalog';
 import type { Session } from './session';
 import { KINDS, type KindInfo } from './kinds';
@@ -14,7 +14,7 @@ export interface Foe extends Mobile {
 
 export type EnemyRegistry = Registry<Session, KindInfo, Foe>;
 export const enemies: EnemyRegistry = {
-  components: pursuit,
+  columns: [motionData], components: pursuit,
   validate({ data, project, root }) {
     for (const wing of data.wings ?? []) project.part(data.prefab, wing);
     const motion = data.components?.filter(c => ['hop', 'roll', 'fly'].includes(c)) ?? [];
@@ -35,18 +35,15 @@ export function bindEnemies(s: Session): EntityBinding<Session, KindInfo, Foe> {
         return p !== undefined && s.view.pointMaterial[p] === root.material;
       });
     },
-    create(_, { point: core, plan: { id, data: info }, instance }, { object }) {
+    create(_, entity) {
+      const { point: core, plan: { id, data: info }, instance } = entity;
       const kind = id as EnemyKind, hp = s.driver.attribute(core, 'Health') ?? 1;
-      const o = object * s.view.transformStride, t = s.view.transforms;
-      const foe = {
-        kind, info, object, core, radius: s.foeRadius(kind), wings: info.wings?.map(name => instance.part(name)) ?? [],
-        lastHop: s.tick, phase: Math.floor(s.rng.next() * 12),
-        x: t[o]!, y: t[o + 1]!, z: t[o + 2]!, vx: 0, vy: 0, vz: 0,
-        yaw: s.visualRng.range(-Math.PI, Math.PI), hp, hpMax: hp, hit: -10, speed: 1,
-        node: -1, best: Infinity, bestTick: s.tick,
-      };
-      s.emit({ type: 'spawn', kind, x: foe.x, y: foe.y, z: foe.z });
-      return foe;
+      const pose = entity.get(motionData);
+      pose.phase = Math.floor(s.rng.next() * 12);
+      pose.yaw = s.visualRng.range(-Math.PI, Math.PI);
+      const wings = info.wings?.map(name => instance.part(name)) ?? [];
+      s.emit({ type: 'spawn', kind, x: pose.x, y: pose.y, z: pose.z });
+      return { kind, info, core, pose, radius: s.foeRadius(kind), wings, hp, hpMax: hp, hit: -10 };
     },
   };
 }

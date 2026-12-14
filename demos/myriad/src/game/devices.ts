@@ -66,7 +66,7 @@ export const devices: DeviceRegistry = {
       s.view.objectVelocity(o, vel);
       if (Math.hypot(...vel) > 0.8) return;
       const { x, y, z } = a.origin();
-      const tx = best.x + best.vx * 0.5 - x, tz = best.z + best.vz * 0.5 - z;
+      const tx = best.pose.x + best.pose.vx * 0.5 - x, tz = best.pose.z + best.pose.vz * 0.5 - z;
       const len = Math.hypot(tx, tz) || 1, mass = s.view.objectMass(o);
       s.driver.impulse(o, mass * tx / len * 7.5, mass * 1.4, mass * tz / len * 7.5);
       a.commit();
@@ -77,8 +77,8 @@ export const devices: DeviceRegistry = {
       if (!f) return;
       const { x: sx, y: sy, z: sz } = a.origin(true);
       const speed = 24;
-      let t = Math.hypot(f.x - sx, f.y - sy, f.z - sz) / speed;
-      const tx = f.x + f.vx * t, ty = f.y + f.vy * t * 0.5, tz = f.z + f.vz * t;
+      let t = Math.hypot(f.pose.x - sx, f.pose.y - sy, f.pose.z - sz) / speed;
+      const tx = f.pose.x + f.pose.vx * t, ty = f.pose.y + f.pose.vy * t * 0.5, tz = f.pose.z + f.pose.vz * t;
       t = Math.max(0.05, Math.hypot(tx - sx, ty - sy, tz - sz) / speed);
       const dx = tx - sx, dz = tz - sz, h = Math.hypot(dx, dz) || 1;
       const vx = dx / t, vz = dz / t, vy = (ty - sy) / t + 0.5 * G * t;
@@ -95,9 +95,9 @@ export const devices: DeviceRegistry = {
       const best = a.state.target;
       if (!best) return;
       const { x: sx, y: sy, z: sz } = a.origin(true);
-      const T = 0.95 + Math.hypot(best.x - sx, best.z - sz) * 0.07;
-      const tx = best.x + best.vx * T * 0.85, tz = best.z + best.vz * T * 0.85;
-      const ty = s.groundAt(tx, tz, best.y + 2) ?? best.y;
+      const T = 0.95 + Math.hypot(best.pose.x - sx, best.pose.z - sz) * 0.07;
+      const tx = best.pose.x + best.pose.vx * T * 0.85, tz = best.pose.z + best.pose.vz * T * 0.85;
+      const ty = s.groundAt(tx, tz, best.pose.y + 2) ?? best.pose.y;
       const vx = (tx - sx) / T, vz = (tz - sz) / T, vy = (ty + 0.2 - sy + 0.5 * G * T * T) / T;
       const desc = s.prefab(a.data.projectile!, [sx, sy, sz], { attrs: { Fuel: T + 0.04 } });
       s.launch(desc, vx, vy, vz);
@@ -109,17 +109,17 @@ export const devices: DeviceRegistry = {
       const f = a.state.target;
       if (!f) return;
       const { x: sx, y: sy, z: sz } = a.origin(true);
-      const dx = f.x - sx, dz = f.z - sz, h = Math.hypot(dx, dz) || 1;
+      const dx = f.pose.x - sx, dz = f.pose.z - sz, h = Math.hypot(dx, dz) || 1;
       a.state.aim = Math.atan2(dx, dz);
       for (let k = 0; k < 2; k++) {
         const angle = (s.rng.next() - 0.5) * 0.4, c = Math.cos(angle), sin = Math.sin(angle);
         const ux = (dx / h) * c - (dz / h) * sin, uz = (dx / h) * sin + (dz / h) * c;
         const speed = 6.5 + s.rng.next() * 2.5;
         const desc = s.prefab(a.data.projectile!, [sx + ux * 0.78, sy + 0.05, sz + uz * 0.78]);
-        s.launch(desc, ux * speed, (f.y - sy) * 0.6 + 1.4, uz * speed);
+        s.launch(desc, ux * speed, (f.pose.y - sy) * 0.6 + 1.4, uz * speed);
       }
       a.commit();
-      s.emit({ type: 'shot', tool: a.state.tool, x: sx, y: sy, z: sz, tx: f.x, ty: f.y, tz: f.z });
+      s.emit({ type: 'shot', tool: a.state.tool, x: sx, y: sy, z: sz, tx: f.pose.x, ty: f.pose.y, tz: f.pose.z });
     }),
   },
 };

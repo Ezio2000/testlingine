@@ -4,6 +4,7 @@
 import { initPhysics, PHYSICS_HZ, type CompiledProject } from '@ningine/core';
 import { Defs } from './core/defs';
 import { Rng, runSteps } from '@ningine/game';
+import { progress } from '@ningine/presets/behaviors';
 import { gait, KINDS } from './game/kinds';
 import { TOOL_ORDER, TOOLS, type ToolId } from './catalog';
 import type { NavNode } from './game/navigation';
@@ -39,7 +40,11 @@ export function runLevel(defs: Defs, level: BuiltLevel, plan: readonly Placement
       until: session => session.state !== 'playing', now: () => performance.now(),
     });
     if (trace && s.state === 'playing') {
-      for (const f of s.foes.values()) trace(`  仍在场 ${f.kind} (${f.x.toFixed(2)}, ${f.y.toFixed(2)}, ${f.z.toFixed(2)}) speed=${f.speed} node=${f.node} lastProgress=${(s.tick - f.bestTick) / PHYSICS_HZ}s`);
+      const paths = s.driver.entities.column(progress);
+      for (const { core, kind, pose } of s.foes.values()) {
+        const path = paths.get(core);
+        trace(`  仍在场 ${kind} (${pose.x.toFixed(2)}, ${pose.y.toFixed(2)}, ${pose.z.toFixed(2)}) speed=${pose.speed} node=${path?.node ?? -1} lastProgress=${(s.tick - (path?.bestTick ?? s.tick)) / PHYSICS_HZ}s`);
+      }
     }
     const { kills, explosions, peakBurning } = s.stats;
     return {

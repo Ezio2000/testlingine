@@ -67,8 +67,8 @@ export class Hazards {
         // 落雷：瞬间出现又消失的线圈点，放一次电
         const foes = [...this.session.foes.values()];
         const target = foes.length && rng.chance(0.3) ? rng.pick(foes) : null;
-        const x = target ? target.x + rng.range(-1, 1) : rng.range(1, L.width - 1);
-        const z = target ? target.z + rng.range(-1, 1) : rng.range(1, L.depth - 1);
+        const x = target ? target.pose.x + rng.range(-1, 1) : rng.range(1, L.width - 1);
+        const z = target ? target.pose.z + rng.range(-1, 1) : rng.range(1, L.depth - 1);
         const gy = this.session.groundAt(x, z) ?? 0;
         this.session.driver.spawn(this.session.prefab('Lightning', [x, gy + 0.4, z]));
         this.session.emit({ type: 'lightning', x, y: gy, z });

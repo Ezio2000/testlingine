@@ -97,8 +97,8 @@ export function sensors<T extends Mobile, D extends ActionSpec, S extends Actuat
       let best = a.range;
       d.target = null;
       for (const f of a.nearby(world.targets, sense.height + Math.abs(sense.offset ?? 0), d.head)) {
-        if ((sense.ground && world.airborne(f)) || Math.abs(f.y - y) > sense.height) continue;
-        const distance = Math.hypot(f.x - x, f.z - z);
+        if ((sense.ground && world.airborne(f)) || Math.abs(f.pose.y - y) > sense.height) continue;
+        const distance = Math.hypot(f.pose.x - x, f.pose.z - z);
         if (distance < best) { best = distance; d.target = f; }
       }
     }),
@@ -108,11 +108,11 @@ export function sensors<T extends Mobile, D extends ActionSpec, S extends Actuat
       a.state.target = null;
       let best = 0;
       for (const f of candidates) {
-        const dist = Math.hypot(f.x - x, f.z - z);
-        if (dist < (sense.minimum ?? 0) || dist > a.range || f.y < y - sense.height) continue;
+        const dist = Math.hypot(f.pose.x - x, f.pose.z - z);
+        if (dist < (sense.minimum ?? 0) || dist > a.range || f.pose.y < y - sense.height) continue;
         // 范围外的邻居也参与密度计算，相同时保持生成顺序。
         let n = 0;
-        for (const g of candidates) if (Math.hypot(g.x - f.x, g.z - f.z) < 2) n++;
+        for (const g of candidates) if (Math.hypot(g.pose.x - f.pose.x, g.pose.z - f.pose.z) < 2) n++;
         if (n > best) { best = n; a.state.target = f; }
       }
     }),
@@ -120,14 +120,14 @@ export function sensors<T extends Mobile, D extends ActionSpec, S extends Actuat
       const { x, y, z } = a.origin(), sense = a.data.sense!, radius = a.range;
       let n = 0, cx = 0, cz = 0, vx = 0, vz = 0, big: T | undefined;
       for (const f of a.nearby(world.targets, sense.height)) {
-        if (Math.abs(f.y - y) > sense.height || (sense.ground && world.airborne(f))) continue;
-        const dist = Math.hypot(f.x - x, f.z - z);
+        if (Math.abs(f.pose.y - y) > sense.height || (sense.ground && world.airborne(f))) continue;
+        const dist = Math.hypot(f.pose.x - x, f.pose.z - z);
         if (!sense.exclusive && dist > radius) continue;
         if (dist < (sense.large ?? 0) && world.large(f)) big = f;
-        if (dist < radius || !sense.exclusive) { n++; cx += f.x; cz += f.z; vx += f.vx; vz += f.vz; }
+        if (dist < radius || !sense.exclusive) { n++; cx += f.pose.x; cz += f.pose.z; vx += f.pose.vx; vz += f.pose.vz; }
       }
       const count = a.game.attribute(a.state.point, 'TriggerCount')!;
-      a.state.center = big ? { x: big.x + big.vx, z: big.z + big.vz }
+      a.state.center = big ? { x: big.pose.x + big.pose.vx, z: big.pose.z + big.pose.vz }
         : n >= count && n ? { x: cx / n + vx / n, z: cz / n + vz / n } : null;
     }, ['TriggerCount']),
   };
@@ -156,11 +156,11 @@ export function attract<D extends ActionSpec, S extends Actuator>(a: Action<D, S
   const { x, y, z } = a.origin(), radius = a.range;
   let moved = false;
   for (const f of a.nearby(targets, 3.5)) {
-    if (Math.abs(f.y - y) > 3.5) continue;
-    const rx = x - f.x, rz = z - f.z, dist = Math.hypot(rx, rz);
+    if (Math.abs(f.pose.y - y) > 3.5) continue;
+    const rx = x - f.pose.x, rz = z - f.pose.z, dist = Math.hypot(rx, rz);
     if (dist > radius || dist < 0.9) continue;
     const s = (0.75 * (2.2 + dist * 0.9)) / dist;
-    a.game.changeVelocity(f.object, rx * s - f.vx * 0.5, 2.6 - f.vy * 0.5, rz * s - f.vz * 0.5);
+    a.game.changeVelocity(f.pose.object, rx * s - f.pose.vx * 0.5, 2.6 - f.pose.vy * 0.5, rz * s - f.pose.vz * 0.5);
     moved = true;
   }
   return moved ? { x, y, z, radius } : undefined;
@@ -171,10 +171,10 @@ export function bounce<T extends Mobile, D extends ActionSpec, S extends Actuato
   const { x, y, z } = a.origin(), dx = Math.sin(a.state.yaw), dz = Math.cos(a.state.yaw);
   let moved = false;
   for (const f of a.nearby(world.targets, 1.8)) {
-    if (world.airborne(f) || f.y < y - 0.3 || f.y > y + 1.8 || Math.hypot(f.x - x, f.z - z) > a.range) continue;
-    const m = a.game.view.objectMass(f.object), k = Math.min(1, 2 / Math.sqrt(Math.max(0.25, m)));
-    a.game.impulse(f.object, m * (dx * 5.5 * k - f.vx), m * (9 * k - f.vy), m * (dz * 5.5 * k - f.vz));
-    f.lastHop = tick + 30;
+    if (world.airborne(f) || f.pose.y < y - 0.3 || f.pose.y > y + 1.8 || Math.hypot(f.pose.x - x, f.pose.z - z) > a.range) continue;
+    const m = a.game.view.objectMass(f.pose.object), k = Math.min(1, 2 / Math.sqrt(Math.max(0.25, m)));
+    a.game.impulse(f.pose.object, m * (dx * 5.5 * k - f.pose.vx), m * (9 * k - f.pose.vy), m * (dz * 5.5 * k - f.pose.vz));
+    f.pose.lastHop = tick + 30;
     moved = true;
   }
   return moved ? { x, y, z, dx, dz } : undefined;

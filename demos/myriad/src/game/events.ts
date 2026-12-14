@@ -77,7 +77,7 @@ export class GameEvents {
         const hp = v.attribute(p, A.Health) ?? 0;
         if (visibleDamage(foe.hp, hp)) foe.hit = this.session.tick;
         foe.hp = hp;
-        foe.speed = v.attribute(p, A.Speed) ?? 1;
+        foe.pose.speed = v.attribute(p, A.Speed) ?? 1;
       }
       const charged = alive && (v.attribute(p, A.Charge) ?? 0) > 30;
       if (charged) this.charged.add(p);

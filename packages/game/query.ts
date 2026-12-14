@@ -4,8 +4,19 @@ import type { Game } from './index';
 /** 点查询按形状中心判断。迭代期间不要推进模拟，嵌套查询各用一份候选缓存。 */
 export class GameQuery {
   private readonly buffers: Int32Array[] = [];
+  private readonly vector = [0, 0, 0];
   private readonly hit = { body: -1, distance: 0 };
   constructor(private readonly game: Game) {}
+
+  /** 同步点坐标和当前所属刚体的线速度，供系统批量刷新派生数据。 */
+  motion(point: number, out: { object: number; x: number; y: number; z: number; vx: number; vy: number; vz: number }): void {
+    const { view } = this.game, v = this.vector;
+    out.object = view.pointObject[point]!;
+    view.pointPosition(point, v);
+    out.x = v[0]!; out.y = v[1]!; out.z = v[2]!;
+    view.objectVelocity(out.object, v);
+    out.vx = v[0]!; out.vy = v[1]!; out.vz = v[2]!;
+  }
 
   *nearby(center: number | Vec3, radius: number): IterableIterator<number> {
     if (!Number.isFinite(radius) || radius < 0) throw new RangeError('无效查询半径');
