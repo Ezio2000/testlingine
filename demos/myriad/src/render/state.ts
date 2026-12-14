@@ -2,7 +2,7 @@
 // 第一个像素 r=热度 g=燃烧 b=焦黑 a=潮湿；第二个像素 r=霜冻 g=带电 b=受击 a=存活。
 import { DataTexture, NearestFilter, RGBAFormat, UnsignedByteType } from 'three';
 import type { SimView } from '@ningine/core';
-import type { Driver } from '../core/driver';
+import type { Game, PointSubscription } from '@ningine/game';
 import type { Defs } from '../core/defs';
 
 export const STATE_COLUMNS = 256;
@@ -13,8 +13,7 @@ export class StateTexture {
   private rows: number;
   /** 受击闪光（由宿主写入，逐帧衰减） */
   readonly hit = new Map<number, number>();
-  private readonly pending = new Set<number>();
-  private unwatch?: () => void;
+  private changes?: PointSubscription;
 
   constructor(capacity = 8192) {
     this.rows = Math.ceil(capacity / STATE_COLUMNS);
@@ -44,30 +43,27 @@ export class StateTexture {
   }
   onResize?: (t: DataTexture) => void;
 
-  bind(driver: Driver, defs: Defs): void {
-    this.unwatch?.();
-    this.pending.clear();
+  bind(driver: Game, defs: Defs): void {
+    this.changes?.dispose();
+    this.changes = driver.watchPoints({ attributes: ['Charge', 'Temperature', 'Wet'], writes: true });
     this.hit.clear();
     this.data.fill(0);
-    for (const o of driver.liveObjects) {
-      for (const p of driver.view.objectPoints(o)) this.pending.add(p);
-    }
-    this.unwatch = driver.watchPoints(p => this.pending.add(p));
-    if (this.pending.size) this.update(driver.view, defs, 0);
+    if (this.changes.pending.size) this.update(driver.view, defs, 0);
     else this.texture.needsUpdate = true;
   }
 
   dispose(): void {
-    this.unwatch?.();
+    this.changes?.dispose();
     this.texture.dispose();
   }
 
   update(view: SimView, defs: Defs, dt: number): void {
-    if (!this.pending.size && !this.hit.size) return;
+    const pending = this.changes?.pending;
+    if (!pending || (!pending.size && !this.hit.size)) return;
     const n = view.pointCount;
     this.ensure(n);
     const d = this.data, A = defs.attr, T = defs.tag;
-    for (const p of this.pending) {
+    for (const p of pending) {
       const o = p * 8;
       if (!view.pointAlive[p]) { d.fill(0, o, o + 8); continue; }
       const temp = view.attribute(p, A.Temperature) ?? 20;
@@ -82,7 +78,7 @@ export class StateTexture {
       d[o + 5] = Math.min(255, charge / 90 * 255);
       d[o + 7] = 255;
     }
-    this.pending.clear();
+    pending.clear();
     for (const [p, v] of this.hit) {
       const nv = v - dt * 4;
       if (nv <= 0 || !view.pointAlive[p]) {

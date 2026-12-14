@@ -9,8 +9,7 @@ import {
 } from '@ningine/core';
 import { Defs } from '../core/defs';
 import type { Overrides } from '../core/defs';
-import { Driver } from '../core/driver';
-import { Rng } from '@ningine/game';
+import { Game, Rng, type PointSubscription } from '@ningine/game';
 import type { BuiltLevel, EnemyKind, ToolId } from '../levels/types';
 import { KINDS } from './kinds';
 import { Nav } from './navigation';
@@ -33,7 +32,8 @@ export interface SessionOptions {
 }
 
 export class Session {
-  readonly driver: Driver;
+  readonly driver: Game;
+  readonly changes: PointSubscription;
   readonly nav: Nav;
   readonly rng: Rng;
   readonly foes = new Map<number, Foe>();
@@ -51,7 +51,7 @@ export class Session {
   private readonly planner = new Planner(this);
   private readonly enemyAI = new Enemies(this);
   private readonly deviceAI = new Devices(this);
-  private readonly effects = new GameEvents(this);
+  private readonly effects: GameEvents;
   private readonly environment = new Hazards(this);
   /** 按生成顺序保存布置，沙盘中可修改。 */
   readonly placements: Placement[] = [];
@@ -72,7 +72,11 @@ export class Session {
   constructor(readonly defs: Defs, readonly level: BuiltLevel, opts: SessionOptions = {}) {
     this.replay = !!opts.replay;
     this.planning = !!opts.planning;
-    this.driver = new Driver(defs, level.scene, opts.replay);
+    this.driver = new Game(defs, {
+      scene: level.scene, replay: opts.replay, trackPoints: true, observeModifiers: ['Devour', 'Arc', 'CoilVent'],
+    });
+    this.changes = this.driver.watchPoints({ attributes: ['Health', 'Speed', 'Charge'] });
+    this.effects = new GameEvents(this);
     this.visualRng = new Rng(level.spec.seed * 17 + 13);
     this.rng = new Rng(level.spec.seed * 31 + 7);
     this.nav = new Nav(level, defs, this.driver.view);
@@ -164,7 +168,7 @@ export class Session {
     this.processEvents();
     this.enemyAI.sync();
     if (rule) this.ruleTick(this.tick);
-    // 回放只更新装置特效，Driver 忽略宿主命令。
+    // 回放只更新装置特效，Game 忽略宿主命令。
     if (this.replay) this.deviceAI.devicesTick(this.tick);
   }
 
@@ -197,7 +201,7 @@ export class Session {
 
   private ruleTick(tick: number): void {
     const v = this.view, A = this.defs.attr;
-    if (this.driver.dirty.has(this.heartPoint)) {
+    if (this.changes.pending.has(this.heartPoint)) {
       const hp = v.pointAlive[this.heartPoint] ? (v.attribute(this.heartPoint, A.Health) ?? 0) : 0;
       if (hp < this.heartHp - 1e-3) this.emit({ type: 'heartHit', damage: this.heartHp - hp, hp });
       this.heartHp = hp;

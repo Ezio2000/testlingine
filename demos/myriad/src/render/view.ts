@@ -90,6 +90,7 @@ export class GameView {
 
   constructor(readonly stage: Stage, session: Session, readonly defs: Defs) {
     this.session = session;
+    session.driver.setInterpolation(true);
     const level = session.level;
     this.theme = THEMES[level.spec.theme];
     const theme = this.theme;
@@ -133,7 +134,9 @@ export class GameView {
   /** 换绑到同一关卡的另一局（贴图、地形网格、草丛都沿用） */
   bind(session: Session): void {
     this.off();
+    this.session.driver.setInterpolation(false);
     this.session = session;
+    session.driver.setInterpolation(true);
     this.things.rebind();
     this.creatures.reset();
     this.overlay.bind(session);
@@ -479,6 +482,7 @@ export class GameView {
 
   dispose(): void {
     this.off();
+    this.session.driver.setInterpolation(false);
     for (const d of [this.terrain, this.things, this.liquids, this.grass, this.creatures, this.fx, this.heart, this.rifts, this.overlay, this.decor]) d.dispose();
     this.textures.dispose();
     this.state.dispose();

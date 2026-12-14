@@ -115,6 +115,7 @@ export function removePoints(sim: Sim, requests: readonly number[]): void {
       }
       sim.objectPoints[created] = group;
       physics.inheritMotion(created, motion);
+      sim.onPointsBound?.(created, group);
       sim.events.push({ tick: sim.tick, kind: OBJECT_SPLIT, object: created, point: group[0]!, other: object, value: 0 });
     }
     // 原物体要等别的块都搬走之后再算：这时它身上才只剩自己那一块的形状

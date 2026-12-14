@@ -1,12 +1,14 @@
 // 宿主只需在进程启动时初始化一次物理。每局独立持有命令日志、事件和只读视图。
 import {
   clearEvents, createSim, destroySim, enqueueCommand, hashState, hashToHex, isRuleStepDue, loadScene,
-  OBJECT_REMOVED, OBJECT_SPAWNED, OBJECT_SPLIT, replay, stepPhysics, stepSim, viewOf,
+  OBJECT_REMOVED, OBJECT_SPAWNED, OBJECT_SPLIT, POINT_REMOVED, replay, stepPhysics, stepSim, viewOf,
   type Command, type CommandLog, type CompiledProject, type ObjectDesc, type SceneData,
   type Sim, type SimOptions, type SimView, type Vec3,
 } from '@ningine/core';
 import { Project, type PrefabOptions } from './project';
-
+import { PointChanges, type PointFilter } from './changes';
+export { PointSet, type PointFilter } from './changes';
+export type PointSubscription = Pick<PointChanges, 'pending' | 'dispose'>;
 export { Project, type PrefabOptions };
 export { Rng, hash2, noise2, fbm2 } from './random';
 export {
@@ -17,6 +19,8 @@ export {
 
 export interface GameOptions extends Omit<SimOptions, 'onTagChange' | 'onAttributeChange'> {
   scene?: string | SceneData;
+  /** 启用独立的增量点订阅。无订阅需求时不维护变化记录。 */
+  trackPoints?: boolean;
   replay?: CommandLog;
   onTagChange?: (point: number, name: string, present: boolean) => void;
   onAttributeChange?: (point: number, name: string, value: number | null) => void;
@@ -32,16 +36,31 @@ export class Game {
   private readonly live = new Set<number>();
   private readonly dynamic = new Set<number>();
 
+  private readonly watches = new Set<PointChanges>();
+  private readonly tracking: boolean;
+  private previous?: Float32Array;
+
   constructor(project: CompiledProject | Project, options: GameOptions = {}) {
     const defs = this.defs = project instanceof Project ? project : new Project(project);
-    const { scene, replay: recording, onTagChange, onAttributeChange, ...simOptions } = options;
+    const { scene, trackPoints, replay: recording, onTagChange, onAttributeChange, ...simOptions } = options;
     const initial = typeof scene === 'object' ? scene : defs.scene(scene);
     this.recording = recording;
+    this.tracking = !!trackPoints;
     const d = defs.definitions;
     this.sim = createSim(d, {
       ...simOptions,
-      onTagChange: onTagChange && ((p, id, present) => onTagChange(p, d.tags[id]!, present)),
-      onAttributeChange: onAttributeChange && ((p, id, value) => onAttributeChange(p, d.attributes[id]!.name, value)),
+      onPointsBound: trackPoints ? (o, points) => {
+        for (const w of this.watches) for (const p of points) w.pending.add(p);
+        simOptions.onPointsBound?.(o, points);
+      } : simOptions.onPointsBound,
+      onTagChange: (trackPoints || onTagChange) && ((p, id, present) => {
+        for (const w of this.watches) w.tag(p, id);
+        onTagChange?.(p, d.tags[id]!, present);
+      }),
+      onAttributeChange: (trackPoints || onAttributeChange) && ((p, id, value) => {
+        for (const w of this.watches) w.attribute(p, id);
+        onAttributeChange?.(p, d.attributes[id]!.name, value);
+      }),
     });
     this.view = viewOf(this.sim);
     try {
@@ -58,7 +77,32 @@ export class Game {
   get liveObjects(): ReadonlySet<number> { return this.live; }
   get dynamicObjects(): ReadonlySet<number> { return this.dynamic; }
   hash(): string { return hashToHex(hashState(this.sim)); }
-  destroy(): void { destroySim(this.sim); }
+  destroy(): void {
+    for (const watch of this.watches) watch.dispose();
+    this.previous = undefined;
+    destroySim(this.sim);
+  }
+
+  watchPoints(filter: PointFilter = {}): PointSubscription {
+    if (!this.tracking) throw new Error('订阅点变化需要 GameOptions.trackPoints');
+    const watch = new PointChanges(this.defs, filter, () => this.watches.delete(watch));
+    for (const o of this.live) for (const p of this.view.objectPoints(o)) watch.pending.add(p);
+    this.watches.add(watch);
+    return watch;
+  }
+
+  /** 渲染器挂载时开启。未订阅历史变换的模拟不会复制变换数组。 */
+  setInterpolation(enabled: boolean): void {
+    this.previous = enabled ? this.sim.transforms.slice() : undefined;
+  }
+
+  get previousTransforms(): ArrayLike<number> | undefined { return this.previous; }
+
+  private snapshot(): void {
+    if (!this.previous) return;
+    if (this.previous.length !== this.sim.transforms.length) this.previous = this.sim.transforms.slice();
+    else this.previous.set(this.sim.transforms);
+  }
 
   attribute(point: number, name: string) { return this.view.attribute(point, this.defs.attributeId(name)); }
   hasTag(point: number, name: string) { return this.view.hasTag(point, this.defs.tagId(name)); }
@@ -112,22 +156,38 @@ export class Game {
       while (list[i]?.tick === this.view.tick) enqueueCommand(this.sim, list[i++]!.command);
       if (i < list.length && list[i]!.tick < this.view.tick) throw new Error('回放命令顺序错误');
     }
+    this.snapshot();
+    const start = this.log.commands.length;
     stepSim(this.sim);
-    this.collect();
-    return isRuleStepDue(this.sim);
+    const rule = isRuleStepDue(this.sim);
+    this.collect(start, rule);
+    return rule;
   }
 
   /** 仅用于独立规划沙盘，跳过规律的步序不适用于战斗回放。 */
   settle(): void {
     if (this.recording) throw new Error('回放不支持 settle');
     clearEvents(this.sim);
+    const start = this.log.commands.length;
     stepPhysics(this.sim);
-    this.collect();
+    this.collect(start, false);
+    this.snapshot();
   }
 
-  private collect(): void {
+  private collect(start: number, rule: boolean): void {
+    for (const watch of this.watches) {
+      if (!watch.writes) continue;
+      for (let i = start; i < this.log.commands.length; i++) {
+        const { command } = this.log.commands[i]!;
+        if (command.type === 'setAttribute' && this.view.pointAlive[command.point]) {
+          watch.attribute(command.point, command.attribute, true);
+        }
+      }
+      if (rule) watch.endRule();
+    }
     for (const e of this.view.events) {
       if (e.kind === OBJECT_SPAWNED || e.kind === OBJECT_SPLIT) this.track(e.object);
+      if (e.kind === POINT_REMOVED) for (const watch of this.watches) watch.pending.add(e.point);
       if (e.kind === OBJECT_REMOVED) {
         this.live.delete(e.object);
         this.dynamic.delete(e.object);

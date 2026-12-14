@@ -43,6 +43,8 @@ export interface SimOptions {
   observeModifiers?: readonly string[];
   /** 空间查询的桶边长。只影响快慢，不影响结果。 */
   spatialCellSize?: number;
+  /** 初始加载、生成或拆分形成物体后的点列表。仅在回调内有效，先于步末净变化。 */
+  onPointsBound?: (object: number, points: readonly number[]) => void;
   /** 新建或拆分重建碰撞体后，通过 read(id) 读取该点当前的生效值。 */
   onShapeReady?: (point: number, read: (id: number) => number | null) => void;
   /** 与属性通知相同，只报告规律步结束时仍存活的点的净变化。 */
@@ -54,6 +56,7 @@ export interface SimOptions {
 export interface Sim {
   readonly observedModifiers?: ReadonlySet<string>;
   definitions: Definitions;
+  onPointsBound?: SimOptions['onPointsBound'];
   onShapeReady?: SimOptions['onShapeReady'];
   modified: Set<number>;
   tagChanges?: { before: Map<number, boolean>; notify: NonNullable<SimOptions['onTagChange']> };
@@ -113,6 +116,7 @@ export function createSim(definitions: Definitions, options: SimOptions = {}): S
   const sim: Sim = {
     observedModifiers,
     definitions,
+    onPointsBound: options.onPointsBound,
     onShapeReady: options.onShapeReady,
     modified: new Set(),
     tagChanges: options.onTagChange && { before: new Map(), notify: options.onTagChange },
@@ -211,6 +215,7 @@ function spawnObject(sim: Sim, desc: ObjectDesc): number {
   for (const [a, b] of desc.connections ?? []) addConnection(sim.connections, first + a, first + b);
 
   sim.physics.writeTransform(id, sim.transforms);
+  sim.onPointsBound?.(id, own);
   // 点多了，空间索引过期
   sim.spatialTick = -1;
   return id;

@@ -1,3 +1,4 @@
+import { PointSet } from '@ningine/game';
 import type { Session } from './session';
 import { MODIFIER_APPLIED, PHYSICS_HZ, TRANSFORM_STRIDE } from '@ningine/core';
 import type { EnemyKind, ToolId } from '../levels/types';
@@ -27,12 +28,15 @@ export type GameEvent =
   | { type: 'end'; won: boolean };
 
 export class GameEvents {
-  constructor(private readonly session: Session) {}
+  constructor(private readonly session: Session) {
+    this.liveWater = new PointSet(session.driver, p => this.charged.has(p) && session.view.hasTag(p, session.defs.tag.Water),
+      { attributes: ['Charge'], tags: ['Water'] });
+  }
 
   readonly burning = new Set<number>();
   readonly charged = new Set<number>();
   private readonly frozen = new Set<number>();
-  private readonly liveWater = new Set<number>();
+  private readonly liveWater: PointSet;
   private tmp = [0, 0, 0];
 
   onRemoved(r: { point: number; object: number; x: number; y: number; z: number }): void {
@@ -77,7 +81,7 @@ export class GameEvents {
 
   syncPoints(): void {
     const v = this.session.view, A = this.session.defs.attr, T = this.session.defs.tag;
-    for (const p of this.session.driver.dirty) {
+    for (const p of this.session.changes.pending) {
       const alive = !!v.pointAlive[p];
       const foe = this.session.foes.get(p);
       if (foe) {
@@ -105,11 +109,9 @@ export class GameEvents {
         }
         this.frozen.add(p);
       } else this.frozen.delete(p);
-      if (charged && v.hasTag(p, T.Water)) this.liveWater.add(p);
-      else this.liveWater.delete(p);
       if (alive && v.hasTag(p, T.Crust) && this.session.materialAt(p) === 'Lava') this.session.discover('crust');
     }
-    this.session.driver.dirty.clear();
+    this.session.changes.pending.clear();
   }
 
   update(): void {
@@ -117,7 +119,7 @@ export class GameEvents {
     const v = this.session.view;
     this.session.stats.peakBurning = Math.max(this.session.stats.peakBurning, this.burning.size);
     if (this.burning.size > 24) this.session.discover('wildfire');
-    if (this.liveWater.size > 3) this.session.discover('shockwater');
+    if (this.liveWater.points.size > 3) this.session.discover('shockwater');
     // CoilVent 保留空放时的闪光，每个实际生效的 Arc 才产生一条连线。
     const arcs = new Map<number, [number, number, number][]>();
     for (const e of v.events) {

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { compileProject, readProject } from '@ningine/compiler';
 import {
-  Game, Project, SceneBuilder, gridConnections, quatY, initPhysics, MODIFIER_APPLIED, OBJECT_SPAWNED, POINT_REMOVED, RAPIER_WASM_FILE,
+  Game, Project, PointSet, SceneBuilder, gridConnections, quatY, initPhysics, MODIFIER_APPLIED, OBJECT_SPAWNED, POINT_REMOVED, RAPIER_WASM_FILE,
 } from '../dist/game/index.mjs';
 
 const project = compileProject(readProject('demos/elements'));
@@ -96,4 +96,38 @@ test('程序化场景中的部位编号与加载结果一致，自动边界包�
     assert.equal(game.view.pointCount, scene.pointCount - 1);
   } finally { game.destroy(); }
   assert.deepEqual(gridConnections([[0,0,0], [0,0,1], [1,0,0], [1,0,1]]), [[0,2],[0,1],[1,3],[2,3]]);
+});
+
+test('变化订阅独立消费，物理步写入可以先显示，规律步净变化仍按原语义', () => {
+  const g = new Game(defs, { scene: 'Torches', trackPoints: true });
+  try {
+    const point = g.view.objectPoints(1)[defs.part('Torch', 'handle')];
+    const net = g.watchPoints(), frame = g.watchPoints({ attributes: ['Temperature'], writes: true });
+    const hot = new PointSet(g, p => g.attribute(p, 'Temperature') > 20, { writes: true });
+    assert.ok(frame.pending.has(point));
+    net.pending.clear();
+    frame.pending.clear();
+    assert.equal(g.previousTransforms, undefined);
+    g.setInterpolation(true);
+    const initial = [...g.view.transforms];
+    g.setAttribute(point, 'Temperature', 23);
+    g.step();
+    assert.deepEqual([...g.previousTransforms], initial);
+    assert.ok(frame.pending.has(point));
+    assert.ok(hot.points.has(point));
+    g.setAttribute(point, 'Temperature', 20);
+    g.step();
+    frame.pending.clear();
+    while (!g.step()) {}
+    assert.ok(frame.pending.has(point));
+    assert.ok(!net.pending.has(point));
+    assert.ok(!hot.points.has(point));
+    frame.dispose();
+    g.remove(1);
+    g.step();
+    assert.equal(frame.pending.size, 0);
+    assert.ok(net.pending.has(point));
+    g.setInterpolation(false);
+    assert.equal(g.previousTransforms, undefined);
+  } finally { g.destroy(); }
 });
