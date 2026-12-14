@@ -60,9 +60,8 @@ export function present(s: Session): Picture {
     placements: s.placements,
     remaining: tool => s.remaining(tool),
     range(tool) {
-      const { data, anchor } = defs.tools.get(tool);
-      return data.effect ? defs.radius(data.effect) : data.radius ?? data.overrides?.[data.anchor + '.TriggerRadius']
-        ?? defs.initialValue(data.prefab, anchor, 'TriggerRadius')!;
+      const { data, initialValue } = defs.tools.get(tool);
+      return data.effect ? defs.radius(data.effect) : data.radius ?? initialValue('TriggerRadius')!;
     },
     routes: () => s.nav.groundRoutes().map(path => path.map(({ x, y, z }) => ({ x: x + 0.5, y, z: z + 0.5 }))),
     grass: p => v.hasTag(p, T.Grass),

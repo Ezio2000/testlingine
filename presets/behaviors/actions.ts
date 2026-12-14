@@ -60,10 +60,10 @@ export function action<C, D extends ActionSpec, S extends Actuator>(perform: Tas
   return {
     requires,
     validate(plan) {
-      const { data, project, anchor } = plan;
+      const { data, project } = plan;
       if (data.head) project.part(data.prefab, data.head);
       for (const attr of ['TriggerRadius', ...attributes]) {
-        if ((data.overrides?.[data.anchor + '.' + attr] ?? project.initialValue(data.prefab, anchor, attr)) == null) throw new Error('缺少属性 ' + attr);
+        if (plan.initialValue(attr) == null) throw new Error('缺少属性 ' + attr);
       }
       validate?.(plan);
     },

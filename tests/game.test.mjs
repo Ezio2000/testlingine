@@ -270,6 +270,13 @@ test('实体随锚点跨刚体拆分，末尾只释放一次', () => {
       dispose: () => log.push('disposed'),
     }) } },
   });
+  const deck = catalog.get('deck'), center = defs.part('Bridge', 'center');
+  assert.equal(deck.initialValue('Temperature', 'center'), 500);
+  const scale = point => ({ attributes: { Temperature: 0.5 * point.initial.values[defs.attributeId('Temperature')] } });
+  const temperature = desc => desc.points[center].initial.values[defs.attributeId('Temperature')];
+  assert.equal(temperature(deck.instantiate({ perPoint: scale })), 250);
+  assert.equal(temperature(deck.instantiate({ perPoint: scale, overrides: { 'center.Temperature': 400 } })), 400);
+  assert.equal(temperature(deck.instantiate()), 500);
   const log = [];
   const live = catalog.attach(game, log, { create: (_, e) => e.instance });
   try {

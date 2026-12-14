@@ -1,4 +1,5 @@
 import { OBJECT_SPAWNED, OBJECT_SPLIT, POINT_REMOVED, type SimEvent } from '@ningine/core';
+import { instantiatePrefab } from '@ningine/compiler/runtime';
 import type { Game, PrefabInstance, PrefabOptions, Project } from './index';
 
 export interface EntityDefinition {
@@ -14,6 +15,9 @@ export interface EntityPlan<D extends EntityDefinition> {
   readonly data: D;
   readonly project: Project;
   readonly anchor: number;
+  readonly root: ReturnType<Project['points']>[number];
+  /** 读取已应用实体覆盖的部位属性，省略部位时取锚点。 */
+  initialValue(attribute: string, part?: string): number | null;
   /** 以预制体为基础，先应用实体变体，再应用本次生成的覆盖。 */
   instantiate(options?: PrefabOptions): ReturnType<Project['instantiate']>;
 }
@@ -82,13 +86,20 @@ export class EntityCatalog<C, D extends EntityDefinition, S> {
       let stage = 'prefab';
       try {
         const { prefab, anchor, overrides } = data;
-        const plan: EntityPlan<D> = {
-          id, data, project, anchor: project.part(prefab, anchor),
-          instantiate: options => project.instantiate(prefab, {
-            ...options, overrides: options?.overrides ? { ...overrides, ...options.overrides } : overrides,
-          }),
+        const index = project.part(prefab, anchor);
+        const variant = overrides && {
+          definitions: project.definitions,
+          prefabs: { [prefab]: { parts: project.parts(prefab), ...project.instantiate(prefab, { overrides }) } },
         };
-        if (overrides) plan.instantiate();
+        const points = variant?.prefabs[prefab]?.points ?? project.points(prefab);
+        const plan: EntityPlan<D> = {
+          id, data, project, anchor: index, root: points[index]!,
+          initialValue(attribute, part) {
+            const point = points[part === undefined ? index : project.part(prefab, part)]!;
+            return (point.initial ?? project.binding(point.material)).values[project.attributeId(attribute)] ?? null;
+          },
+          instantiate: options => variant ? instantiatePrefab(variant, prefab, options) : project.instantiate(prefab, options),
+        };
         stage = 'definition';
         registry.validate?.(plan);
         extra?.validate?.(plan);

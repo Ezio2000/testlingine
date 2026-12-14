@@ -112,8 +112,7 @@ export class Session extends GameSession<GameEvent> {
   }
 
   foeRadius(kind: EnemyKind): number {
-    const { data, anchor } = this.defs.enemies.get(kind);
-    const shape = this.defs.points(data.prefab)[anchor]!.shape;
+    const { data, root: { shape } } = this.defs.enemies.get(kind);
     return data.radius ?? (shape.kind === 'sphere' ? shape.radius : 0);
   }
 

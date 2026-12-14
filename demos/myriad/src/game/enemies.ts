@@ -15,11 +15,11 @@ export interface Foe extends Mobile {
 export type EnemyRegistry = Registry<Session, KindInfo, Foe>;
 export const enemies: EnemyRegistry = {
   components: pursuit,
-  validate({ data, project, anchor }) {
+  validate({ data, project, root }) {
     for (const wing of data.wings ?? []) project.part(data.prefab, wing);
     const motion = data.components?.filter(c => ['hop', 'roll', 'fly'].includes(c)) ?? [];
     if (motion.length > 1) throw new Error('移动组件冲突 ' + motion.join(', '));
-    if (data.radius === undefined && project.points(data.prefab)[anchor]!.shape.kind !== 'sphere') throw new Error('缺少导航半径');
+    if (data.radius === undefined && root.shape.kind !== 'sphere') throw new Error('缺少导航半径');
   },
 };
 
@@ -31,8 +31,8 @@ export function bindEnemies(s: Session): EntityBinding<Session, KindInfo, Foe> {
       if (label !== undefined || !s.replay || !points?.some(p => s.view.hasTag(p, s.defs.tag.Enemy))) return label;
       // 无标签的历史日志按核心材料识别。
       return Object.keys(KINDS).find(id => {
-        const { anchor, data } = s.defs.enemies.get(id), p = points[anchor];
-        return p !== undefined && s.view.pointMaterial[p] === s.defs.points(data.prefab)[anchor]!.material;
+        const { anchor, root } = s.defs.enemies.get(id), p = points[anchor];
+        return p !== undefined && s.view.pointMaterial[p] === root.material;
       });
     },
     create(_, { id, point: core, data: info, instance, spawn: { object } }) {

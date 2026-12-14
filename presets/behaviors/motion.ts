@@ -92,9 +92,9 @@ function relocate(world: Pursuit, foe: Mobile, tick: number): void {
 function move(gait: Gait): Step {
   return {
     requires: ['motion'],
-    validate({ project, data, anchor }) {
+    validate(plan) {
       for (const attr of gait === 'fly' ? ['MoveInterval'] : ['MoveInterval', 'JumpHeight']) {
-        if (project.initialValue(data.prefab, anchor, attr) == null) throw new Error('缺少属性 ' + attr);
+        if (plan.initialValue(attr) == null) throw new Error('缺少属性 ' + attr);
       }
     },
     mount(world, { data }, foe) {

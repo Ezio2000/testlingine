@@ -21,11 +21,11 @@ function projectile(sensor: string, fn: Task) {
 }
 
 export const devices: DeviceRegistry = {
-  validate({ data, project, anchor }) {
+  validate({ data, project, initialValue }) {
     if (data.spring) project.part(data.prefab, data.spring);
     if (data.head) project.part(data.prefab, data.head);
     if (data.effect) project.radius(data.effect);
-    else if (data.radius == null && project.initialValue(data.prefab, anchor, 'TriggerRadius') == null) throw new Error('缺少范围');
+    else if (data.radius == null && initialValue('TriggerRadius') == null) throw new Error('缺少范围');
   },
   components: {
     ...sensors<Foe, ToolInfo, Device>(),
