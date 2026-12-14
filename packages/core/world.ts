@@ -12,6 +12,7 @@
 //
 // 修改 sim 的入口只有这个文件导出的函数。view 拿到的是 SimView（只读接口）。
 
+import { transformPoint } from './geometry';
 import type { Definitions } from './definitions';
 import { executeStep, type SimulationError, type StepContext } from './errors';
 import { stepModifiers } from './modifiers';
@@ -379,20 +380,8 @@ export function pointWorldPosition(sim: Sim, point: number, out: { [index: numbe
   const points = sim.points;
   const t = sim.transforms;
   const o = points.object[point]! * TRANSFORM_STRIDE;
-  const vx = points.localX[point]!;
-  const vy = points.localY[point]!;
-  const vz = points.localZ[point]!;
-  const qx = t[o + 3]!;
-  const qy = t[o + 4]!;
-  const qz = t[o + 5]!;
-  const qw = t[o + 6]!;
-  // v' = v + 2w(q × v) + 2 q × (q × v)
-  const cx = qy * vz - qz * vy;
-  const cy = qz * vx - qx * vz;
-  const cz = qx * vy - qy * vx;
-  out[0] = t[o]! + vx + 2 * (qw * cx + qy * cz - qz * cy);
-  out[1] = t[o + 1]! + vy + 2 * (qw * cy + qz * cx - qx * cz);
-  out[2] = t[o + 2]! + vz + 2 * (qw * cz + qx * cy - qy * cx);
+  transformPoint(out, t[o]!, t[o + 1]!, t[o + 2]!, t[o + 3]!, t[o + 4]!, t[o + 5]!, t[o + 6]!,
+    points.localX[point]!, points.localY[point]!, points.localZ[point]!);
 }
 
 /** 按所有还在的点的当前位置重建空间索引。同一个物理步里只建一次。 */

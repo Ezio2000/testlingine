@@ -135,3 +135,4 @@ export class Game {
     }
   }
 }
+export { SceneBuilder, gridConnections, quatY } from './scene';

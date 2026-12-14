@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { compileProject, readProject } from '@ningine/compiler';
 import {
-  Game, Project, initPhysics, MODIFIER_APPLIED, OBJECT_SPAWNED, POINT_REMOVED, RAPIER_WASM_FILE,
+  Game, Project, SceneBuilder, gridConnections, quatY, initPhysics, MODIFIER_APPLIED, OBJECT_SPAWNED, POINT_REMOVED, RAPIER_WASM_FILE,
 } from '../dist/game/index.mjs';
 
 const project = compileProject(readProject('demos/elements'));
@@ -78,4 +78,22 @@ test('生成、按名写入、标签通知、规律回执、移除与逐步回�
       assert.equal(copy.hash(), live.hash());
     } finally { copy.destroy(); }
   } finally { live.destroy(); }
+});
+
+test('程序化场景中的部位编号与加载结果一致，自动边界包含旋转后的形状', () => {
+  const scene = new SceneBuilder(defs);
+  scene.box('Stone', { position: [0, 0, 0], halfExtents: [1, 2, 3], rotation: quatY(Math.PI / 2) });
+  const torch = scene.prefab('Torch', { position: [4, 0, 0] });
+  const data = scene.build('custom');
+  scene.sphere('Wood', { position: [6, 0, 0], radius: 1 });
+  assert.equal(data.objects.length, 2);
+  assert.equal(scene.build('more').bounds.max[0], 7);
+  assert.equal(data.bounds.min[0], -3);
+  assert.ok(Math.abs(data.bounds.max[2] - 1) < 1e-12);
+  const game = new Game(defs, { scene: data });
+  try {
+    assert.equal(torch.part('head'), game.view.objectPoints(torch.object)[defs.part('Torch', 'head')]);
+    assert.equal(game.view.pointCount, scene.pointCount - 1);
+  } finally { game.destroy(); }
+  assert.deepEqual(gridConnections([[0,0,0], [0,0,1], [1,0,0], [1,0,1]]), [[0,2],[0,1],[1,3],[2,3]]);
 });

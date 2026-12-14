@@ -1,18 +1,13 @@
 // 关卡构建器：地形柱、液面、结构和装饰 → ningine 场景数据 + 导航表面 + 渲染元数据。
-// loadScene 按数组顺序生成物体、按顺序给部位点编号，所以构建时就能算出每个点的编号。
-import type { ObjectDesc, PointDesc, Quat, SceneData, ShapeDesc, Vec3 } from '@ningine/core';
+// 先构造地形，再向 SceneBuilder 追加结构，按返回的编号登记元数据。
+import { halfExtents, worldPosition, type ObjectDesc, type PointDesc, type Quat, type ShapeDesc, type Vec3 } from '@ningine/core';
 import type { Defs, Overrides } from '../core/defs';
-import { Rng, fbm2 } from '@ningine/game';
+import { Rng, fbm2, gridConnections, quatY, SceneBuilder } from '@ningine/game';
 import type {
   BaseMaterial, Blocker, BuiltLevel, CapMaterial, Column, Decor, LevelSpec, LiquidTile, Surface,
 } from './types';
 
 export const CAP = 0.12;
-const Q_IDENTITY = [0, 0, 0, 1] as const;
-
-export function quatY(angle: number): Quat {
-  return [0, Math.sin(angle / 2), 0, Math.cos(angle / 2)];
-}
 
 export interface AddOptions {
   /** 每个点的外观提示；字符串对所有点生效 */
@@ -31,11 +26,10 @@ export class LevelBuilder {
   readonly blockers: Blocker[] = [];
   readonly hints = new Map<number, string>();
   readonly decor: Decor[] = [];
-  readonly objects: ObjectDesc[] = [];
+  private readonly structures: { desc: ObjectDesc; opts: AddOptions }[] = [];
   readonly rifts: BuiltLevel['rifts'] = [];
-  heartAt?: BuiltLevel['heart'];
+  private heartDesc?: ObjectDesc;
   killY = -6;
-  private points = 0;
   private bounds = { minY: 0, maxY: 2 };
 
   constructor(readonly defs: Defs, readonly spec: LevelSpec, readonly width: number, readonly depth: number) {
@@ -82,17 +76,18 @@ export class LevelBuilder {
     this.liquids.push({ x, z, kind, level, bed, point: -1 });
   }
 
-  /** 加入一个物体，返回它的物体编号和首个点编号。 */
-  add(desc: ObjectDesc, opts: AddOptions = {}): { object: number; first: number } {
-    const object = this.objects.length;
-    const first = this.points;
-    this.objects.push(desc);
+  add(desc: ObjectDesc, opts: AddOptions = {}): ObjectDesc {
+    this.structures.push({ desc, opts });
+    return desc;
+  }
+
+  private register(desc: ObjectDesc, opts: AddOptions, first: number): void {
     desc.points.forEach((p, i) => {
       const id = first + i;
       const hint = typeof opts.hint === 'function' ? opts.hint(i) : opts.hint;
       if (hint) this.hints.set(id, hint);
       const surf = typeof opts.surfaces === 'function' ? opts.surfaces(i) : opts.surfaces;
-      const [wx, wy, wz] = worldOf(desc, p);
+      const [wx, wy, wz] = worldPosition(desc, p);
       const half = halfExtents(p.shape, p.rotation);
       this.bounds.maxY = Math.max(this.bounds.maxY, wy + half[1]);
       if (surf) {
@@ -107,8 +102,6 @@ export class LevelBuilder {
         this.blockers.push({ minX: wx - half[0], maxX: wx + half[0], minZ: wz - half[2], maxZ: wz + half[2], top: wy + half[1], bottom: wy - half[1] });
       }
     });
-    this.points += desc.points.length;
-    return { object, first };
   }
 
   point(material: string, shape: ShapeDesc, position: Vec3, over: Overrides = {}, rotation?: Quat): PointDesc {
@@ -207,19 +200,11 @@ export class LevelBuilder {
     if (!cells.length) return null;
     const size = opts.size ?? 1;
     const [ox, oy, oz] = cells[0]!;
-    const index = new Map<string, number>();
-    const points: PointDesc[] = cells.map(([x, y, z], i) => {
-      index.set(`${x},${y},${z}`, i);
+    const points: PointDesc[] = cells.map(([x, y, z]) => {
       return this.point(material, { kind: 'box', hx: size / 2 - 0.005, hy: size / 2 - 0.005, hz: size / 2 - 0.005 },
         [(x - ox) * size, (y - oy) * size, (z - oz) * size]);
     });
-    const connections: [number, number][] = [];
-    cells.forEach(([x, y, z], i) => {
-      for (const [dx, dy, dz] of [[1, 0, 0], [0, 1, 0], [0, 0, 1]] as const) {
-        const j = index.get(`${x + dx},${y + dy},${z + dz}`);
-        if (j !== undefined) connections.push([i, j]);
-      }
-    });
+    const connections = gridConnections(cells);
     return this.add({ position: [ox * size + size / 2, oy * size + size / 2, oz * size + size / 2], fixed: opts.fixed ?? false, points, connections },
       { hint: opts.hint ?? 'block' });
   }
@@ -307,10 +292,7 @@ export class LevelBuilder {
   heart(x: number, z: number): void {
     const c = this.column(x, z);
     const y = c ? c.top : 0;
-    const { first } = this.prefab('Heart', this.cx(x), y, this.cx(z), { hint: 'heart', block: true });
-    const { heart, pedestal } = this.defs.parts('Heart');
-    if (heart === undefined || pedestal === undefined) throw new Error('Heart 缺少心核或基座');
-    this.heartAt = { x: this.cx(x), y, z: this.cx(z), point: first + heart, pedestal: first + pedestal };
+    this.heartDesc = this.prefab('Heart', this.cx(x), y, this.cx(z), { hint: 'heart', block: true });
   }
 
   rift(x: number, z: number, air = false, altitude = 4): void {
@@ -327,8 +309,7 @@ export class LevelBuilder {
 
   finish(): BuiltLevel {
     // 地形柱和液面排在最前面：编号稳定、按行优先
-    const terrain: ObjectDesc[] = [];
-    const meta: { col?: Column; liquid?: LiquidTile }[] = [];
+    const builder = new SceneBuilder(this.defs);
     const climate = this.climate;
     for (const c of this.cols) {
       if (!c) continue;
@@ -348,92 +329,47 @@ export class LevelBuilder {
         if (fuel !== null) attrs.Fuel = fuel * (0.75 + this.rng.next() * 0.5);
         pts.push(this.defs.point(c.cap, { kind: 'box', hx: 0.5, hy: CAP / 2, hz: 0.5 }, [0, c.top - CAP / 2, 0], { climate, attrs }));
       }
-      terrain.push({
+      const { first } = builder.add({
         position: [this.cx(c.x), 0, this.cx(c.z)], fixed: true, points: pts,
         connections: pts.length === 2 ? [[0, 1]] : [],
       });
-      meta.push({ col: c });
+      c.basePoint = pts.length === 2 || !c.cap ? first : -1;
+      c.capPoint = c.cap ? first + pts.length - 1 : -1;
+      this.surfaces.push({ x: c.x, z: c.z, y: c.top, support: c.cap ? c.capPoint : c.basePoint, base: c.basePoint, dynamic: false });
+      this.bounds.minY = Math.min(this.bounds.minY, c.bottom);
+      this.bounds.maxY = Math.max(this.bounds.maxY, c.top);
     }
     for (const l of this.liquids) {
       const material = l.kind === 'shallow' ? 'Shallows' : l.kind === 'deep' ? 'DeepWater' : l.kind === 'lava' ? 'Lava' : 'ThinIce';
       // 浅水的碰撞面在水面下 0.3（涉水），其余在液面处
       const top = l.kind === 'shallow' ? l.level - 0.3 : l.kind === 'ice' ? l.level : l.level - 0.04;
       const t = l.kind === 'ice' ? 0.09 : 0.06;
-      terrain.push({
+      const { first } = builder.add({
         position: [this.cx(l.x), 0, this.cx(l.z)], fixed: true,
         points: [this.defs.point(material, { kind: 'box', hx: 0.5, hy: t, hz: 0.5 }, [0, top - t, 0], { climate })],
       });
-      meta.push({ liquid: l });
+      l.point = first;
+      this.surfaces.push({ x: l.x, z: l.z, y: top, support: first, dynamic: false, liquid: l.kind });
+      this.bounds.minY = Math.min(this.bounds.minY, l.bed);
     }
-    // 重新编号：地形在前，其余物体在后。此前登记的表面都属于结构物体，稍后整体后移。
-    const objects = [...terrain, ...this.objects];
-    const structureSurfaces = this.surfaces.splice(0);
-    let id = 0;
-    for (let i = 0; i < terrain.length; i++) {
-      const m = meta[i]!;
-      const n = terrain[i]!.points.length;
-      if (m.col) {
-        const c = m.col;
-        c.basePoint = n === 2 || !c.cap ? id : -1;
-        c.capPoint = c.cap ? id + n - 1 : -1;
-        this.surfaces.push({ x: c.x, z: c.z, y: c.top, support: c.cap ? c.capPoint : c.basePoint, base: c.basePoint, dynamic: false });
-        this.bounds.minY = Math.min(this.bounds.minY, c.bottom);
-        this.bounds.maxY = Math.max(this.bounds.maxY, c.top);
-      } else if (m.liquid) {
-        const l = m.liquid;
-        l.point = id;
-        const y = l.kind === 'shallow' ? l.level - 0.3 : l.kind === 'ice' ? l.level : l.level - 0.04;
-        this.surfaces.push({ x: l.x, z: l.z, y, support: id, dynamic: false, liquid: l.kind });
-        this.bounds.minY = Math.min(this.bounds.minY, l.bed);
+    let heart: BuiltLevel['heart'] | undefined;
+    for (const { desc, opts } of this.structures) {
+      const { first } = builder.add(desc);
+      this.register(desc, opts, first);
+      if (desc === this.heartDesc) {
+        const [x, y, z] = desc.position;
+        heart = { x, y, z, point: first + this.defs.part('Heart', 'heart'), pedestal: first + this.defs.part('Heart', 'pedestal') };
       }
-      id += n;
     }
-    const shift = id;
-    // 构建过程中登记的其他物体的编号整体后移
-    const hints = new Map<number, string>();
-    for (const [p, h] of this.hints) hints.set(p + shift, h);
-    for (const s of structureSurfaces) s.support += shift;
-    this.surfaces.push(...structureSurfaces);
-    if (this.heartAt) { this.heartAt.point += shift; this.heartAt.pedestal += shift; }
-    if (!this.heartAt) throw new Error(this.spec.id + ' 没有心核');
+    if (!heart) throw new Error(this.spec.id + ' 没有心核');
     if (!this.rifts.length) throw new Error(this.spec.id + ' 没有裂隙');
-    const scene: SceneData = {
-      name: this.spec.id,
-      bounds: { min: [0, this.bounds.minY, 0], max: [this.width, this.bounds.maxY, this.depth] },
-      objects,
-    };
+    const scene = builder.build(this.spec.id, { min: [0, this.bounds.minY, 0], max: [this.width, this.bounds.maxY, this.depth] });
     return {
       spec: this.spec, scene, width: this.width, depth: this.depth,
       columns: this.cols, liquids: this.liquids, surfaces: this.surfaces, blockers: this.blockers,
-      hints, heart: this.heartAt, rifts: this.rifts, killY: Math.min(this.killY, this.bounds.minY - 4),
-      objectCount: objects.length, pointCount: this.points + shift, decor: this.decor,
+      hints: this.hints, heart, rifts: this.rifts, killY: Math.min(this.killY, this.bounds.minY - 4),
+      objectCount: scene.objects.length, pointCount: builder.pointCount, decor: this.decor,
     };
   }
 
-}
-
-function worldOf(desc: ObjectDesc, p: PointDesc): [number, number, number] {
-  const r = desc.rotation ?? Q_IDENTITY;
-  const [vx, vy, vz] = p.position;
-  const [qx, qy, qz, qw] = r;
-  const cx = qy * vz - qz * vy, cy = qz * vx - qx * vz, cz = qx * vy - qy * vx;
-  return [
-    desc.position[0] + vx + 2 * (qw * cx + qy * cz - qz * cy),
-    desc.position[1] + vy + 2 * (qw * cy + qz * cx - qx * cz),
-    desc.position[2] + vz + 2 * (qw * cz + qx * cy - qy * cx),
-  ];
-}
-
-function halfExtents(shape: ShapeDesc, rotation?: Quat): [number, number, number] {
-  if (shape.kind === 'sphere') return [shape.radius, shape.radius, shape.radius];
-  if (!rotation) return [shape.hx, shape.hy, shape.hz];
-  // 旋转后的轴对齐包围盒
-  const [x, y, z, w] = rotation;
-  const m = [
-    1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w),
-    2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w),
-    2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y),
-  ];
-  const h = [shape.hx, shape.hy, shape.hz];
-  return [0, 1, 2].map(r => Math.abs(m[r * 3]!) * h[0]! + Math.abs(m[r * 3 + 1]!) * h[1]! + Math.abs(m[r * 3 + 2]!) * h[2]!) as [number, number, number];
 }

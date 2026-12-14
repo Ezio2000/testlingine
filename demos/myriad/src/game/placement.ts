@@ -1,6 +1,6 @@
 import type { Session } from './session';
 import type { ObjectDesc } from '@ningine/core';
-import { quatY } from '../levels/builder';
+import { quatY } from '@ningine/game';
 import type { ToolId } from '../levels/types';
 import { TOOLS } from './kinds';
 
