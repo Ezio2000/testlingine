@@ -17,6 +17,8 @@ await build({
     export { Scene } from 'three';
     export { StateTexture } from './render/state';
     export { Terrain } from './render/terrain';
+    export { Overlay } from './render/overlay';
+    export { TOOL_ORDER } from './game/kinds';
     export { initPhysics, PHYSICS_STEPS_PER_RULE_STEP } from '@ningine/core';
     export { Defs } from './core/defs';
     export { Session } from './game/session';
@@ -25,13 +27,49 @@ await build({
   nodePaths: [join(here, 'vendor/node_modules')], mainFields: ['module', 'main'],
   bundle: true, format: 'esm', platform: 'neutral', outfile, alias,
 });
-const { Scene, StateTexture, Terrain, initPhysics, PHYSICS_STEPS_PER_RULE_STEP: ruleStep, Defs, Session, buildLevel, LEVELS } = await import(pathToFileURL(outfile).href);
+const {
+  Scene, StateTexture, Terrain, Overlay, TOOL_ORDER, initPhysics, PHYSICS_STEPS_PER_RULE_STEP: ruleStep,
+  Defs, Session, buildLevel, LEVELS,
+} = await import(pathToFileURL(outfile).href);
 await initPhysics(async imports => (await WebAssembly.instantiate(readFileSync(wasm), imports)).instance.exports);
 const defs = new Defs(project);
 const level = buildLevel(defs, LEVELS[0]);
 const rift = level.rifts.find(r => !r.air);
 const keg = { tool: 'keg', x: rift.x, y: rift.y, z: rift.z, yaw: 0 };
 const wall = { ...keg, tool: 'wall', x: keg.x + 2 };
+
+// 改动编译数据后，预览和电弧特效都应跟随规律。已带电、超出范围的点不连线。
+const altered = structuredClone(project);
+const ranges = { frost: 'Chill', tesla: 'Arc', water: 'Splash', bramble: 'Prick', ember: 'Flare' };
+for (const [i, name] of Object.values(ranges).entries()) {
+  const rule = altered.definitions.modifiers.find(m => m.name === name);
+  rule.target.radius = i + 1;
+  if (name === 'Arc') rule.effects[0].value = 45;
+}
+const tuned = new Defs(altered);
+const discharge = new Session(tuned, buildLevel(tuned, LEVELS[0]));
+const rings = new Overlay(new Scene(), discharge);
+try {
+  for (const tool of TOOL_ORDER) assert.ok(rings.range(tool) > 0);
+  for (const [i, tool] of Object.keys(ranges).entries()) assert.equal(rings.range(tool), i + 1);
+  assert.equal(rings.range('pad'), 4.2);
+  const arcs = [];
+  discharge.on(e => { if (e.type === 'arc') arcs.push(e); });
+  const y = keg.y + 12;
+  discharge.driver.spawn(discharge.prefab('Lightning', [keg.x, y, keg.z]));
+  for (const [dx, Charge] of [[1, 0], [-1, 90], [2.5, 0]]) {
+    discharge.driver.spawn(discharge.prefab('Slime', [keg.x + dx, y, keg.z], { attrs: { Charge } }));
+  }
+  while (discharge.tick < ruleStep) discharge.step();
+  const arc = arcs.find(e => Math.abs(e.y - y) < 0.1);
+  assert.equal(arc.targets.length, 1);
+  assert.ok(Math.abs(arc.targets[0][0] - keg.x - 1) < 0.01);
+} finally {
+  rings.dispose();
+  discharge.destroy();
+}
+console.log('编译规律、装置范围与电弧目标通过');
+
 // 测试用全量查询校验事件维护的集合，包含物体顺序。
 function checkObjects(s) {
   const ids = Array.from({ length: s.view.objectCount }, (_, i) => i).filter(o => s.view.objectAlive(o));

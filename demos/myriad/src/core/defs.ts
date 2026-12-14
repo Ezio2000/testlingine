@@ -33,6 +33,12 @@ export class Defs {
     }
   }
 
+  nearbyRule(name: string) {
+    const rule = this.project.definitions.modifiers.find(m => m.name === name);
+    if (!rule || typeof rule.target !== 'object') throw new Error('缺少范围规律 ' + name);
+    return { radius: rule.target.radius, source: { all: rule.requirements }, target: { all: rule.targetRequirements } };
+  }
+
   material(name: string): number {
     const id = this.mat[name];
     if (id === undefined) throw new Error('未知材料 ' + name);

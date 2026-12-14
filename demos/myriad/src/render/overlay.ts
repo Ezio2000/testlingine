@@ -92,9 +92,10 @@ export class Overlay {
   private wallGeo = new BoxGeometry(0.96, 0.96, 0.96);
   private wedgeGeo: BufferGeometry;
   private range(tool: ToolId): number {
-    const info = TOOLS[tool], defs = this.session.defs;
-    const prefab = defs.project.prefabs[info.prefab]!;
-    return info.radius ?? prefab.points[mainPart(prefab.parts)]!.initial!.values[defs.attr.TriggerRadius]!;
+    const { range, prefab: name } = TOOLS[tool], defs = this.session.defs;
+    if (range !== undefined) return typeof range === 'number' ? range : defs.nearbyRule(range).radius;
+    const prefab = defs.project.prefabs[name]!;
+    return prefab.points[mainPart(prefab.parts)]!.initial!.values[defs.attr.TriggerRadius]!;
   }
   private ringGeo = new RingGeometry(0.94, 1, 64);
   /** 是否显示已摆装置的范围圈（规划阶段） */
