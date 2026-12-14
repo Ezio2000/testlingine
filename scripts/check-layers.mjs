@@ -3,14 +3,30 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const srcRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../packages');
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const srcRoot = join(root, 'packages');
+const presets = join(root, 'presets');
 const allowed = {
   core: ['@dimforge/rapier3d-deterministic'],
   compiler: ['node:fs', 'node:path', 'node:url', 'ajv', 'jsonc-parser', '@ningine/core'],
-  player: ['@ningine/core'],
+  game: ['@ningine/core', '@ningine/compiler/runtime'],
+  player: ['@ningine/core', '@ningine/game/clock'],
+  navigation: [],
+  'renderer-three': [
+    '@ningine/game', 'three',
+    'three/examples/jsm/utils/BufferGeometryUtils.js', 'three/examples/jsm/geometries/RoundedBoxGeometry.js',
+    ...['EffectComposer', 'RenderPass']
+      .map(name => `three/examples/jsm/postprocessing/${name}.js`),
+  ],
   'renderer-webgl': ['@ningine/core', '@ningine/player', 'ogl'],
   browser: ['@ningine/player', '@ningine/renderer-webgl'],
+  presets: [
+    '@ningine/renderer-three', '@ningine/browser/audio', '@ningine/game', 'three',
+    'three/examples/jsm/utils/BufferGeometryUtils.js',
+    ...['UnrealBloomPass', 'OutputPass', 'ShaderPass'].map(name => `three/examples/jsm/postprocessing/${name}.js`),
+  ],
 };
+
 const ALLOWED_MATH = ['sqrt', 'abs', 'min', 'max', 'floor', 'fround', 'imul'];
 const BANNED_GLOBALS = ['Date', 'performance', 'setTimeout', 'setInterval', 'requestAnimationFrame', 'queueMicrotask'];
 
@@ -60,7 +76,7 @@ function strip(source, blankStrings) {
 function listFiles(dir) {
   const files = [];
   for (const name of readdirSync(dir).sort()) {
-    if (name === "node_modules") continue;
+    if (name === 'node_modules') continue;
     const path = join(dir, name);
     if (statSync(path).isDirectory()) files.push(...listFiles(path));
     else if (/\.(ts|tsx|mts|js|mjs)$/.test(name)) files.push(path);
@@ -95,16 +111,74 @@ function findImports(code) {
 }
 
 const violations = [];
-const files = listFiles(srcRoot);
+const layerRoot = layer => layer === 'presets' ? presets : join(srcRoot, layer);
+for (const [layer, imports] of Object.entries(allowed)) {
+  const file = join(layerRoot(layer), 'package.json');
+  const manifest = JSON.parse(readFileSync(file, 'utf8'));
+  for (const field of ['dependencies', 'optionalDependencies', 'peerDependencies', 'devDependencies']) {
+    for (const [name, version] of Object.entries(manifest[field] ?? {})) {
+      if (name.startsWith('@ningine/') && !imports.some(spec => spec === name || spec.startsWith(name + '/'))) {
+        violations.push(`${relative(root, file)}  不允许的包依赖 ${name}`);
+      }
+      if (/^(file:|link:|npm:@ningine\/|\.\.?\/)/.test(version)) {
+        violations.push(`${relative(root, file)}  禁止通过路径或别名跨包引用 ${name}`);
+      }
+    }
+  }
+}
+// Myriad 的组合入口可以装配两侧。数据契约与适配器单向连接玩法和表现。
+const myriad = join(root, 'demos/myriad/src');
+function side(path) {
+  if (/^\.\.\/dist\/catalog\/logic\//.test(path)) return 'logic';
+  if (/^\.\.\/dist\/catalog\/display\//.test(path)) return 'display';
+  if (/^contracts(\.ts)?$/.test(path)) return 'shared';
+  if (/^catalog(\.ts)?$/.test(path)) return 'catalog';
+  if (/^(core|game|levels)(\/|$)|^headless(\.ts)?$|^content\/(chapters|layouts)\.json$/.test(path)) return 'logic';
+  if (/^(render|ui|content)\//.test(path)) return 'display';
+  if (/^picture(\.ts)?$/.test(path)) return 'picture';
+  if (/^present(\.ts)?$/.test(path)) return 'adapter';
+  if (/^main(\.ts)?$/.test(path)) return 'host';
+}
+const edges = {
+  shared: ['shared', 'catalog'], catalog: [], logic: ['shared', 'catalog', 'logic'], picture: ['shared', 'catalog', 'picture'],
+  display: ['shared', 'catalog', 'picture', 'display'], adapter: ['shared', 'catalog', 'logic', 'picture'],
+  host: ['shared', 'catalog', 'logic', 'picture', 'adapter', 'display'],
+};
+const files = [...listFiles(srcRoot), ...listFiles(presets), ...listFiles(myriad)];
+
 for (const file of files) {
-  const rel = posix(relative(srcRoot, file));
+  const path = posix(relative(root, file));
+  const rel = path.replace(/^packages\//, '');
   const layer = rel.split('/')[0];
-  const report = (line, message) => violations.push(`packages/${rel}:${line}  ${message}`);
+  const report = (line, message) => violations.push(`${path}:${line}  ${message}`);
   const source = readFileSync(file, 'utf8');
+  if (layer === 'demos') {
+    const from = side(posix(relative(myriad, file)));
+    if (!from) report(1, '未指定模块所属层');
+    for (const { specifier, typeOnly, line } of findImports(strip(source, false))) {
+      const local = specifier.startsWith('.');
+      const target = local ? posix(relative(myriad, resolve(dirname(file), specifier))) : specifier;
+      const to = local ? side(target)
+        : target === '@ningine/presets/behaviors' || /^@ningine\/(core|game|navigation)$/.test(target) ? 'logic'
+        : /^(three(\/|$)|@ningine\/(presets\/|renderer-three$|browser\/))/.test(target) ? 'display' : undefined;
+      if (from === 'catalog' && typeOnly && (target === '@ningine/presets/behaviors' || target === 'content/discoveries.json')) continue;
+      if (from === 'catalog' && /^(content\/chapters|\.\.\/dist\/catalog\/logic\/(tools|enemies))\.json$/.test(target)) continue;
+      if (from === 'picture' && typeOnly && target === '@ningine/renderer-three') continue;
+      if (!edges[from]?.includes(to) || (['shared', 'picture', 'display'].includes(from) && to === 'catalog' && !typeOnly)) {
+        report(line, 'Myriad 依赖越界 ' + specifier);
+      }
+    }
+    continue;
+  }
   for (const { specifier, typeOnly, line } of findImports(strip(source, false))) {
-    if (specifier.startsWith('.')) {
-      const target = posix(relative(srcRoot, resolve(dirname(file), specifier)));
-      if (!target.startsWith(layer + '/')) report(line, '禁止跨包相对路径 ' + specifier);
+    const behavior = rel.startsWith('presets/behaviors/');
+    if (behavior && !specifier.startsWith('.') && specifier !== '@ningine/game') {
+      report(line, '行为预设只能引用游戏公共接口 ' + specifier);
+    } else if (specifier.startsWith('.')) {
+      const base = layerRoot(layer);
+      const target = posix(relative(base, resolve(dirname(file), specifier)));
+      if (target === '..' || target.startsWith('../')) report(line, '禁止跨包相对路径 ' + specifier);
+      if (layer === 'presets' && behavior !== /^behaviors(\/|$)/.test(target)) report(line, '行为与表现预设不能互相引用 ' + specifier);
     } else if (specifier.startsWith('@dimforge/rapier3d-deterministic')) {
       if (rel !== 'core/physics.ts') report(line, '只允许物理适配器使用 Rapier');
     } else if (!allowed[layer]?.includes(specifier)) {
@@ -112,6 +186,7 @@ for (const file of files) {
     } else if (!typeOnly && (
       (layer === 'compiler' && specifier === '@ningine/core') ||
       (layer === 'renderer-webgl' && specifier !== 'ogl') ||
+      ((layer === 'renderer-three' || (layer === 'presets' && !behavior)) && specifier === '@ningine/game') ||
       rel === 'browser/platform.ts'
     )) {
       report(line, '依赖越界 ' + specifier);

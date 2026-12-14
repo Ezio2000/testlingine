@@ -12,6 +12,7 @@
 //
 // 修改 sim 的入口只有这个文件导出的函数。view 拿到的是 SimView（只读接口）。
 
+import { transformPoint } from './geometry';
 import type { Definitions } from './definitions';
 import { executeStep, type SimulationError, type StepContext } from './errors';
 import { stepModifiers } from './modifiers';
@@ -20,13 +21,11 @@ import type { ObjectDesc, SceneData, ShapeDesc } from './sceneTypes';
 import type { ActiveList } from './active';
 import { activate, createActiveList, deactivate, hashActive, isActive, normalize } from './active';
 import { registerObject, removePoints } from './breakup';
-import type { Command, CommandLog, CommandQueue } from './commands';
-import { createCommandQueue } from './commands';
+import type { Command, CommandLog } from './commands';
 import type { ConnectionStore } from './connections';
 import { addConnection, createConnectionStore, hashConnections } from './connections';
 import { PHYSICS_STEPS_PER_RULE_STEP, RULE_DT } from './constants';
-import type { EventList, SimEvent } from './events';
-import { clearEventList, createEventList, pushEvent } from './events';
+import { OBJECT_SPAWNED, type SimEvent } from './events';
 import { HASH_SEED, hashInt, hashInts, hashToHex } from './hash';
 import type { Physics, RayHit } from './physics';
 import { createPhysics, physicsVersion, TRANSFORM_STRIDE } from './physics';
@@ -40,18 +39,27 @@ import { createSpatialIndex, queryRadius, rebuild, reserve } from './spatial';
 export const DEFAULT_SPATIAL_CELL_SIZE = 2;
 
 export interface SimOptions {
+  /** 按名称订阅永久效果的 MODIFIER_APPLIED 事件。默认不收集，不影响模拟指纹。 */
+  observeModifiers?: readonly string[];
   /** 空间查询的桶边长。只影响快慢，不影响结果。 */
   spatialCellSize?: number;
+  /** 初始加载、生成或拆分形成物体后的点列表。仅在回调内有效，先于步末净变化。 */
+  onPointsBound?: (object: number, points: readonly number[]) => void;
   /** 新建或拆分重建碰撞体后，通过 read(id) 读取该点当前的生效值。 */
   onShapeReady?: (point: number, read: (id: number) => number | null) => void;
+  /** 与属性通知相同，只报告规律步结束时仍存活的点的净变化。 */
+  onTagChange?: (point: number, id: number, value: boolean) => void;
   /** 规律步结束时，仅通知仍存活且最终生效值改变的属性。 */
   onAttributeChange?: (point: number, id: number, value: number | null) => void;
 }
 
 export interface Sim {
+  readonly observedModifiers?: ReadonlySet<string>;
   definitions: Definitions;
+  onPointsBound?: SimOptions['onPointsBound'];
   onShapeReady?: SimOptions['onShapeReady'];
   modified: Set<number>;
+  tagChanges?: { before: Map<number, boolean>; notify: NonNullable<SimOptions['onTagChange']> };
   changes?: { before: Map<number, number | null>; notify: NonNullable<SimOptions['onAttributeChange']> };
   failure?: SimulationError;
   /** 已经走过的物理步数 */
@@ -76,10 +84,10 @@ export interface Sim {
   /** 点和点之间的连接 */
   connections: ConnectionStore;
   active: ActiveList;
-  events: EventList;
+  events: SimEvent[];
   rules: Rule[];
   /** 还没执行的输入命令 */
-  commands: CommandQueue;
+  commands: Command[];
   /** 执行过的输入命令（带步数）和回放所需的初始场景信息、Rapier 版本 */
   commandLog: CommandLog;
   ruleContext: RuleContext;
@@ -95,14 +103,23 @@ const IDENTITY_ROTATION = [0, 0, 0, 1] as const;
 
 /** 创建空的 sim。需要先 initPhysics()。 */
 export function createSim(definitions: Definitions, options: SimOptions = {}): Sim {
+  const observedModifiers = options.observeModifiers?.length ? new Set(options.observeModifiers) : undefined;
+  if (observedModifiers) for (const name of observedModifiers) {
+    const rule = definitions.modifiers.find(m => m.name === name);
+    if (!rule) throw new Error('未知引用 modifiers.' + name);
+    if (!rule.effects.some(e => e.type !== 'ModifyAttribute')) throw new Error('规律没有可订阅的永久效果 ' + name);
+  }
   // 内容指纹独立于视图与场景取景框。改变执行语义时递增版本。
   const content = JSON.stringify([2, STRICT_MATH_VERSION, definitions]);
   let fingerprint = HASH_SEED;
   for (let i = 0; i < content.length; i++) fingerprint = hashInt(fingerprint, content.charCodeAt(i));
   const sim: Sim = {
+    observedModifiers,
     definitions,
+    onPointsBound: options.onPointsBound,
     onShapeReady: options.onShapeReady,
     modified: new Set(),
+    tagChanges: options.onTagChange && { before: new Map(), notify: options.onTagChange },
     changes: options.onAttributeChange && { before: new Map(), notify: options.onAttributeChange },
     tick: 0,
     physics: createPhysics(),
@@ -114,9 +131,9 @@ export function createSim(definitions: Definitions, options: SimOptions = {}): S
     points: createPointStore(definitions),
     connections: createConnectionStore(),
     active: createActiveList(),
-    events: createEventList(),
+    events: [],
     rules: [],
-    commands: createCommandQueue(),
+    commands: [],
     commandLog: { scene: '', sceneHash: '', contentHash: hashToHex(fingerprint), rapier: physicsVersion(), commands: [] },
     ruleContext: undefined as unknown as RuleContext,
     spatial: createSpatialIndex(options.spatialCellSize ?? DEFAULT_SPATIAL_CELL_SIZE),
@@ -197,7 +214,8 @@ function spawnObject(sim: Sim, desc: ObjectDesc): number {
   }
   for (const [a, b] of desc.connections ?? []) addConnection(sim.connections, first + a, first + b);
 
-  sim.physics.readTransforms(sim.transforms);
+  sim.physics.writeTransform(id, sim.transforms);
+  sim.onPointsBound?.(id, own);
   // 点多了，空间索引过期
   sim.spatialTick = -1;
   return id;
@@ -236,7 +254,7 @@ export function enqueueCommand(sim: Sim, command: Command): void {
 
 /** 读完事件后由驱动方调用。 */
 export function clearEvents(sim: Sim): void {
-  clearEventList(sim.events);
+  sim.events.length = 0;
 }
 
 function execute(sim: Sim, command: Command): void {
@@ -248,9 +266,27 @@ function execute(sim: Sim, command: Command): void {
         );
       }
       break;
-    case 'spawn':
-      spawnObject(sim, command.desc);
+    case 'spawn': {
+      const { requestId, label, velocity } = command;
+      if (label !== undefined && typeof label !== 'string') throw new Error('无效 spawn.label');
+      if (requestId !== undefined && !Number.isSafeInteger(requestId)) throw new Error('无效 requestId');
+      if (velocity && (velocity.length !== 3 || !velocity.every(v => Number.isFinite(Math.fround(v))))) {
+        throw new Error('无效初速度');
+      }
+      const object = spawnObject(sim, command.desc);
+      if (velocity) sim.physics.setVelocity(object, velocity);
+      sim.events.push({ tick: sim.tick, kind: OBJECT_SPAWNED, object, requestId, ...(label !== undefined && { label }),
+        points: sim.objectPoints[object]!.slice(), point: -1, other: -1, value: 0 });
       break;
+    }
+    case 'setAttribute': {
+      const { point, attribute, value } = command;
+      if (!Number.isInteger(attribute) || !sim.definitions.attributes[attribute] || !Number.isFinite(value)) {
+        throw new Error('无效属性编号或数值');
+      }
+      sim.ruleContext.setAttribute(point, attribute, value);
+      break;
+    }
     case 'remove':
       removeObject(sim, command.object);
       break;
@@ -306,6 +342,16 @@ function runRules(sim: Sim, context: StepContext): void {
     removePoints(sim, requests);
     requests.length = 0;
   }
+  if (sim.tagChanges) {
+    context.at = 'onTagChange';
+    const width = sim.definitions.tags.length;
+    for (const [key, old] of sim.tagChanges.before) {
+      const point = Math.floor(key / width), id = key % width;
+      const value = sim.ruleContext.hasTag(point, id);
+      if (sim.points.alive[point] && old !== value) sim.tagChanges.notify(point, id, value);
+    }
+    sim.tagChanges.before.clear();
+  }
   if (sim.changes) {
     context.at = 'onAttributeChange';
     const width = sim.definitions.attributes.length;
@@ -339,20 +385,8 @@ export function pointWorldPosition(sim: Sim, point: number, out: { [index: numbe
   const points = sim.points;
   const t = sim.transforms;
   const o = points.object[point]! * TRANSFORM_STRIDE;
-  const vx = points.localX[point]!;
-  const vy = points.localY[point]!;
-  const vz = points.localZ[point]!;
-  const qx = t[o + 3]!;
-  const qy = t[o + 4]!;
-  const qz = t[o + 5]!;
-  const qw = t[o + 6]!;
-  // v' = v + 2w(q × v) + 2 q × (q × v)
-  const cx = qy * vz - qz * vy;
-  const cy = qz * vx - qx * vz;
-  const cz = qx * vy - qy * vx;
-  out[0] = t[o]! + vx + 2 * (qw * cx + qy * cz - qz * cy);
-  out[1] = t[o + 1]! + vy + 2 * (qw * cy + qz * cx - qx * cz);
-  out[2] = t[o + 2]! + vz + 2 * (qw * cz + qx * cy - qy * cx);
+  transformPoint(out, t[o]!, t[o + 1]!, t[o + 2]!, t[o + 3]!, t[o + 4]!, t[o + 5]!, t[o + 6]!,
+    points.localX[point]!, points.localY[point]!, points.localZ[point]!);
 }
 
 /** 按所有还在的点的当前位置重建空间索引。同一个物理步里只建一次。 */
@@ -377,17 +411,18 @@ function ensureSpatialIndex(sim: Sim): void {
 }
 
 function createRuleContext(sim: Sim): RuleContext {
+  function rememberTag(point: number, id: number): void {
+    if (!sim.tagChanges) return;
+    const key = point * sim.definitions.tags.length + id;
+    if (!sim.tagChanges.before.has(key)) sim.tagChanges.before.set(key, sim.ruleContext.hasTag(point, id));
+  }
   const alive = (point: number) => sim.points.alive[point] === 1;
 
   return {
-    get tick() {
-      return sim.tick;
-    },
+    get tick() { return sim.tick; },
     dt: RULE_DT,
 
-    get activeCount() {
-      return sim.active.count;
-    },
+    get activeCount() { return sim.active.count; },
     activeAt(index) {
       return sim.active.ids[index]!;
     },
@@ -435,6 +470,7 @@ function createRuleContext(sim: Sim): RuleContext {
     },
     setTag(point, id, value) {
       if (!alive(point) || this.hasTag(point, id) === value) return;
+      rememberTag(point, id);
       sim.points.tags[id >>> 5]![point]! ^= 1 << (id & 31);
       activate(sim.active, point);
     },
@@ -442,6 +478,7 @@ function createRuleContext(sim: Sim): RuleContext {
       if (!isMaterial(sim, material)) throw new Error(`setMaterial：未知的材料编号 ${material}`);
       if (!alive(point) || sim.points.material[point] === material) return;
       for (let id = 0; id < sim.points.attributes.length; id++) rememberValue(sim, point, id);
+      if (sim.tagChanges) for (let id = 0; id < sim.definitions.tags.length; id++) rememberTag(point, id);
       sim.points.material[point] = material;
       initializePoint(sim.points, point, sim.definitions.materials[material]!);
       activate(sim.active, point);
@@ -454,7 +491,7 @@ function createRuleContext(sim: Sim): RuleContext {
     },
 
     emit(kind, point, other, value) {
-      pushEvent(sim.events, { tick: sim.tick, kind, object: -1, point, other, value });
+      sim.events.push({ tick: sim.tick, kind, object: -1, point, other, value });
     },
   };
 }
@@ -470,14 +507,23 @@ export interface ReadonlyNumbers {
 }
 
 /** view 能看到的 sim：只有读取和只读查询，没有任何修改入口。 */
-export interface SimView {
+export interface SimView extends Pick<RuleContext, 'nearby' | 'hasAttribute' | 'baseAttribute' | 'attribute' | 'hasTag'> {
   readonly tick: number;
   /** 出现过的物体总数（含已移除的）。物体编号是 0..objectCount-1。 */
   readonly objectCount: number;
   /** 还在的物体数 */
   readonly liveObjectCount: number;
   objectAlive(object: number): boolean;
-  /** 每个物体 TRANSFORM_STRIDE 个数：位置 xyz + 旋转四元数 xyzw */
+  /** 不存在或已移除时返回 false、0 或零向量。向量均为世界坐标 xyz。 */
+  objectFixed(object: number): boolean;
+  objectMass(object: number): number;
+  objectVelocity(object: number, out: { [index: number]: number }): void;
+  objectAngularVelocity(object: number, out: { [index: number]: number }): void;
+  objectCenterOfMass(object: number, out: { [index: number]: number }): void;
+  /** 以任意世界坐标为中心，按点编号升序写入球内的存活点，包含边界。 */
+  nearbyAt(x: number, y: number, z: number, radius: number, out: Int32Array): number;
+  /** 每个物体的变换占用的数值个数，位置 xyz 后接旋转四元数 xyzw。 */
+  readonly transformStride: number;
   readonly transforms: ReadonlyNumbers;
   /** 物体现在的点，按点编号升序。已移除的物体返回空数组。 */
   objectPoints(object: number): readonly number[];
@@ -493,10 +539,6 @@ export interface SimView {
   /** 点在所属物体局部坐标系里的位置和朝向，写进 out[0..6]（xyz + 四元数 xyzw）。创建后不变。 */
   pointLocalTransform(point: number, out: { [index: number]: number }): void;
   readonly pointMaterial: ReadonlyNumbers;
-  hasAttribute(point: number, id: number): boolean;
-  baseAttribute(point: number, id: number): number | null;
-  attribute(point: number, id: number): number | null;
-  hasTag(point: number, id: number): boolean;
   /** 点的世界坐标（形状中心），写进 out[0..2] */
   pointPosition(point: number, out: { [index: number]: number }): void;
 
@@ -513,37 +555,35 @@ export interface SimView {
 
 export function viewOf(sim: Sim): SimView {
   return {
-    get tick() {
-      return sim.tick;
-    },
-    get objectCount() {
-      return sim.objectCount;
-    },
-    get liveObjectCount() {
-      return sim.liveObjectCount;
-    },
+    get tick() { return sim.tick; },
+    get objectCount() { return sim.objectCount; },
+    get liveObjectCount() { return sim.liveObjectCount; },
     objectAlive(object) {
       return sim.objectAlive[object] === 1;
     },
-    get transforms() {
-      return sim.transforms;
+    objectFixed: sim.physics.isFixed,
+    objectMass: sim.physics.mass,
+    objectVelocity(object, out) { sim.physics.vector(object, 'linvel', out); },
+    objectAngularVelocity(object, out) { sim.physics.vector(object, 'angvel', out); },
+    objectCenterOfMass(object, out) { sim.physics.vector(object, 'worldCom', out); },
+    nearby: sim.ruleContext.nearby,
+    nearbyAt(x, y, z, radius, out) {
+      if (!(radius >= 0) || !Number.isFinite(radius) || !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) {
+        throw new RangeError('无效球形查询');
+      }
+      ensureSpatialIndex(sim);
+      return queryRadius(sim.spatial, x, y, z, radius, -1, out);
     },
+    transformStride: TRANSFORM_STRIDE,
+    get transforms() { return sim.transforms; },
     objectPoints(object) {
       return sim.objectPoints[object] ?? [];
     },
 
-    get pointCount() {
-      return sim.points.count;
-    },
-    get activePointCount() {
-      return sim.active.count;
-    },
-    get pointAlive() {
-      return sim.points.alive;
-    },
-    get pointObject() {
-      return sim.points.object;
-    },
+    get pointCount() { return sim.points.count; },
+    get activePointCount() { return sim.active.count; },
+    get pointAlive() { return sim.points.alive; },
+    get pointObject() { return sim.points.object; },
     pointShape(point) {
       return sim.points.shape[point]!;
     },
@@ -557,23 +597,15 @@ export function viewOf(sim: Sim): SimView {
       out[5] = points.localQz[point]!;
       out[6] = points.localQw[point]!;
     },
-    get pointMaterial() {
-      return sim.points.material;
-    },
+    get pointMaterial() { return sim.points.material; },
     hasAttribute: sim.ruleContext.hasAttribute,
     baseAttribute: sim.ruleContext.baseAttribute,
     attribute: sim.ruleContext.attribute,
     hasTag: sim.ruleContext.hasTag,
-    pointPosition(point, out) {
-      pointWorldPosition(sim, point, out);
-    },
+    pointPosition: sim.ruleContext.position,
 
-    get events() {
-      return sim.events;
-    },
+    get events() { return sim.events; },
 
-    raycast(ox, oy, oz, dx, dy, dz, maxDistance, out) {
-      return sim.physics.castRay(ox, oy, oz, dx, dy, dz, maxDistance, out);
-    },
+    raycast: sim.physics.castRay,
   };
 }

@@ -1,0 +1,99 @@
+{
+  "$schema": "../../../../packages/compiler/schemas/project.json",
+  // 石拱先放柱脚，相邻格相连。两座木塔共用前三层，每层四柱承托楼板和屋檐。
+  // 塔尖连接最高一层，失去下层支撑后上部可以整体坠落。
+  "prefabs": {
+    "HighArch": {
+      "points": {
+        "block00": {"material": "Sandrock", "position": [0, 0, 0], "shape": {"kind": "box", "hx": 0.495, "hy": 0.495, "hz": 0.495}},
+        "block01": {"material": "Sandrock", "position": [0, 1, 0], "shape": {"kind": "box", "hx": 0.495, "hy": 0.495, "hz": 0.495}},
+        "block02": {"material": "Sandrock", "position": [0, 2, 0], "shape": {"kind": "box", "hx": 0.495, "hy": 0.495, "hz": 0.495}},
+        "block03": {"material": "Sandrock", "position": [0, 3, 0], "shape": {"kind": "box", "hx": 0.495, "hy": 0.495, "hz": 0.495}},
+        "block04": {"material": "Sandrock", "position": [0, 3, 1], "shape": {"kind": "box", "hx": 0.495, "hy": 0.495, "hz": 0.495}},
+        "block05": {"material": "Sandrock", "position": [0, 3, 2], "shape": {"kind": "box", "hx": 0.495, "hy": 0.495, "hz": 0.495}},
+        "block06": {"material": "Sandrock", "position": [0, 3, 3], "shape": {"kind": "box", "hx": 0.495, "hy": 0.495, "hz": 0.495}},
+        "block07": {"material": "Sandrock", "position": [0, 0, 4], "shape": {"kind": "box", "hx": 0.495, "hy": 0.495, "hz": 0.495}},
+        "block08": {"material": "Sandrock", "position": [0, 1, 4], "shape": {"kind": "box", "hx": 0.495, "hy": 0.495, "hz": 0.495}},
+        "block09": {"material": "Sandrock", "position": [0, 2, 4], "shape": {"kind": "box", "hx": 0.495, "hy": 0.495, "hz": 0.495}},
+        "block10": {"material": "Sandrock", "position": [0, 3, 4], "shape": {"kind": "box", "hx": 0.495, "hy": 0.495, "hz": 0.495}}
+      },
+      "connections": [
+        ["block00", "block01"], ["block01", "block02"], ["block02", "block03"], ["block03", "block04"],
+        ["block04", "block05"], ["block05", "block06"], ["block06", "block10"], ["block07", "block08"],
+        ["block08", "block09"], ["block09", "block10"]
+      ]
+    },
+    "LowArch": {
+      "points": {
+        "block00": {"material": "Sandrock", "position": [0, 0, 0], "shape": {"kind": "box", "hx": 0.495, "hy": 0.495, "hz": 0.495}},
+        "block01": {"material": "Sandrock", "position": [0, 1, 0], "shape": {"kind": "box", "hx": 0.495, "hy": 0.495, "hz": 0.495}},
+        "block02": {"material": "Sandrock", "position": [0, 2, 0], "shape": {"kind": "box", "hx": 0.495, "hy": 0.495, "hz": 0.495}},
+        "block03": {"material": "Sandrock", "position": [0, 2, 1], "shape": {"kind": "box", "hx": 0.495, "hy": 0.495, "hz": 0.495}},
+        "block04": {"material": "Sandrock", "position": [0, 2, 2], "shape": {"kind": "box", "hx": 0.495, "hy": 0.495, "hz": 0.495}},
+        "block05": {"material": "Sandrock", "position": [0, 0, 3], "shape": {"kind": "box", "hx": 0.495, "hy": 0.495, "hz": 0.495}},
+        "block06": {"material": "Sandrock", "position": [0, 1, 3], "shape": {"kind": "box", "hx": 0.495, "hy": 0.495, "hz": 0.495}},
+        "block07": {"material": "Sandrock", "position": [0, 2, 3], "shape": {"kind": "box", "hx": 0.495, "hy": 0.495, "hz": 0.495}}
+      },
+      "connections": [
+        ["block00", "block01"], ["block01", "block02"], ["block02", "block03"], ["block03", "block04"],
+        ["block04", "block07"], ["block05", "block06"], ["block06", "block07"]
+      ]
+    },
+    "TempleBase": {
+      "points": {
+        "level1_beam1": {"material": "Beam", "position": [-1.05, 0.425, -1.05], "shape": {"kind": "box", "hx": 0.09, "hy": 0.425, "hz": 0.09}},
+        "level1_beam2": {"material": "Beam", "position": [1.05, 0.425, -1.05], "shape": {"kind": "box", "hx": 0.09, "hy": 0.425, "hz": 0.09}},
+        "level1_beam3": {"material": "Beam", "position": [-1.05, 0.425, 1.05], "shape": {"kind": "box", "hx": 0.09, "hy": 0.425, "hz": 0.09}},
+        "level1_beam4": {"material": "Beam", "position": [1.05, 0.425, 1.05], "shape": {"kind": "box", "hx": 0.09, "hy": 0.425, "hz": 0.09}},
+        "level1_floor": {"material": "Plank", "position": [0, 0.9299999999999999, 0], "shape": {"kind": "box", "hx": 1.25, "hy": 0.08, "hz": 1.25}},
+        "level1_roof": {"material": "Roof", "position": [0, 1.1099999999999999, 0], "shape": {"kind": "box", "hx": 1.57, "hy": 0.1, "hz": 1.57}},
+        "level2_beam1": {"material": "Beam", "position": [-0.8300000000000001, 1.635, -0.8300000000000001], "shape": {"kind": "box", "hx": 0.09, "hy": 0.425, "hz": 0.09}},
+        "level2_beam2": {"material": "Beam", "position": [0.8300000000000001, 1.635, -0.8300000000000001], "shape": {"kind": "box", "hx": 0.09, "hy": 0.425, "hz": 0.09}},
+        "level2_beam3": {"material": "Beam", "position": [-0.8300000000000001, 1.635, 0.8300000000000001], "shape": {"kind": "box", "hx": 0.09, "hy": 0.425, "hz": 0.09}},
+        "level2_beam4": {"material": "Beam", "position": [0.8300000000000001, 1.635, 0.8300000000000001], "shape": {"kind": "box", "hx": 0.09, "hy": 0.425, "hz": 0.09}},
+        "level2_floor": {"material": "Plank", "position": [0, 2.14, 0], "shape": {"kind": "box", "hx": 1.03, "hy": 0.08, "hz": 1.03}},
+        "level2_roof": {"material": "Roof", "position": [0, 2.3200000000000003, 0], "shape": {"kind": "box", "hx": 1.35, "hy": 0.1, "hz": 1.35}},
+        "level3_beam1": {"material": "Beam", "position": [-0.6100000000000001, 2.8449999999999998, -0.6100000000000001], "shape": {"kind": "box", "hx": 0.09, "hy": 0.425, "hz": 0.09}},
+        "level3_beam2": {"material": "Beam", "position": [0.6100000000000001, 2.8449999999999998, -0.6100000000000001], "shape": {"kind": "box", "hx": 0.09, "hy": 0.425, "hz": 0.09}},
+        "level3_beam3": {"material": "Beam", "position": [-0.6100000000000001, 2.8449999999999998, 0.6100000000000001], "shape": {"kind": "box", "hx": 0.09, "hy": 0.425, "hz": 0.09}},
+        "level3_beam4": {"material": "Beam", "position": [0.6100000000000001, 2.8449999999999998, 0.6100000000000001], "shape": {"kind": "box", "hx": 0.09, "hy": 0.425, "hz": 0.09}},
+        "level3_floor": {"material": "Plank", "position": [0, 3.35, 0], "shape": {"kind": "box", "hx": 0.81, "hy": 0.08, "hz": 0.81}},
+        "level3_roof": {"material": "Roof", "position": [0, 3.5300000000000002, 0], "shape": {"kind": "box", "hx": 1.1300000000000001, "hy": 0.1, "hz": 1.1300000000000001}}
+      },
+      "connections": [
+        ["level1_beam1", "level1_floor"], ["level1_beam2", "level1_floor"], ["level1_beam3", "level1_floor"], ["level1_beam4", "level1_floor"],
+        ["level1_floor", "level1_roof"], ["level2_beam1", "level2_floor"], ["level2_beam2", "level2_floor"], ["level2_beam3", "level2_floor"],
+        ["level2_beam4", "level2_floor"], ["level2_floor", "level2_roof"], ["level2_beam1", "level1_roof"], ["level2_beam2", "level1_roof"],
+        ["level2_beam3", "level1_roof"], ["level2_beam4", "level1_roof"], ["level3_beam1", "level3_floor"], ["level3_beam2", "level3_floor"],
+        ["level3_beam3", "level3_floor"], ["level3_beam4", "level3_floor"], ["level3_floor", "level3_roof"], ["level3_beam1", "level2_roof"],
+        ["level3_beam2", "level2_roof"], ["level3_beam3", "level2_roof"], ["level3_beam4", "level2_roof"]
+      ]
+    },
+    "Temple": {
+      "extends": "TempleBase",
+      "points": {
+        "spire": {"material": "Roof", "position": [0, 3.9299999999999997, 0], "shape": {"kind": "box", "hx": 0.08, "hy": 0.4, "hz": 0.08}}
+      },
+      "connections": [
+        ["spire", "level3_roof"]
+      ]
+    },
+    "Pagoda": {
+      "extends": "TempleBase",
+      "points": {
+        "level4_beam1": {"material": "Beam", "position": [-0.38999999999999996, 4.055, -0.38999999999999996], "shape": {"kind": "box", "hx": 0.09, "hy": 0.425, "hz": 0.09}},
+        "level4_beam2": {"material": "Beam", "position": [0.38999999999999996, 4.055, -0.38999999999999996], "shape": {"kind": "box", "hx": 0.09, "hy": 0.425, "hz": 0.09}},
+        "level4_beam3": {"material": "Beam", "position": [-0.38999999999999996, 4.055, 0.38999999999999996], "shape": {"kind": "box", "hx": 0.09, "hy": 0.425, "hz": 0.09}},
+        "level4_beam4": {"material": "Beam", "position": [0.38999999999999996, 4.055, 0.38999999999999996], "shape": {"kind": "box", "hx": 0.09, "hy": 0.425, "hz": 0.09}},
+        "level4_floor": {"material": "Plank", "position": [0, 4.56, 0], "shape": {"kind": "box", "hx": 0.59, "hy": 0.08, "hz": 0.59}},
+        "level4_roof": {"material": "Roof", "position": [0, 4.739999999999999, 0], "shape": {"kind": "box", "hx": 0.9099999999999999, "hy": 0.1, "hz": 0.9099999999999999}},
+        "spire": {"material": "Roof", "position": [0, 5.14, 0], "shape": {"kind": "box", "hx": 0.08, "hy": 0.4, "hz": 0.08}}
+      },
+      "connections": [
+        ["level4_beam1", "level4_floor"], ["level4_beam2", "level4_floor"], ["level4_beam3", "level4_floor"], ["level4_beam4", "level4_floor"],
+        ["level4_floor", "level4_roof"], ["level4_beam1", "level3_roof"], ["level4_beam2", "level3_roof"], ["level4_beam3", "level3_roof"],
+        ["level4_beam4", "level3_roof"], ["spire", "level4_roof"]
+      ]
+    }
+  }
+}

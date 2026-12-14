@@ -5,6 +5,7 @@
   "type": "module",
   "exports": "./run.ts",
   "dependencies": {
-    "@ningine/core": "0.2.0"
+    "@ningine/core": "0.2.0",
+    "@ningine/game": "0.2.0"
   }
 }

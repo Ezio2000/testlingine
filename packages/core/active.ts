@@ -7,6 +7,7 @@
 // 规律步进行中新激活的点排在 count 之后，要到下一个规律步才会被遍历到；
 // 进行中被移出的点用 isActive() 可以查出来。
 
+import { growBuffer } from './buffers';
 import { hashInt } from './hash';
 
 export interface ActiveList {
@@ -43,20 +44,10 @@ export function hashActive(h: number, list: ActiveList, pointCount: number): num
 }
 
 export function activate(list: ActiveList, point: number): void {
-  if (point >= list.member.length) {
-    let capacity = list.member.length * 2;
-    while (capacity <= point) capacity *= 2;
-    const member = new Uint8Array(capacity);
-    member.set(list.member);
-    list.member = member;
-  }
+  if (point >= list.member.length) list.member = growBuffer(list.member, point + 1);
   if (list.member[point] === 1) return;
   list.member[point] = 1;
-  if (list.length === list.ids.length) {
-    const ids = new Int32Array(list.ids.length * 2);
-    ids.set(list.ids);
-    list.ids = ids;
-  }
+  if (list.length === list.ids.length) list.ids = growBuffer(list.ids);
   list.ids[list.length++] = point;
   list.dirty = true;
 }

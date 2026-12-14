@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
-import { compileProject, readProject } from '@ningine/compiler';
+import { compileContent, compileProject, generateTypes, instantiatePrefab, overrideBinding, readProject } from '@ningine/compiler';
 import {
   createSim, destroySim, enqueueCommand, hashState, hashToHex, initPhysics,
-  loadScene, OBJECT_SPLIT, POINT_REMOVED, replay, SimulationError, stepPhysics, stepRules, stepSim, viewOf,
+  loadScene, MODIFIER_APPLIED, OBJECT_SPLIT, POINT_REMOVED, replay, SimulationError, stepPhysics, stepRules, stepSim, viewOf,
 } from '../dist/core/index.mjs';
 
 const wasm = readFileSync(new URL('../dist/core/rapier_wasm3d_bg.wasm', import.meta.url));
@@ -33,6 +33,32 @@ test('演示只含数据，文件顺序不影响编译结果', () => {
   assert.deepEqual(compileProject(Object.fromEntries(Object.entries(files).reverse())), project);
 });
 
+test('实体按文件发现，继承字段可追踪，外观与模拟独立', () => {
+  const source = entity => JSON.stringify({ entity });
+  const base = { kind: 'light', abstract: true, body: { prefab: 'Torch', anchor: 'base' },
+    behavior: { components: ['flicker'], controller: 'night' }, appearance: { tint: 'red', size: 2 } };
+  const lamp = { extends: 'base', behavior: { components: [], controller: null }, body: { overrides: { 'head.Temperature': 400 } } };
+  const compile = (entry, extra) => compileContent({ ...files, 'base.jsonc': source(base), 'lights/lamp.jsonc': source(entry), ...extra });
+  const result = compile(lamp);
+  assert.deepEqual(result.entities.map(e => e.id), ['lamp']);
+  const [entity] = result.entities;
+  assert.equal(entity.logic.anchor, 'base');
+  assert.deepEqual(entity.logic.components, []);
+  assert.ok(!('controller' in entity.logic) && !('appearance' in entity.logic));
+  const { origins, prefab } = result.inspect('lamp');
+  assert.match(origins['body.anchor'], /^base.jsonc:1:/);
+  assert.match(prefab.points.head.values.Temperature.from, /lamp.jsonc:1:/);
+  assert.equal(prefab.points.head.values.Temperature.value, 400);
+  const variant = compile({ ...lamp, appearance: { tint: 'blue' } });
+  assert.deepEqual({ ...variant.entities[0].appearance }, { tint: 'blue', size: 2 });
+  assert.deepEqual(variant.project, project);
+  assert.throws(() => compile({ extends: 'missing' }), /lamp.jsonc.*missing/);
+  assert.throws(() => compile(lamp, { 'base.jsonc': source({ extends: 'lamp' }) }), /循环引用/);
+  assert.throws(() => compile(lamp, { 'other/lamp.jsonc': source(lamp) }), /重复实体/);
+  assert.throws(() => compile({ ...lamp, body: { anchor: 'absent' } }), /lamp.*absent/);
+  assert.throws(() => compile({ ...lamp, body: { overrides: { 'head.Unknown': 1 } } }), /lamp.*Unknown/);
+});
+
 test('错误定位到文件和定义，拒绝歧义、无效引用、越界和非法连接', () => {
   for (const fragment of [
     '{"tags":[],"tags":[]}',
@@ -43,6 +69,22 @@ test('错误定位到文件和定义，拒绝歧义、无效引用、越界和�
     '{"traits":{"X":{"traits":{"X":{}}}}}',
     '{"prefabs":{"X":{"points":{"p":{"material":"Wood","position":[0,0,0],"shape":{"kind":"sphere","radius":1}}},"connections":[["p","p"]]}}}',
   ]) assert.throws(() => compileProject({ ...files, 'z.jsonc': fragment }), /z.jsonc:1:\d+/);
+});
+
+test('预制体可以跨文件继承部位和连接，按最终名称解析前向引用', () => {
+  const point = { material: 'Wood', position: [0, 2, 0], shape: { kind: 'sphere', radius: 0.12 } };
+  const compile = prefabs => compileProject({ ...files, 'variant.jsonc': JSON.stringify({ prefabs }) });
+  const cap = { extends: 'Torch', points: { head: point } };
+  const lit = { extends: 'TorchCap', points: { decoration: point }, connections: [['decoration', 'head']] };
+  const { Torch, Decorated } = compile({ Decorated: lit, TorchCap: cap }).prefabs;
+  assert.equal(Decorated.fixed, true);
+  assert.equal(Decorated.points.length, Torch.points.length + 1);
+  assert.notEqual(Torch.points[Torch.parts.head].shape.radius, point.shape.radius);
+  assert.equal(Decorated.points[Decorated.parts.head].shape.radius, point.shape.radius);
+  assert.deepEqual(Decorated.connections, [['head', 'handle'], ['handle', 'base'], ['decoration', 'head']]
+    .map(edge => edge.map(name => Decorated.parts[name])));
+  assert.throws(() => compile({ Unknown: lit }), /variant.jsonc.*extends.*TorchCap/);
+  assert.throws(() => compile({ A: { ...cap, extends: 'B' }, B: { ...cap, extends: 'A' } }), /循环引用/);
 });
 
 // 与演示无关的信号传递。全部行为由数据描述，验证同一步条件与右值均读取旧状态。
@@ -81,6 +123,21 @@ function circuit() {
 }
 
 const compile = input => compileProject({ 'example.jsonc': JSON.stringify(input) });
+
+test('预制体保留名称索引，场景与运行时共享覆盖校验且实例互不影响', () => {
+  const data = compile(circuit());
+  const src = data.prefabs.Circuit;
+  assert.deepEqual(src.parts, { a: 0, b: 1, c: 2 });
+  const make = overrides => instantiatePrefab(data, 'Circuit', { overrides });
+  assert.deepEqual(make({ 'a.Power': 6 }), data.scenes[0].objects[0]);
+  assert.equal(src.points[src.parts.a].initial.values[0], 4);
+  assert.throws(() => make({ 'd.Power': 2 }), /未知部位/);
+  assert.throws(() => make({ 'b.Unknown': 2 }), /未知引用/);
+  for (const value of [Infinity, NaN, 11]) assert.throws(() => make({ 'b.Power': value }), /超出范围/);
+  assert.throws(() => overrideBinding(data.definitions, src.points[0].initial, {}, ['Unknown']), /未知引用/);
+  assert.match(generateTypes(data), /type AttrName = "Power"/);
+  assert.match(generateTypes(data), /type TagName = .*"Powered"/);
+});
 
 test('新属性、跨字标签、连接选择、延迟提交、冲突覆盖与回放', () => {
   const data = compile(circuit());
@@ -390,4 +447,58 @@ test('永久写入被上限遮住时不重复同步，实例基础值仍持续�
     until(sim, 36);
     assert.deepEqual(log, [0.25, 1.75]);
   }, { onAttributeChange(point, id, value) { log.push(value); } });
+});
+
+
+test('按名订阅永久效果，按来源与目标去重，回放与未订阅时的状态一致', () => {
+  const data = compile(circuit());
+  const options = { observeModifiers: ['Send', 'Reset'] };
+  assert.throws(() => createSim(data.definitions, { observeModifiers: ['Sned'] }), /modifiers.Sned/);
+  run(data, 'Test', (sim, v) => {
+    enqueueCommand(sim, { type: 'spawn', desc: data.prefabs.Circuit, requestId: 0, label: 'worker' });
+    until(sim, 6);
+    assert.deepEqual([v.events[0].requestId, v.events[0].label], [0, 'worker']);
+    const applied = v.events.filter(e => e.kind === MODIFIER_APPLIED);
+    assert.deepEqual(applied.map(e => [e.tick, e.modifier, e.point, e.other]), [
+      [6, 'Send', 0, 1], [6, 'Send', 3, 4], [6, 'Reset', 0, 0], [6, 'Reset', 3, 3],
+    ]);
+    const log = JSON.parse(JSON.stringify(sim.commandLog));
+    for (const opts of [undefined, options]) run(data, 'Test', (copy, view) => {
+      replay(copy, log, 6);
+      assert.equal(hashState(copy), hashState(sim));
+      assert.deepEqual(view.events, opts ? v.events : [v.events[0]]);
+    }, opts);
+  }, options);
+});
+
+test('被覆盖、未改变、缺失、同批移除的写入不发事件，移除来源先于移除回执', () => {
+  const input = circuit();
+  input.attributes.Optional = {};
+  const set = value => ({ type: 'SetAttribute', attribute: 'Power', value });
+  const { Send } = input.modifiers;
+  const send = (...effects) => ({ ...Send, effects });
+  input.modifiers = {
+    A: send(set(9), { type: 'AddTag', tag: 'Powered' }),
+    B: send(set(2), { type: 'RemoveTag', tag: 'Powered' }),
+    C: send({ ...set(1), attribute: 'Optional' }),
+    D: send({ type: 'ModifyAttribute', attribute: 'Power', operation: 'Add', value: 1, stacking: 'Once' }),
+  };
+  const data = compile(input);
+  assert.throws(() => createSim(data.definitions, { observeModifiers: ['D'] }), /永久效果/);
+  const options = { observeModifiers: ['A', 'B', 'C'] };
+  run(data, 'Test', (sim, v) => {
+    until(sim, 6);
+    assert.deepEqual(v.events, []);
+  }, options);
+  input.modifiers.B.effects[0] = set(8);
+  run(compile(input), 'Test', (sim, v) => {
+    until(sim, 6);
+    assert.deepEqual(v.events.map(e => e.modifier), ['B']);
+  }, options);
+  input.modifiers.E = send({ type: 'RemovePoint' }, { type: 'RemovePoint' });
+  run(compile(input), 'Test', (sim, v) => {
+    until(sim, 6);
+    assert.deepEqual(v.events.filter(e => e.kind === MODIFIER_APPLIED).map(e => [e.modifier, e.point, e.other]), [['E', 0, 1]]);
+    assert.equal(v.events[1].kind, POINT_REMOVED);
+  }, { observeModifiers: [...options.observeModifiers, 'E'] });
 });

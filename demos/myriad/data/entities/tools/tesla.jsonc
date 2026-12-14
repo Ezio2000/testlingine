@@ -1,0 +1,38 @@
+{
+  // 三个部位连接成一座塔。
+  "$schema": "../../../../../packages/compiler/schemas/project.json",
+  "entity": {
+    "order": 5,
+    "kind": "tool",
+    "body": {"prefab": "TeslaTower", "anchor": "base"},
+    "behavior": {"components": []},
+    "gameplay": {"mode": "place", "effect": "Arc", "size": 0.55, "search": {"order": 9, "start": 0.5, "end": 0.92, "offset": 1.2, "max": 2.2, "guardAir": true}},
+    "appearance": {
+      "preview": {"base": false, "mast": false, "coil": false},
+      "name": "雷塔",
+      "hint": "周期放电，顺着水、金属和湿透的敌人传导",
+      "tint": "#9ad8ff",
+      "badge": 2.3,
+      "icon": "<svg viewBox=\"0 0 32 32\"><rect x=\"10\" y=\"24\" width=\"12\" height=\"5\" rx=\"1.5\" fill=\"#6a7a86\"/><rect x=\"14.5\" y=\"12\" width=\"3\" height=\"13\" fill=\"#8a9aa6\"/><circle cx=\"16\" cy=\"9\" r=\"5.5\" fill=\"#e8a36a\"/><ellipse cx=\"16\" cy=\"9\" rx=\"8\" ry=\"2.2\" fill=\"none\" stroke=\"#7fd4ff\" stroke-width=\"1.6\"/><path d=\"M24 3l-3 5h3l-4 6\" stroke=\"#c8f0ff\" stroke-width=\"1.6\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
+    },
+    "feedback": {"place": "tesla"}
+  },
+  "prefabs": {
+    "TeslaTower": {
+      "points": {
+        "base": {"material": "TeslaFrame", "position": [0, 0.15, 0], "shape": {"kind": "box", "hx": 0.42, "hy": 0.15, "hz": 0.42}},
+        "mast": {"material": "TeslaFrame", "position": [0, 0.8, 0], "shape": {"kind": "box", "hx": 0.1, "hy": 0.5, "hz": 0.1}},
+        "coil": {"material": "TeslaCoil", "position": [0, 1.5, 0], "shape": {"kind": "sphere", "radius": 0.26}}
+      },
+      "connections": [["base", "mast"], ["mast", "coil"]]
+    }
+  },
+  "materials": {
+    "TeslaFrame": {"traits": {"Construct": {"Health": 90, "Hardness": 7}}, "tags": ["Conductive", "Insulated"]}
+  },
+  "resources": {
+    "models": {
+      "TeslaFrame": {"form": "roundedBox", "args": [0.08], "layer": "Metal", "metal": 0.85, "texScale": 1.2}
+    }
+  }
+}

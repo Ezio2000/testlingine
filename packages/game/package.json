@@ -1,0 +1,11 @@
+{
+  "name": "@ningine/game",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./index.ts", "./clock": "./clock.ts" },
+  "dependencies": {
+    "@ningine/core": "0.2.0",
+    "@ningine/compiler": "0.2.0"
+  }
+}

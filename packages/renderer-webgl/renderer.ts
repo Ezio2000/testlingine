@@ -33,9 +33,6 @@ void main() {
 
 const BACKGROUND: readonly [number, number, number] = [0.11, 0.12, 0.14];
 
-// 每个物体 7 个数：位置 xyz + 旋转四元数 xyzw（和 sim 的 TRANSFORM_STRIDE 一致）
-const STRIDE = 7;
-
 export interface SceneRenderer {
   readonly gl: OGLRenderingContext;
   resize(width: number, height: number, pixelRatio: number): void;
@@ -131,7 +128,7 @@ export function createSceneRenderer(canvas: HTMLCanvasElement, sim: SimView, col
 
   // 点的局部变换和形状创建后不变，拆分后仍然可用。
   const points: PointInfo[] = [];
-  const local = new Float32Array(STRIDE);
+  const local = new Float32Array(sim.transformStride);
   const position = new Vec3();
   const rotation = new Quat();
   const scale = new Vec3();
@@ -176,7 +173,7 @@ export function createSceneRenderer(canvas: HTMLCanvasElement, sim: SimView, col
       const t = sim.transforms;
       for (let i = 0; i < sim.objectCount; i++) {
         if (!sim.objectAlive(i)) continue;
-        const o = i * STRIDE;
+        const o = i * sim.transformStride;
         position.set(t[o]!, t[o + 1]!, t[o + 2]!);
         rotation.set(t[o + 3]!, t[o + 4]!, t[o + 5]!, t[o + 6]!);
         objectMatrix.compose(rotation, position, unit);

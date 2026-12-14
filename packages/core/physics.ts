@@ -8,6 +8,7 @@
 
 import * as RAPIER from '@dimforge/rapier3d-deterministic';
 import * as bg from '@dimforge/rapier3d-deterministic/rapier_wasm3d_bg.js';
+import type { ShapeDesc } from './sceneTypes';
 import { GRAVITY_Y, PHYSICS_DT } from './constants';
 import { hashFloat32, hashInt } from './hash';
 
@@ -35,10 +36,6 @@ export function physicsVersion(): string {
   return RAPIER.version();
 }
 
-export type ShapeGeometry =
-  | { readonly kind: 'box'; readonly hx: number; readonly hy: number; readonly hz: number }
-  | { readonly kind: 'sphere'; readonly radius: number };
-
 /** 射线查询结果，由调用方提供对象来接收，避免每次分配。 */
 export interface RayHit {
   /** 命中的刚体编号 */
@@ -58,6 +55,10 @@ export const MOTION_STRIDE = 9;
  * 刚体编号按创建顺序分配，不回收。形状编号由调用方指定（sim 用的是点编号）。
  */
 export interface Physics {
+  isFixed(id: number): boolean;
+  mass(id: number): number;
+  vector(id: number, field: 'worldCom' | 'linvel' | 'angvel', out: { [index: number]: number }): void;
+  setVelocity(id: number, velocity: readonly number[]): void;
   /** 创建过的刚体总数（含已移除的）。刚体编号是 0..bodyCount-1。 */
   readonly bodyCount: number;
   /** 创建一个还没有形状的刚体，返回它的编号。 */
@@ -75,7 +76,7 @@ export interface Physics {
   addShape(
     body: number,
     shape: number,
-    geometry: ShapeGeometry,
+    geometry: ShapeDesc,
     position: readonly [number, number, number],
     rotation: readonly [number, number, number, number],
   ): void;
@@ -95,6 +96,8 @@ export interface Physics {
 
   /** 前进一个物理步（PHYSICS_DT） */
   step(): void;
+  /** 写入新物体的初始变换，不扫描已有物体。 */
+  writeTransform(id: number, out: Float32Array): void;
   /** 把所有还在的刚体的变换写进 out（每个刚体 TRANSFORM_STRIDE 个数，位置由编号决定） */
   readTransforms(out: Float32Array): void;
   /** 按刚体编号校验姿态、运动、固定和休眠标记。复用 readTransforms 写出的当前姿态。 */
@@ -114,7 +117,7 @@ export interface Physics {
 interface ShapeRecord {
   collider: RAPIER.Collider;
   body: number;
-  geometry: ShapeGeometry;
+  geometry: ShapeDesc;
   position: readonly [number, number, number];
   rotation: readonly [number, number, number, number];
 }
@@ -242,6 +245,22 @@ export function createPhysics(): Physics {
       shapes[shape] = attach(toBody, record);
     },
 
+    isFixed(id) { return bodies[id] != null && fixed[id] === true; },
+    mass(id) { return bodies[id]?.mass() ?? 0; },
+    vector(id, field, out) {
+      const value = bodies[id]?.[field](vecA);
+      out[0] = value?.x ?? 0;
+      out[1] = value?.y ?? 0;
+      out[2] = value?.z ?? 0;
+    },
+    setVelocity(id, velocity) {
+      if (fixed[id]) return;
+      vecA.x = velocity[0]!;
+      vecA.y = velocity[1]!;
+      vecA.z = velocity[2]!;
+      bodyAt(id).setLinvel(vecA, true);
+    },
+
     readMotion(id, out) {
       const body = bodyAt(id);
       const c = body.worldCom(vecA);
@@ -285,6 +304,7 @@ export function createPhysics(): Physics {
       world.step();
     },
 
+    writeTransform,
     readTransforms(out) {
       if (liveDirty) {
         // filter 保持原有顺序，所以仍然是升序

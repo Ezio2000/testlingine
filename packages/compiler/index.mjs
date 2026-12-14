@@ -1,6 +1,9 @@
+import { checkedValue, instantiatePrefab } from './runtime.mjs';
+export { instantiatePrefab, overrideBinding } from './runtime.mjs';
 // JSONC 文件共享一个命名空间，目录只组织源码，不决定 ID 和执行顺序。
 import { readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
+import { resolveEntities } from './entities.mjs';
 import { parseTree, findNodeAtLocation, printParseErrorCode } from 'jsonc-parser';
 import { parseFormula, reserved } from './formula.mjs';
 import Ajv from 'ajv';
@@ -25,9 +28,12 @@ export function readProject(directory) {
 function parseFile(file, source) {
   const errors = [];
   const tree = parseTree(source, errors, { allowTrailingComma: true });
-  function fail(node, message) {
+  function location(node) {
     const lines = source.slice(0, node?.offset ?? 0).split('\n');
-    throw new Error(`${file}:${lines.length}:${lines.at(-1).length + 1} ${message}`);
+    return `${file}:${lines.length}:${lines.at(-1).length + 1}`;
+  }
+  function fail(node, message) {
+    throw new Error(location(node) + ' ' + message);
   }
   if (errors.length) fail(errors[0], printParseErrorCode(errors[0].error));
   function decode(node) {
@@ -51,6 +57,7 @@ function parseFile(file, source) {
   }
   function at(...path) {
     const report = message => fail(findNodeAtLocation(tree, path), path.join('.') + ' ' + message);
+    report.location = () => location(findNodeAtLocation(tree, path));
     report.at = (...parts) => at(...path, ...parts);
     return report;
   }
@@ -62,6 +69,12 @@ function parseFile(file, source) {
  * @returns {import('@ningine/core').CompiledProject}
  */
 export function compileProject(files) {
+  return compileContent(files).project;
+}
+
+/** 编译期保留来源和扩展数据，只有 project 进入模拟。 */
+export function compileContent(files) {
+  const entities = new Map(), resources = new Map();
   const sections = ['attributes', 'tags', 'modifiers', 'traits', 'materials', 'prefabs', 'scenes'];
   const tables = Object.fromEntries(sections.map(k => [k, new Map()]));
   const single = new Map();
@@ -69,7 +82,25 @@ export function compileProject(files) {
     const { data, at } = parseFile(file, files[file]);
     for (const key of keys(data)) {
       if (key === '$schema') continue;
-      if (!tables[key]) {
+      if (key === 'entity') {
+        const id = basename(file, '.jsonc');
+        if (!/^[A-Za-z_][A-Za-z0-9_-]*$/.test(id)) at(key)('无效实体名 ' + id);
+        if (entities.has(id)) at(key)('重复实体 ' + id);
+        entities.set(id, { data: data[key], fail: at(key) });
+        continue;
+      }
+      if (key === 'resources') {
+        for (const [group, values] of Object.entries(data[key])) {
+          if (!resources.has(group)) resources.set(group, new Map());
+          for (const [name, value] of Object.entries(values)) {
+            const fail = at(key, group, name);
+            if (resources.get(group).has(name)) fail('重复资源 ' + name);
+            resources.get(group).set(name, { data: value, fail });
+          }
+        }
+        continue;
+      }
+      if (!Object.hasOwn(tables, key)) {
         if (single.has(key)) at(key)('重复定义');
         single.set(key, { data: data[key], fail: at(key) });
         continue;
@@ -98,9 +129,7 @@ export function compileProject(files) {
   const materials = ordered.materials;
   const mods = ordered.modifiers;
   function checkNumber(def, value, fail) {
-    if (value < (def.data.min ?? -Infinity) || value > (def.data.max ?? Infinity))
-      fail(def.name + ' 超出范围 ' + value);
-    return Math.fround(value);
+    return checkedValue({ ...def.data, name: def.name }, value, fail);
   }
   for (const def of attrs) {
     if (def.data.min > def.data.max) def.fail('属性下限超过上限');
@@ -143,7 +172,7 @@ export function compileProject(files) {
     }),
   }));
 
-  function bind(data, fail, base) {
+  function bind(data, fail, base, sources) {
     const values = base ? [...base.values] : attributes.map(a => a.default);
     const tagIds = new Set(base?.tags);
     const defaults = new Map();
@@ -162,11 +191,13 @@ export function compileProject(files) {
           fail('特性默认值冲突，请显式指定 ' + k);
         checkNumber(ref('attributes', k, fail), v, fail);
         defaults.set(k, v);
+        if (sources) sources[k] = Object.hasOwn(params, k) ? fail.at('traits', name, k) : trait.fail.at('attributes', k);
       }
     }
     for (const [k, v] of Object.entries({ ...Object.fromEntries(defaults), ...data.attributes })) {
       const def = ref('attributes', k, fail);
       values[def.id] = checkNumber(def, v, fail);
+      if (sources && Object.hasOwn(data.attributes ?? {}, k)) sources[k] = fail.at('attributes', k);
     }
     attach(data, fail);
     return { values, tags: [...tagIds] };
@@ -182,7 +213,25 @@ export function compileProject(files) {
     if (Math.abs(Math.hypot(...q) - 1) > 1e-5) fail('旋转必须为单位四元数');
     return { rotation: q };
   }
-  const prefabs = Object.fromEntries(ordered.prefabs.map(({ name, data, fail }) => {
+  // 复用基础预制体的命名部位和连接。覆盖时整体替换同名部位，编号在展开后统一分配。
+  const templates = new Map(), resolving = new Set();
+  function template({ name, data, fail }) {
+    if (templates.has(name)) return templates.get(name);
+    const path = fail.at('extends');
+    if (resolving.has(data.extends)) path('预制体循环引用 ' + [...resolving, data.extends].join(' → '));
+    resolving.add(name);
+    const base = data.extends && template(ref('prefabs', data.extends, path));
+    const result = base ? {
+      fixed: data.fixed ?? base.fixed,
+      points: { ...base.points, ...data.points },
+      connections: [...(base.connections ?? []), ...(data.connections ?? [])],
+    } : data;
+    resolving.delete(name);
+    templates.set(name, result);
+    return result;
+  }
+  const prefabs = Object.fromEntries(ordered.prefabs.map(entry => {
+    const { name, fail } = entry, data = template(entry);
     const names = keys(data.points);
     const ids = new Map(names.map((n, i) => [n, i]));
     const points = names.map(key => {
@@ -206,21 +255,19 @@ export function compileProject(files) {
       return [a, b];
     });
     if (new Set(groups.map(root)).size > 1) fail('部位点必须连通');
-    return [name, { position: [0, 0, 0], fixed: data.fixed ?? false, points, connections }];
+    return [name, { parts: Object.fromEntries(ids), position: [0, 0, 0], fixed: data.fixed ?? false, points, connections }];
   }));
   const scenes = ordered.scenes.map(({ name, data, fail }) => {
     if (data.bounds.min.some((x, i) => x >= data.bounds.max[i])) fail('取景范围无效');
     const objects = data.objects.map(instance => {
-      const names = keys(ref('prefabs', instance.prefab, fail).data.points);
-      const obj = structuredClone(prefabs[instance.prefab]);
-      for (const [path, value] of Object.entries(instance.overrides ?? {})) {
-        const [key, field] = path.split('.');
-        const point = obj.points[names.indexOf(key)];
-        if (!point) fail('未知部位点 ' + path);
-        const def = ref('attributes', field, fail);
-        point.initial.values[def.id] = checkNumber(def, value, fail);
+      const transform = rotation(instance.rotation, fail);
+      try {
+        return instantiatePrefab({ definitions, prefabs }, instance.prefab, {
+          position: instance.position, ...transform, overrides: instance.overrides,
+        });
+      } catch (error) {
+        fail(error.message);
       }
-      return { ...obj, position: instance.position, ...rotation(instance.rotation, fail) };
     });
     return { name, bounds: data.bounds, objects };
   });
@@ -235,5 +282,13 @@ export function compileProject(files) {
   const styles = (style?.data.styles ?? []).map((s, i) => ({
     condition: condition(s.condition, style.fail.at('styles', i, 'condition')), color: s.color,
   }));
-  return { version: 2, definitions, prefabs, scenes, presentation: { colors, styles } };
+  const project = { version: 2, definitions, prefabs, scenes, presentation: { colors, styles } };
+  return resolveEntities(project, entities, resources, tables, templates, bind);
+}
+
+export function generateTypes({ definitions }) {
+  const union = names => names.map(n => JSON.stringify(n)).join(' | ') || 'never';
+  return '// 由 @ningine/compiler 生成，请修改 JSONC 后重新构建。\n' +
+    'export type AttrName = ' + union(definitions.attributes.map(a => a.name)) + ';\n' +
+    'export type TagName = ' + union(definitions.tags) + ';\n';
 }

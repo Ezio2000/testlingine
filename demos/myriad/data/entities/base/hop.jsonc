@@ -1,0 +1,10 @@
+{
+  "$schema": "../../../../../packages/compiler/schemas/project.json",
+  "entity": {
+    "abstract": true,
+    "kind": "enemy",
+    "body": {"anchor": "body"},
+    "behavior": {"components": ["motion", "recover", "hop"]},
+    "feedback": {"spawn": "spawn", "kill": "kill"}
+  }
+}

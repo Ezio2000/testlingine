@@ -1,0 +1,12 @@
+{
+  "wildfire": {"title": "燎原", "hint": "火沿着草地一路蔓延"},
+  "chain": {"title": "连环爆破", "hint": "火药引爆了火药"},
+  "bridge": {"title": "断桥", "hint": "木桥烧断了"},
+  "shatter": {"title": "冰碎", "hint": "冻住的敌人被一击粉碎"},
+  "icebridge": {"title": "冰封", "hint": "水面冻成了路"},
+  "shockwater": {"title": "导电之水", "hint": "电流顺着水面蔓延"},
+  "thinice": {"title": "薄冰", "hint": "冰面融化，一切坠入湖底"},
+  "levitator": {"title": "坠空", "hint": "浮空石碎裂，浮岛坠落"},
+  "crust": {"title": "熔岩凝固", "hint": "霜冻把熔岩变成了路"},
+  "meteor": {"title": "星坠", "hint": "信标召来了陨星"}
+}

@@ -1,127 +1,76 @@
 // 装饰：不进模拟的云、浮石、火山口，以及空岛与星巅脚下的云海。
 import {
-  Color, DoubleSide, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion,
-  type Scene, ShaderMaterial, UniformsLib, UniformsUtils, Vector3, ConeGeometry, Euler,
+  Color, Mesh, MeshStandardMaterial, PlaneGeometry, Matrix4, Quaternion, Euler,
+  type Scene, Vector2, Vector3,
 } from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { Theme } from '../levels/themes';
-import type { BuiltLevel, Decor } from '../levels/types';
-import { NOISE } from './glsl';
-import * as S from './shapes';
-
-function cloudGeometry(): IcosahedronGeometry {
-  const parts = [];
-  for (let i = 0; i < 7; i++) {
-    const g = new IcosahedronGeometry(0.5 + (i % 3) * 0.18, 2);
-    g.translate((i - 3) * 0.42, Math.sin(i * 1.7) * 0.12 + (i === 3 ? 0.2 : 0), Math.cos(i * 2.3) * 0.25);
-    parts.push(g.index ? g.toNonIndexed() : g);
-  }
-  const m = mergeGeometries(parts);
-  m.scale(1, 0.55, 0.7);
-  m.computeVertexNormals();
-  return m as IcosahedronGeometry;
-}
+import { make, scenery } from './shapes';
+import type { Theme } from './themes';
+import type { Scenery } from '../picture';
+import { field, type Clock } from './field';
+import { disposeOwned, geometry, InstanceLayer } from '@ningine/renderer-three';
+import { boulder } from '@ningine/presets/geometry';
 
 export class DecorView {
-  private euler = new Euler();
-  private clouds?: InstancedMesh;
-  private rocks?: InstancedMesh;
-  private cloudItems: Decor[] = [];
-  private rockItems: Decor[] = [];
+  private layers: { batch: InstanceLayer; items: Scenery['decor'] }[] = [];
+  private extra: Mesh[] = [];
   private sea?: Mesh;
-  private m = new Matrix4();
-  private q = new Quaternion();
-  readonly vents: Decor[] = [];
-  private seaMat?: ShaderMaterial;
+  private transform = { position: new Vector3(), rotation: new Euler(), scale: new Vector3(), matrix: new Matrix4(), q: new Quaternion() };
+  readonly vents;
 
-  constructor(private scene: Scene, level: BuiltLevel, theme: Theme) {
-    for (const d of level.decor) {
-      if (d.kind === 'cloud') this.cloudItems.push(d);
-      else if (d.kind === 'rock') this.rockItems.push(d);
-      else if (d.kind === 'vent') this.vents.push(d);
-    }
-    if (this.cloudItems.length) {
+  constructor(scene: Scene, level: Scenery, theme: Theme, clock: Clock) {
+    this.vents = level.decor.filter(d => d.kind === 'vent');
+    for (const kind of ['cloud','rock']) {
+      const items = level.decor.filter(d => d.kind === kind);
+      if (!items.length) continue;
+      const cloud = kind === 'cloud';
       const base = new Color(theme.cloudSea ?? '#ffffff').lerp(new Color('#ffffff'), theme.night ? 0.35 : 0);
-      const mat = new MeshStandardMaterial({ color: base, roughness: 1, emissive: base, emissiveIntensity: theme.night ? 0.55 : 0.35, transparent: true, opacity: 0.78, depthWrite: false });
-      this.clouds = new InstancedMesh(cloudGeometry(), mat, this.cloudItems.length);
-      this.clouds.frustumCulled = false;
-      scene.add(this.clouds);
+      const material = new MeshStandardMaterial(cloud
+        ? { color: base, roughness: 1, emissive: base, emissiveIntensity: theme.night ? 0.55 : 0.35, transparent: true, opacity: 0.78, depthWrite: false }
+        : { color: new Color(theme.slab).lerp(new Color('#ffffff'), 0.25), roughness: 0.9, flatShading: true });
+      const shape = cloud ? make('cloud').scale(1, 0.55, 0.7) : boulder(17, 1, 0.6);
+      if (cloud) shape.computeVertexNormals();
+      const batch = new InstanceLayer(scene, shape, material, items.length);
+      batch.castShadow = !cloud;
+      this.layers.push({ batch, items });
     }
-    if (this.rockItems.length) {
-      const mat = new MeshStandardMaterial({ color: new Color(theme.slab).lerp(new Color('#ffffff'), 0.25), roughness: 0.9, flatShading: true });
-      this.rocks = new InstancedMesh(S.boulder(17, 1, 0.6), mat, this.rockItems.length);
-      this.rocks.frustumCulled = false;
-      this.rocks.castShadow = true;
-      scene.add(this.rocks);
-    }
-    for (const v of this.vents) {
-      const cone = new Mesh(new ConeGeometry(1.1, 1.3, 10, 1, true), new MeshStandardMaterial({ color: '#1a1412', roughness: 0.9, side: DoubleSide }));
-      cone.position.set(v.x, v.y + 0.3, v.z);
-      const glow = new Mesh(new IcosahedronGeometry(0.45, 1), new MeshStandardMaterial({ color: '#000000', emissive: new Color('#ff5a12'), emissiveIntensity: 2.2 }));
-      glow.position.set(v.x, v.y + 0.85, v.z);
-      glow.scale.set(1, 0.4, 1);
-      scene.add(cone, glow);
-      this.extra.push(cone, glow);
+    for (const v of this.vents) for (const mesh of Object.values(geometry.assembleMeshes(scenery.vent))) {
+      mesh.position.add(new Vector3(v.x, v.y, v.z));
+      scene.add(mesh);
+      this.extra.push(mesh);
     }
     if (theme.cloudSea) {
       let minY = 0;
       for (const c of level.columns) if (c) minY = Math.min(minY, c.bottom);
-      this.seaMat = new ShaderMaterial({
-        uniforms: { ...UniformsUtils.clone(UniformsLib.fog), uTime: { value: 0 }, uColor: { value: new Color(theme.cloudSea) }, uShade: { value: new Color(theme.backdrop[1]) } },
-        vertexShader: `varying vec3 vW; #include <fog_pars_vertex>
-          void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vec4 mvPosition = viewMatrix * w; gl_Position = projectionMatrix * mvPosition; #include <fog_vertex> }`.replace(/#include <(\w+)>/g, '\n#include <$1>\n'),
-        fragmentShader: `uniform float uTime; uniform vec3 uColor; uniform vec3 uShade; varying vec3 vW;
-          ${NOISE}
-          #include <common>
-          #include <fog_pars_fragment>
-          void main() {
-            vec2 p = vW.xz * 0.045 + vec2(uTime * 0.008, uTime * 0.005);
-            float c = fbm3(vec3(p, uTime * 0.01)) * 0.7 + fbm3(vec3(p * 2.7, uTime * 0.02)) * 0.3;
-            float puff = smoothstep(0.35, 0.75, c);
-            vec3 col = mix(uShade, uColor, 0.4 + puff * 0.6);
-            float r = length(vW.xz - vec2(${(level.width / 2).toFixed(1)}, ${(level.depth / 2).toFixed(1)}));
-            gl_FragColor = vec4(col, (0.55 + puff * 0.45) * smoothstep(140.0, 60.0, r));
-            #include <fog_fragment>
-          }`,
-        transparent: true, depthWrite: false, fog: true,
+      const center = new Vector2(level.width / 2, level.depth / 2);
+      const material = field('CLOUD', clock, {
+        uCenter: { value: center }, uColor: { value: new Color(theme.cloudSea) }, uShade: { value: new Color(theme.backdrop[1]) },
       });
-      this.sea = new Mesh(new PlaneGeometry(320, 320), this.seaMat);
+      this.sea = new Mesh(new PlaneGeometry(320, 320), material);
       this.sea.rotation.x = -Math.PI / 2;
-      this.sea.position.set(level.width / 2, minY - 6, level.depth / 2);
+      this.sea.position.set(center.x, minY - 6, center.y);
       this.sea.renderOrder = -5;
       scene.add(this.sea);
     }
   }
-  private extra: Mesh[] = [];
 
   update(time: number): void {
-    if (this.clouds) {
-      this.cloudItems.forEach((d, i) => {
-        const s = d.scale ?? 3;
-        this.q.setFromAxisAngle(new Vector3(0, 1, 0), (d.rot ?? 0) + i);
-        this.m.compose(new Vector3(d.x + Math.sin(time * 0.05 + i) * 2, d.y + Math.sin(time * 0.3 + i) * 0.2, d.z + time * 0.15 % 20), this.q, new Vector3(s, s, s));
-        this.clouds!.setMatrixAt(i, this.m);
+    const { position, rotation, scale, matrix, q } = this.transform;
+    for (const { batch, items } of this.layers) {
+      items.forEach(({ kind, x, y, z, scale: size = 1, rot = 0 }, i) => {
+        if (kind === 'cloud') {
+          position.set(x + Math.sin(time * 0.05 + i) * 2, y + Math.sin(time * 0.3 + i) * 0.2, z + time * 0.15 % 20);
+          rotation.set(0, rot + i, 0);
+          scale.setScalar(size);
+        } else {
+          position.set(x, y + Math.sin(time * 0.6 + i) * 0.3, z);
+          rotation.set(time * 0.1 + i, time * 0.13 + i * 2, 0);
+          scale.set(size, size * 0.8, size);
+        }
+        batch.put(matrix.compose(position, q.setFromEuler(rotation), scale));
       });
-      this.clouds.instanceMatrix.needsUpdate = true;
+      batch.finish();
     }
-    if (this.rocks) {
-      this.rockItems.forEach((d, i) => {
-        const s = d.scale ?? 1;
-        this.q.setFromEuler(this.euler.set(time * 0.1 + i, time * 0.13 + i * 2, 0));
-        this.m.compose(new Vector3(d.x, d.y + Math.sin(time * 0.6 + i) * 0.3, d.z), this.q, new Vector3(s, s * 0.8, s));
-        this.rocks!.setMatrixAt(i, this.m);
-      });
-      this.rocks.instanceMatrix.needsUpdate = true;
-    }
-    if (this.seaMat) this.seaMat.uniforms.uTime!.value = time;
   }
 
-  dispose(): void {
-    for (const o of [this.clouds, this.rocks, this.sea, ...this.extra]) {
-      if (!o) continue;
-      o.removeFromParent();
-      o.geometry.dispose();
-    }
-    void this.scene;
-  }
+  dispose(): void { disposeOwned(this.sea, ...this.extra, ...this.layers.map(l => l.batch)); }
 }

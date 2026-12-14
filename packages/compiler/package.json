@@ -3,7 +3,7 @@
   "version": "0.2.0",
   "private": true,
   "type": "module",
-  "exports": "./index.mjs",
+  "exports": { ".": "./index.mjs", "./runtime": "./runtime.mjs" },
   "dependencies": {
     "@ningine/core": "0.2.0",
     "ajv": "8.20.0",

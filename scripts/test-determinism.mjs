@@ -7,24 +7,15 @@
 // 内部用法：`<node|bun> scripts/test-determinism.mjs --run` 在当前运行时里跑一遍并打印结果。
 
 import { spawnSync } from 'node:child_process';
-import { readFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-
-const self = fileURLToPath(import.meta.url);
-const testDir = join(dirname(self), '../dist/test');
-
-const { GOLDEN, runDeterminism } = await import(pathToFileURL(join(testDir, 'determinism.mjs')).href);
+import { fileURLToPath } from 'node:url';
+import { GOLDEN, runDeterminism } from '../dist/test/determinism.mjs';
+import { instantiate } from './test-wasm.mjs';
 
 if (process.argv.includes('--run')) {
-  // 这十来行相当于“测试用的平台”：从文件读 wasm 并实例化
-  const result = await runDeterminism(async (imports) => {
-    const bytes = await readFile(join(testDir, 'rapier_wasm3d_bg.wasm'));
-    const { instance } = await WebAssembly.instantiate(bytes, imports);
-    return instance.exports;
-  });
+  const result = await runDeterminism(instantiate);
   console.log(result.lines.join('\n'));
 } else {
+  const self = fileURLToPath(import.meta.url);
   const runtimes = [
     { name: 'node', command: process.execPath, versionArgs: ['--version'] },
     { name: 'bun', command: 'bun', versionArgs: ['--version'] },

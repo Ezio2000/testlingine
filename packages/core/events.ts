@@ -3,7 +3,7 @@
 //
 // 事件有两个来源：
 //   - 规律用 ctx.emit() 发出的。规律不知道物体，所以这类事件只带点编号，object 为 -1。
-//   - sim 自己发出的：点被移除、物体被移除、物体拆开。见下面三个常量。
+//   - sim 自己发出的：物体生成、点被移除、物体被移除、物体拆开。见下面的常量。
 //
 // 一次移除里的顺序固定：先是每个点的 POINT_REMOVED（点编号升序），
 // 再是 OBJECT_REMOVED（物体编号升序），最后是 OBJECT_SPLIT（新物体编号升序）。
@@ -20,7 +20,21 @@ export const OBJECT_REMOVED = 'object-removed';
  */
 export const OBJECT_SPLIT = 'object-split';
 
+/** spawn 命令执行成功。points 独立于物体当前的点表。 */
+export const OBJECT_SPAWNED = 'object-spawned';
+
+/** 订阅的永久效果已提交。point 为来源，other 为目标，modifier 为规律名。 */
+export const MODIFIER_APPLIED = 'modifier-applied';
+
 export interface SimEvent {
+  readonly modifier?: string;
+  /** spawn 命令的关联编号与生成时的部位快照（按描述顺序）。 */
+  readonly requestId?: number;
+  /** 可选的宿主标记，原样随生成回执返回并保存在命令日志中。 */
+  readonly label?: string;
+  readonly points?: readonly number[];
+  /** 移除时的世界坐标。点取形状中心，物体取刚体原点。 */
+  readonly position?: readonly [number, number, number];
   /** 发生时已经走完的物理步数 */
   readonly tick: number;
   /** 事件种类。规律发出的由规律自己定义；sim 发出的见上面的常量。 */
@@ -33,18 +47,4 @@ export interface SimEvent {
   readonly other: number;
   /** 附带的数值，含义由事件种类决定 */
   readonly value: number;
-}
-
-export type EventList = SimEvent[];
-
-export function createEventList(): EventList {
-  return [];
-}
-
-export function pushEvent(list: EventList, event: SimEvent): void {
-  list.push(event);
-}
-
-export function clearEventList(list: EventList): void {
-  list.length = 0;
 }

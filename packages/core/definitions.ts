@@ -55,7 +55,7 @@ export interface Definitions {
 export interface CompiledProject {
   version: 2;
   definitions: Definitions;
-  prefabs: Record<string, ObjectDesc>;
+  prefabs: Record<string, ObjectDesc & { readonly parts: Readonly<Record<string, number>> }>;
   scenes: SceneData[];
   presentation: {
     colors: string[];

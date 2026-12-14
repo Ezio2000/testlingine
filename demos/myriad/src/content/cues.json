@@ -1,0 +1,22 @@
+{
+  "devoured": {"burst": "devoured"},
+  "split": {"burst": "split", "sound": "crack"},
+  "spawn": {"burst": "spawn", "sound": "spawn"},
+  "fuse": {"burst": "fuse", "sound": "ignite", "light": [0.8, "#ffa040", 12, 4, 0.5]},
+  "roll": {"burst": "roll", "sound": "crack"},
+  "ignite": {"burst": "ignite", "sound": "ignite"},
+  "freeze": {"burst": "freeze", "sound": "freeze"},
+  "heartHit": {"sound": "heart", "shake": 0.45, "ring": [0.1, 2.4, 0.5, "#ff5060"], "light": [1.4, "#ff4050", 20, 7, 0.4]},
+  "splash": {"sound": "splash", "ring": [0.03, 1.2, 0.6, "#bfe8ff"], "burst": "splash"},
+  "lava": {"sound": "splash", "ring": [0.03, 1.2, 0.6, "#ff6020"], "burst": "lava"},
+  "gust": {"sound": "gust", "shake": 0.08},
+  "kill": {"sound": "kill"},
+  "launch": {"sound": "spring", "burst": "launch"},
+  "pull": {"sound": "hum", "light": [1.2, "#a060ff", 18, 6, 0.5]},
+  "beacon": {"sound": "meteor", "burst": "beacon", "light": [1, "#ffd080", 40, 10, 0.6], "flash": 0.3},
+  "arc": {"sound": "zap", "light": [0, "#8ad0ff", 25, 8, 0.25]},
+  "lightning": {"sound": "zap", "burst": "lightning", "light": [3, "#bfe0ff", 90, 16, 0.35], "flash": 0.45, "shake": 0.4},
+  "flash": {"burst": "flash", "sound": "boom", "light": [0.4, "#ffb060", 25, 6, 0.25], "shake": 0.12},
+  "spark": {"burst": "spark", "sound": "twang"},
+  "flame": {"sound": "whoosh"}
+}

@@ -1,0 +1,10 @@
+{
+  "$schema": "../../../../../packages/compiler/schemas/project.json",
+  "entity": {
+    "abstract": true,
+    "kind": "tool",
+    "body": {"anchor": "a_base"},
+    "gameplay": {"mode": "place", "turns": true},
+    "appearance": {"preview": {"a_base": false}}
+  }
+}

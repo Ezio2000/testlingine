@@ -8,7 +8,7 @@
 //   dist/test/  测试包：determinism.mjs + simTest.mjs + rapier_wasm3d_bg.wasm
 
 import { watch } from 'node:fs';
-import { copyFile, mkdir, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
@@ -95,7 +95,8 @@ async function web() {
   const index = process.argv.indexOf('--project');
   const directory = index === -1 ? 'demos/elements' : process.argv[index + 1];
   if (!directory) throw new Error('--project 需要目录');
-  const out = join(root, 'dist/web');
+  const custom = process.argv.includes('--custom-renderer');
+  const out = join(root, custom ? 'dist/custom-renderer' : 'dist/web');
   async function compile() {
     const data = compileProject(readProject(directory));
     console.log(directory, '✓', data.scenes.map(s => s.name).join(', '));
@@ -105,10 +106,15 @@ async function web() {
   }
   await compile();
   if (process.argv.includes('--validate')) return;
-  await copyFile(join(root, 'packages/browser/index.html'), join(out, 'index.html'));
+  const options = custom ? {
+    ...common, entryPoints: { main: join(root, 'examples/custom-renderer.ts') },
+    nodePaths: [join(root, 'demos/myriad/vendor/node_modules')], outdir: out, platform: 'browser',
+  } : webOptions;
+  const html = custom ? 'examples/custom-renderer.html' : 'packages/browser/index.html';
+  await copyFile(join(root, html), join(out, 'index.html'));
   await copyFile(join(rapierDir, WASM_FILE), join(out, WASM_FILE));
-  if (!process.argv.includes('--serve')) return esbuild.build(webOptions);
-  const context = await esbuild.context(webOptions);
+  if (!process.argv.includes('--serve')) return esbuild.build(options);
+  const context = await esbuild.context(options);
   await context.watch();
   let timer;
   watch(directory, { recursive: true }, (_, path) => {
@@ -122,16 +128,32 @@ async function web() {
 
 if (process.argv.includes('--test')) {
   await bundle('dist/test', testOptions);
+} else if (process.argv.includes('--presets')) {
+  const dir = join(root, 'presets');
+  const { exports } = JSON.parse(await readFile(join(dir, 'package.json'), 'utf8'));
+  await esbuild.build({
+    ...common, plugins: [], splitting: true, platform: 'neutral',
+    entryPoints: Object.fromEntries(Object.entries(exports).map(([key, path]) => [key.slice(2), join(dir, path)])),
+    outdir: join(root, 'dist/presets'), outExtension: { '.js': '.mjs' },
+    external: ['three', '@ningine/game', '@ningine/renderer-three'],
+  });
+} else if (process.argv.includes('--navigation') || process.argv.includes('--renderer-three')) {
+  const pkg = process.argv.includes('--navigation') ? 'navigation' : 'renderer-three';
+  await esbuild.build({
+    ...common, plugins: [], entryPoints: [join(root, 'packages', pkg, 'index.ts')],
+    outfile: join(root, 'dist', pkg, 'index.mjs'), platform: 'neutral',
+    external: ['three'],
+  });
 } else if (process.argv.includes('--renderer-webgl')) {
   await esbuild.build({
     ...common, plugins: [], entryPoints: [rendererEntry],
     outfile: join(root, 'dist/web/renderer-webgl.js'), platform: 'browser',
   });
-} else if (process.argv.includes('--core') || process.argv.includes('--player')) {
-  const player = process.argv.includes('--player');
-  const dir = player ? 'dist/player' : 'dist/core';
+} else if (['--core', '--player', '--game'].some(flag => process.argv.includes(flag))) {
+  const pkg = process.argv.includes('--player') ? 'player' : process.argv.includes('--game') ? 'game' : 'core';
+  const dir = 'dist/' + pkg;
   await bundle(dir, {
-    ...common, entryPoints: [join(root, player ? 'packages/player/run.ts' : 'packages/core/index.ts')],
+    ...common, entryPoints: [join(root, 'packages', pkg, pkg === 'player' ? 'run.ts' : 'index.ts')],
     outfile: join(root, dir, 'index.mjs'), platform: 'neutral', mainFields: ['module', 'main'],
   });
 } else {

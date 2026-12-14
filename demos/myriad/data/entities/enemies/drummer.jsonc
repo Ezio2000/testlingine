@@ -1,0 +1,31 @@
+{
+  // 通过材料规律给附近的敌人加速。
+  "$schema": "../../../../../packages/compiler/schemas/project.json",
+  "entity": {
+    "order": 8,
+    "extends": "hop",
+    "body": {"prefab": "Drummer"},
+    "behavior": {"speed": 1.6},
+    "gameplay": {"reward": 4.5, "large": true},
+    "appearance": {
+      "base": "goblinBody",
+      "glow": "#ffb070",
+      "palette": {"skin": "#b8703c", "iris": "#1a1a3a", "belt": "#3a5a8a"},
+      "parts": [
+        {"shape": "cylinder", "args": [0.42, 0.42, 0.38, 14], "rotation": [1.5707963267948966, 0, 0], "position": [0, -0.05, 0.75], "color": "#c84a3a"},
+        {"shape": "cylinder", "args": [0.43, 0.43, 0.04, 14], "rotation": [1.5707963267948966, 0, 0], "position": [0, -0.05, 0.95], "color": "#f0e0c0"},
+        {"shape": "torus", "args": [0.62, 0.07, 6, 16], "rotation": [1.5707963267948966, 0, 0], "position": [0, 1, 0.1], "color": "#e0b040"}
+      ]
+    }
+  },
+  "prefabs": {
+    "Drummer": {
+      "points": {
+        "body": {"attributes": {"JumpHeight": 0.3, "MoveInterval": 0.5}, "material": "DrummerHide", "position": [0, 0, 0], "shape": {"kind": "sphere", "radius": 0.34}}
+      }
+    }
+  },
+  "materials": {
+    "DrummerHide": {"traits": {"Creature": {"Health": 70, "Speed": 0.9, "Power": 4}, "Tinder": {"Ignition": 220, "Fuel": 3, "BurnRate": 1}}, "tags": ["Drummer"]}
+  }
+}

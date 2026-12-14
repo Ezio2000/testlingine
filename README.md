@@ -2,6 +2,19 @@
 
 用 JSONC 定义部位点、材料、特性和行为的 3D 确定性模拟引擎。修改数据即可组合已有的选择器、条件和效果。添加新的底层操作需要扩展引擎。
 
+## 写游戏
+
+先读 [AI 开发指南](AGENTS.md) 和 [火炬示例](examples/torches.mjs)。执行 `npm ci` 后可以直接试运行。
+
+```bash
+npm run example
+npm run validate -- --project demos/elements
+npm run --silent simulate -- --scene Torches --steps 60 --observe HeatRadiation
+npm run test:game
+```
+
+`simulate` 默认执行项目首场景 600 个物理步。支持多次传入 `--observe 规律名`，也可用 `--expect-hash` 校验输出。输出包含场景、步数、哈希、存活物体数和事件计数。自定义游戏循环可用 `npm run build:game` 构建独立的 ESM 和 WASM。
+
 ## 运行
 
 使用 Node 22 或更高版本、npm。测试还需要 Bun。
@@ -27,6 +40,9 @@ npm run build -- --project demos/elements
 npm run build:core
 npm run build:player
 npm run build:renderer-webgl
+npm run build:navigation
+npm run build:renderer-three
+npm run build:presets
 ```
 
 前三个项目命令（dev、validate、build）省略项目参数时默认加载 demos/elements。网页输出到 dist/web/，可部署到静态 HTTP 服务器。独立核心和播放器分别输出到 `dist/core/`、`dist/player/`，各自包含 ESM 和 Rapier WASM。可用 `build:renderer-webgl` 单独生成 `dist/web/renderer-webgl.js`。网页通过 import map 加载这个模块，部署时请一并更新 HTML 和脚本。
@@ -43,7 +59,9 @@ npm run build:renderer-webgl
 | modifiers | 全局声明每次规律步的条件、目标和效果。 |
 | traits | 组合属性默认值和标签。特性之间不嵌套。 |
 | materials | 组合特性、指定特性参数、设置材料自身的属性和标签。 |
-| prefabs | 定义命名部位点、材料、形状和无向连接。部位点也可以带特性。 |
+| prefabs | 定义命名部位点、材料、形状和无向连接。部位点可以带特性，预制体可用 `extends` 复用已有结构。 |
+| entity | 每个文件定义一个实体，文件名去掉 `.jsonc` 即为全局 ID。支持抽象模板、继承、属性覆盖、组件、控制器和表现配置。 |
+| resources | 按组存放具名资源，宿主解释各组的结构和引用。 |
 | scenes | 用有序数组放置预制体实例，用 `overrides` 覆盖单个部位的属性。 |
 | defaultScene | 可选的首个场景名，省略时按名称排序。 |
 | presentation | 材料颜色和有序的条件样式，优先使用首个匹配的样式。 |
@@ -65,6 +83,8 @@ npm run build:renderer-webgl
 属性名只能使用英文字母、数字和下划线，首字符不能是数字。属性名和标签名不能与 `self`、`target` 或下列公式函数重名，区分大小写。
 
 声明 `"Temperature": { "default": 20 }` 后，所有点都有温度。声明 `"IgnitionTemperature": {}` 后，仅显式赋值的点具有燃点。可用 `{ "attribute": "IgnitionTemperature", "exists": true }` 判断存在性。缺失值在编译产物和查询接口中为 `null`，数值比较（包括 `!=`）不匹配，依赖缺失值或写向缺失属性的数值效果跳过。零是有效值。
+
+预制体的 `extends` 指向另一个预制体名。子项默认沿用父项的 `fixed`，按名称补充部位，遇到同名部位时整体替换。子项的连接追加到父项之后。编译器展开继承链再校验连接，拒绝未知父项、循环引用、无效或重复连接。参见 [Temple 和 Pagoda 共用前三层](demos/myriad/data/prefabs/landmarks.jsonc)。
 
 ### Modifier 语义
 
@@ -132,26 +152,206 @@ npm run build:renderer-webgl
 
 ## 包与接口
 
-采用 npm Workspaces。包之间使用公开入口，构建工具负责装配。
+采用 npm Workspaces。游戏可以直接调用 [引擎](packages)，也可以按需选择 [预设](presets)。预设只通过公开入口使用引擎。引擎包可以单独构建，源码与包清单均不得依赖预设或演示项目。
 
 | 包 | 职责 |
 | --- | --- |
 | @ningine/core | 无 DOM 的模拟内核、属性列、标签位集、命令、事件和回放。只有 physics.ts 接触 Rapier。 |
 | @ningine/compiler | Node 端通过 jsonc-parser 和 Ajv 校验并解析引用，生成可序列化的 CompiledProject。 |
-| @ningine/player | 固定步长驱动、性能统计、呈现条件和点选响应。仅依赖 core，无 DOM 或图形依赖。 |
+| @ningine/game | 按名称读取定义和状态，装配实体，调度系统，推进模拟和回放。依赖 core 和编译器的纯数据 runtime。 |
+| @ningine/player | 帧调度、性能统计、呈现条件和点选响应。依赖 core 和 game/clock，无 DOM 或图形依赖。 |
+| @ningine/navigation | 独立的多层格网与加权流场，无物理、画面或游戏数据依赖。 |
+| @ningine/renderer-three | 可选的 Three.js 舞台、相机、插值、实例批次、纹理、区块和粒子工具。 |
 | @ningine/renderer-webgl | 拥有画布、OGL 资源、相机、尺寸适配和点选。仅从 player 和 core 导入类型。 |
-| @ningine/browser | 浏览器入口、WASM 加载、帧调度、错误展示及渲染器装配。 |
+| @ningine/browser | 浏览器入口、WASM 加载、帧调度、错误展示及渲染器装配。独立子路径提供资源下载和 Web Audio 合成。 |
+| @ningine/presets | 通过九个子路径分别导入行为、材质、地形、植被、造型、特效、光照、控制和音频。 |
 | @ningine/elements | 独立演示项目，只有包元数据与 JSONC。 |
 
 `compileProject(readProject(directory))` 返回版本、模拟定义、预制体、场景和表现数据。宿主先用 `initPhysics(instantiate)` 注入 WASM 加载器，随后调用 `createSim(project.definitions)` 和 `loadScene(sim, project.scenes[0])`。使用 `stepSim(sim)` 推进一步，通过 `viewOf(sim)` 只读查询。读取事件后调用 `clearEvents(sim)`，结束时用 `destroySim(sim)` 释放 WASM 内存。编译产物在模拟期间按只读数据使用。
 
 - 属性 ID 是 definitions.attributes 的下标，标签 ID 是 definitions.tags 的下标。通过 `view.hasAttribute(point, id)`、`view.baseAttribute(point, id)`、`view.attribute(point, id)` 和 `view.hasTag(point, id)` 查询存在性、基础值、生效值和标签。运行中生成物体也会初始化所有属性和标签。
+- 编译器的 `generateTypes(project)` 返回属性和标签名称的 TypeScript 联合类型源码。`project.prefabs[name].parts` 将部位名映射到局部下标。浏览器可从 `@ningine/compiler/runtime` 导入 `instantiatePrefab(project, name, { position, rotation, overrides })`。覆盖键写成 `部位名.属性名`，未知名称、非有限值和越界值会报错。可选的 `perPoint(point, index)` 返回 `{ attributes, addTags }`，在具名覆盖前应用。
+- 视图的 `objectFixed(id)` 和 `objectMass(id)` 返回固定标记和刚体质量。`objectVelocity(id, out)`、`objectAngularVelocity(id, out)`、`objectCenterOfMass(id, out)` 依次查询世界坐标中的重心线速度、角速度和重心，写入调用者提供的三个数。失效编号返回 false、0 或零向量。`nearby(point, radius, out)` 按点编号升序将球内其他存活点写入 Int32Array，包含边界，返回实际写入数。
+- `spawn` 可携带安全整数 `requestId`、字符串 `label` 和世界线速度 `velocity: [vx, vy, vz]`。每条命令产生一条 `OBJECT_SPAWNED` 事件，含 requestId、label、object 和生成时的 points 快照。场景加载和拆分不发该事件。`POINT_REMOVED` 与 `OBJECT_REMOVED` 的 position 分别是形状中心和刚体原点的最后世界坐标。
+- `{ type: 'setAttribute', point, attribute, value }` 通过命令日志回放，沿用原生规律的基础值写入语义。值按属性范围限制，发生变化后唤醒该点，临时修正在规律步重算。已移除的点和缺失属性跳过，非法属性编号、非有限数值报错。
+- 通过 `createSim(definitions, { observeModifiers: ['HeatRadiation'] })` 订阅永久效果。读取 `view.events` 里的 `MODIFIER_APPLIED`，`modifier` 为规律名，`point` 为来源，`other` 为目标。每步按规律、来源、目标去重。订阅只影响事件，不参与模拟指纹。未知规律和仅含临时修正的规律会在创建时报错。
+- 基础值或标签有净变化时报告最终写入来源。Set 覆盖之前的贡献，后续非零加减保留各自来源，标签取最后一次写入。若目标同批移除，仅报告申请移除的规律，在 `POINT_REMOVED` 前发出。临时修正后的最终属性值请用 `onAttributeChange` 观察。
+- `createSim` 的 `onTagChange(point, id, present)` 在规律步移除和拆分后通知存活点的最终标签变化，包含更换材料，每点每标签至多一次。初始标签可在场景加载或生成后从视图读取。
 - 可向 createSim 传入 `onShapeReady(point, read)` 和 `onAttributeChange(point, id, value)`。创建或拆分重建碰撞体时用 `read(id)` 初始化，之后只在规律步末通知最终生效值变化，每点每属性至多一次。当前 Friction 示例没有绑定 Rapier 摩擦。
 - 连续三维坐标，Y 轴向上。每个物体是一个刚体，每个部位点是一个碰撞形状。盒子参数为半边长，旋转用单位四元数。连接是逻辑关系，不要求形状接触。
-- 外部用 enqueueCommand 发送 impulse、spawn 或 remove。每个物理步先按队列顺序执行命令，再执行物理。到达规律步后运行已注册的原生规律和数据 Modifier。原生规律主要供测试夹具使用，立即写入。数据规律延迟提交。
+- 外部用 enqueueCommand 发送 impulse、spawn、setAttribute 或 remove。每个物理步先按队列顺序执行命令，再执行物理。到达规律步后运行已注册的原生规律和数据 Modifier。原生规律主要供测试夹具使用，立即写入。数据规律延迟提交。
 - 同批点按编号排序去重移除，再按物体编号处理消失与拆分。保留最小点编号的一块沿用原物体，其余按最小点编号分配新物体，角速度不变，线速度按新重心换算。点和物体编号不回收。事件顺序为 POINT_REMOVED、OBJECT_REMOVED、OBJECT_SPLIT。
 - 命令日志可 JSON 往返。replay 在第一步之前检查场景名、初始状态、模拟定义及执行版本指纹、Rapier 版本。颜色和取景框不参与校验。使用原生规律时需自行按同一顺序注册。执行指纹包含 StrictMath 版本，0.1 日志不能直接回放。
 - 构建时 esbuild 用转发模块替换 Rapier 的 WASM 导入，运行平台提供 performance.now 和 WebAssembly。升级 Rapier 时要复核胶水模块与确定性结果。
+
+### 用 Game 开发游戏
+
+下面的例子沿用 [火炬示例](examples/torches.mjs) 的 WASM 初始化和已编译的 `data`，可在同一个进程里构建场景、模拟和回放。
+
+```ts
+import { Game, Project, SceneBuilder, runSteps } from '@ningine/game';
+
+const project = new Project(data);
+const builder = new SceneBuilder(project);
+builder.box('Stone', { position: [0, -0.5, 0], halfExtents: [4, 0.5, 4], fixed: true });
+const torch = builder.prefab('Torch', { position: [0, 0, 0] });
+const scene = builder.build('Garden');
+const game = new Game(project, { scene, trackPoints: true });
+try {
+  const heat = game.watchPoints({ attributes: ['Temperature'], tags: [], writes: true });
+  game.setAttribute(torch.part('head'), 'Temperature', 500);
+  runSteps(game, 60, {
+    afterStep() {
+      for (const p of heat.pending) {
+        if (game.view.pointAlive[p]) console.log(p, game.attribute(p, 'Temperature'));
+      }
+      heat.pending.clear();
+    },
+  });
+  heat.dispose();
+
+  const record = game.captureReplay();
+  const copy = new Game(project, { scene, replay: record.log });
+  try {
+    runSteps(copy, record.tick);
+    if (!copy.verifyReplay(record)) throw new Error('回放不一致');
+  } finally { copy.destroy(); }
+} finally { game.destroy(); }
+```
+
+- [场景](packages/game/scene.ts) 按追加顺序分配初始编号。可用 `project.createPoint` 和 `gridConnections` 组合物体，或直接调用 `add`、`box`、`sphere`、`prefab`。盒子使用半边长。默认根据旋转后的形状计算包围盒，空场景需显式给出边界。构建后将物体描述当作只读数据使用。
+- [预制体实例](packages/game/instance.ts) 用 `game.instance(spawnEvent, prefabName)` 或生成时的点列表绑定。调用者提供匹配的预制体名。`part(name)` 保留原点编号，`objectOf(name)` 跟随拆分，移除后返回 null。
+- [变化订阅](packages/game/changes.ts) 需要 `trackPoints: true`。每个订阅单独收集存活点初值、生成、拆分、移除及规律步净变化。省略属性或标签过滤器表示全选，空数组表示忽略。显示层可选 `writes: true`，外部命令写入后和本轮规律结算时都会提示重读。`pending` 只表示需要刷新，消费后调用 `clear()`。用 `new PointSet(game, predicate, filter).points` 按需维护匹配集合，过滤器须覆盖判断所需的全部字段。换局时调用订阅的 `dispose()`。
+- [查询](packages/game/query.ts) 支持 `game.query.nearby(pointOrXYZ, radius)`、`box(center, halfExtents)`、`cylinder(center, radius, halfHeight)`、`nearest(center, radius, accept?)`。按形状中心判断，包含边界，点编号升序，传入来源点时排除自身。迭代中不要步进。`dynamicWithin` 按动态刚体原点筛选，`groundAt(x, z, from, depth)` 返回射线命中高度或 null。`changeVelocity` 按当前质量把速度增量换成普通冲量命令。
+- [时间](packages/game/clock.ts) 由宿主提供。默认以秒调用 `clock.advance(dt * speed, step, maxSteps, remaining)`，回放时传入剩余步数。追帧超过上限后按构造时指定的余量比例保留时间，抵达末尾时 `clock.alpha` 为 1。渲染器挂载时用 `game.setInterpolation(true)` 开启变换历史，卸载时关闭。无头运行默认不复制。`ticks` 按秒四舍五入，`intervalTicks` 至少为一步，`TickQueue` 同步数按加入顺序取出。游戏自己选择定时任务和种子，`Rng` 的玩法和表现序列可分别创建。
+- [无头运行](packages/game/headless.ts) 也可传入自定义的 `Session`。每次步进前检查 `until`，步进后立即调用 `afterStep`，可选 `now` 只测量步进耗时。宿主负责释放资源。回放记录包含命令日志、终止步和模拟哈希，另存玩法所需的初始布置等数据。跳过规律的 `settle()` 沙盘不支持导出回放。
+
+### 从实体源文件编译
+
+[编译器](packages/compiler/entities.mjs) 递归发现含 `entity` 的 JSONC 文件。专属的 `prefabs`、`materials` 和 `resources` 可以和实体写在一个文件中，其他实体也能按名称复用。`compileContent(readProject(directory))` 返回以下字段。
+
+| 字段 | 内容 |
+| --- | --- |
+| `project` | 与 `compileProject` 相同的项目数据。实体的行为和外观、具名扩展资源、源码位置均留在模拟项目之外。 |
+| `entities` | 具体实体按 `order` 升序排列，未指定的排在最后，同序按 ID 排列。每项含 `id`、`kind`、`order`、`logic`、`appearance` 和 `feedback`。 |
+| `resources` | 以组名、资源名索引的原始数据。同组同名会报错。 |
+| `inspect(id)` | 展开后的定义、继承链、字段来源及命名部位的初值。初值包含实体覆盖，运行时的关卡倍率和命令另行计算。 |
+| `resourceSource(group, name)` | 资源的文件、行号和列号。未知资源返回 `undefined`。 |
+
+`entity.extends` 引用另一实体的 ID。`abstract: true` 仅定义模板。`abstract` 和 `order` 只对本文件有效。其余字段按对象递归合并，数组整体替换，允许为 null 的可选字段可以用 null 清除。具体实体必须有 `kind`、`body.prefab`、`body.anchor`。同一继承链保持相同的 `kind`。实体继承与物理预制体的 `extends` 各自独立。
+
+`body`、`behavior` 和 `gameplay` 展开到同一份 `logic`，跨区同名字段会报错。游戏按类型把这些记录交给 `EntityCatalog`，单独解析 `appearance` 和 `feedback`。编译器负责结构、继承和物理引用。宿主负责组件注册、资源引用、特有字段和生成目标。参见 [Myriad 的实体装配](demos/myriad/README.md#实体装配)。
+
+### 装配实体与调度行为
+
+[EntityCatalog](packages/game/entities.ts) 在载入项目时按声明顺序检查 `requires`、调用 `validate(plan)`，并为每种定义编好各阶段的共享函数列表。同一个 `Project` 的多局游戏可复用目录。每局的 `game.entities` 独立管理锚点、部位归属和组件数据。
+
+以下代码沿用火炬示例中的 `data` 和物理初始化。所有灯共享一份 `sync` 实现，每盏灯的灯头归属保存在自己的数据行。
+
+```ts
+import { ComponentData, EntityCatalog, Game, Project, type EntityDefinition } from '@ningine/game';
+
+const project = new Project(data);
+const head = new ComponentData(() => ({ body: null as number | null }));
+const lamps = new EntityCatalog<undefined, EntityDefinition, number>(project, {
+  lamp: { prefab: 'Torch', anchor: 'base', overrides: { 'head.Temperature': 500 }, components: ['watch'] },
+}, {
+  components: {
+    watch: {
+      columns: [head],
+      sync(_context, entity) {
+        entity.get(head).body = entity.instance.objectOf('head');
+      },
+    },
+  },
+});
+const game = new Game(project, { scene: 'Torches' });
+try {
+  const live = lamps.attach(game, undefined, { create: (_, entity) => entity.point });
+  game.spawn(lamps.get('lamp').instantiate({ position: [1.1, 0, 0] }), { label: 'lamp' });
+  game.step();
+  const heads = game.entities.column(head);
+  for (const base of live.keys()) console.log(base, heads.get(base)?.body);
+} finally { game.destroy(); }
+```
+
+**身份和数据归属**
+
+- `plan.root` 是锚点描述，`plan.initialValue(attribute, part?)` 读取变体初值。实例化时依次应用实体 `overrides`、单次 `perPoint` 和单次 `overrides`。模拟属性、标签和物理变换以当前 `game.view` 为准。
+- `attach` 按生成回执的 `label` 查找定义。多个目录应分别用 `identify(event)` 筛选自己的回执，返回 `undefined` 跳过。每个点只能绑定一次。返回的只读 Map 以锚点为键，按生成顺序保存该目录的存活状态。用 `game.entities.part(point)` 跨目录查询实体 ID 和局部部位序号。拆分后仍用 `instance.objectOf` 查询实时刚体。
+- `ComponentData` 对象本身标识数据列。注册表的 `columns` 适用于整类实体，组件和控制器的 `columns` 只分配给装配了它们的实例。同一列声明多次只创建一行。工厂 `(entity, spawn) => value` 应为可变数据返回新对象。`entity.get(key)` 读取本实体的行，未分配时抛错。用 `game.entities.column(key)` 获取按锚点索引的只读 Map，支持按列遍历。Map 中的行由所属系统更新。
+
+**调度与生命周期**
+
+[Game.use](packages/game/index.ts) 注册时将系统加入对应阶段，按注册顺序执行。单个目录按实体生成顺序推进，每个实体内部按组件声明顺序执行。影响命令和随机数的操作保持原有顺序。
+
+| 阶段 | 行为 |
+| --- | --- |
+| 生成回执 | 分配列，调用绑定的 `create(context, entity, spawn)`，再依次调用组件和控制器的 `init(context, entity, state, spawn)`。全部成功后登记存活状态。失败时逆序释放已初始化的行为，删除本次分配的行，报告实体和失败环节。 |
+| 实战 `before` | `active(context)` 允许时执行 `update(context, entity, state, tick)`。若有控制器，先执行控制器，只有返回 `true` 才继续本步的组件组合。 |
+| 模拟及 `event` | 模拟内核负责物理和规律。按事件顺序分发 `split` 与 `removed`，末参数为事件。锚点移除时先撤销存活登记和部位关联，通知移除后逆序释放。 |
+| `after` | 调用 `sync(context, entity, state, tick, rule)` 刷新派生状态。 |
+| 回放 | 用录制命令代替 `before`，照常分发事件并同步。随后按需调用 `replay(context, entity, state, tick)` 还原表现或控制阶段。命令日志不保存自定义列。 |
+| 沙盘与销毁 | `settle` 只分发事件。销毁游戏时逆注册顺序清理系统，目录内逆生成顺序清理存活实例。`dispose(context, entity, state)` 仍可读取数据行，随后清除该行。 |
+
+**从旧版行为接口迁移**
+
+JSONC 的组件名称和控制器引用保持不变。TypeScript 或 JavaScript 扩展需要迁移。将旧 `mount` 返回对象上的方法直接写在组件定义上，把闭包内的可变状态移入 `ComponentData`。共享函数使用显式参数获取实例数据。配置通过 `entity.plan.data` 读取，生成事件仅传给数据工厂、`create` 和 `init`。控制器原先调用 `run()` 的分支改为返回 `true`，每步最多执行一次组合，需要观察执行结果时使用 `sync`。
+
+### 可选导航和 Three.js 渲染
+
+[Navigation](packages/navigation/index.ts) 接受宽度、深度、表面数组、可选静态障碍、爬升与下落限制和净空高度。同一个 x/z 格可以有多层。用 `setGoals` 选终点，调用 `solve((node, bottom, top, weight) => cost)` 计算流场，代价为非负数，null 表示禁行。动态障碍先 `resetObstacles()` 再 `addObstacle(...)`。改变目标或障碍后需重新求解。读取 `next`、`dist` 或 `route`。默认按平面距离计费，`locate` 选择距脚底最近的有效格心。`route(x, z, y)` 中的 y 是脚底高度。可以用 `edgeCost(distance, rise)` 自定义爬坡代价，用 `locateScore(horizontal, above, sameCell)` 自定义落脚层，返回 Infinity 排除候选。参考 [Myriad 的通行策略](demos/myriad/src/game/navigation.ts)。
+
+**从最小示例开始。** 运行 `npm run example` 可单独验证无界面的模拟。要给同一场景加画面，参考 [自定义火炬渲染](examples/custom-renderer.ts)。示例直接用 `MeshBasicMaterial` 表示冷热，点击「推进 1 秒」可看到第二支火炬变色，60 步时哈希为 `54f00791`。仓库内可以复用 Myriad 的 Three.js 安装。
+
+```bash
+npm ci --prefix demos/myriad/vendor
+npm run example:three
+```
+
+[Three.js 组件](packages/renderer-three/index.ts) 只在类型层面引用 Game。渲染器通过 `view.transformStride` 读取每个物体在 `view.transforms` 中所占的长度。插值只需 `Poses`，实例绘制只需 `PartSource`。可以传入 Game，或由宿主实现[独立数据源](demos/myriad/src/present.ts)。
+
+- `RenderStage` 创建场景、相机和渲染器。调用 `resize(width, height, pixelRatio)` 和 `draw(dt)` 即可直绘。按需用 `postprocess()` 添加后处理。舞台的 `dispose()` 释放渲染器、后处理和自建环境贴图，宿主负责自己加入场景的对象。对独占的网格子树可调用 `disposeOwned`，一次调用中共享的几何体、材质只释放一次，贴图需要显式传入。
+- `OrbitCamera` 负责取景、平移、旋转、缩放和射线。`CanvasInput` 跟踪指针、双指变换和键盘，派生类映射动作。销毁时调用 `dispose()` 解绑事件。
+- `PartMeshes` 由调用方提供几何体和材质工厂。`sync(game, alpha, keyOf)` 缓存每个部位的外观键，返回 null 跳过，换局或改变映射后调用 `rebind()`。批次释放几何体副本及工厂创建的材质，原几何体由宿主释放。`PointBatch` 支持逐帧 `add` 和 `finish`，材质归调用者。
+- `bakeTextures` 接收片元着色器、颜色附件和逐层参数。`standardSurface` 把自定义采样接入标准材质的光照和阴影。`PointTexture` 的子类自行选择每点像素数和编码方式。通过 `subscribe(updates)` 绑定一份独占的 `PointUpdates`，可由 `game.watchPoints(filter)` 提供。换绑或销毁纹理时释放上一份订阅。
+- `ChunkMeshes` 把多次 `invalidate` 合并成一次 `flush`。`GridMeshes` 跟踪支撑点变化，`columnGeometry` 生成柱体的可见面，`tileGeometry` 生成水平格面，`scatter` 按密度和种子生成实例变换。
+- `ParticlePool` 管理粒子寿命、运动与批量绘制，类型编号由自定义片元着色器解释。`PointLights` 与 `RibbonBatch` 可独立使用。
+- 浏览器还可分别从 `@ningine/browser/assets` 导入 `fetchBuffer` 获取下载进度，从 `@ningine/browser/audio` 导入 `AudioSynth` 合成波形和噪声。在用户操作中调用 `start()`，把 `currentTime` 加上延迟秒数作为 `tone` 或 `noiseHit` 的首个参数。用 `playCue` 调度多层音效，用完调用 `dispose()`。
+
+渲染器的 `geometry.pieces` 支持按平移量 `copy` 复制或用 `pair` 左右成对放置。自定义三角面可用 `{ shape: 'triangles', vertices }`，每三个 xyz 顶点组成一个面。`geometry.paint` 写入顶点颜色和分组编号，`geometry.strip` 按截面宽度构造条带。`svgTexture` 先绘制底图，在图像就绪后重绘，调用方持有并释放纹理。`PointTexture` 的子类可用 `fadeChannel` 更新瞬时强度。
+
+### 选择预设
+
+行为预设可在无头模拟中使用，与画面及音频预设相互独立。按 `@ningine/presets/子路径` 导入，包根没有统一入口。参考 [Myriad 的画面装配](demos/myriad/src/render/view.ts)。
+
+| 子路径 | 提供的实现 |
+| --- | --- |
+| [behaviors](presets/behaviors) | `pursuit` 提供移动、脱困与追踪，`sensors`、`action` 和 `actuator` 提供目标选择、动作和实例状态 |
+| [materials](presets/materials) | `surfaceBaker`、22 个具名配方、全集 `surfaces`、三平面采样和使用双像素状态的 `SurfaceMeshes` |
+| [terrain](presets/terrain) | `ColumnTerrain` 的分层表面与遮蔽，`FluidLayers` 的水、熔岩和冰 |
+| [vegetation](presets/vegetation) | `GrassField` 的草簇造型、风摆和状态响应 |
+| [geometry](presets/geometry) | 石块、树干、树冠和晶簇 |
+| [lighting](presets/lighting) | `Stage`、`StageTheme`、`detectQuality`，提供天空、光雾、阴影、泛光和调色 |
+| [effects](presets/effects) | `ParticleEffects`、`ParticleKind`、闪电、冲击波和闪光 |
+| [controls](presets/controls) | `CameraRig` 的俯视、跟随和震屏，`MapControls` 的键鼠、触摸与工具手势 |
+| [audio](presets/audio) | `AmbientSynth` 的环境声与配乐。在用户操作中调用 `start()`，用 `setMusic` 选择调式，每帧 `tick(dt)`，结束时 `dispose()` |
+
+按需选择配方时，直接导入需要的名称。还可以追加自己的 GLSL 配方，参考 [Myriad 的三个扩展配方](demos/myriad/src/render/texgen.ts)。
+
+```ts
+import { rock, snow, surfaceBaker } from '@ningine/presets/materials';
+
+const bake = surfaceBaker({ rock, snow });
+const atlas = bake(stage.renderer, [
+  ['Cliff', { recipe: 'rock', colors: ['#332e29', '#877764', '#b9a993'] }],
+  ['Cap', { recipe: 'snow', colors: ['#bfd0dd', '#e6f0ff', '#ffffff'] }],
+], 256);
+```
+
+`ColumnTerrain` 的 `side`、`cap` 使用 `atlas.index` 中的层号。初次和换局调用 `bind(view)`，支撑点移除时调用 `removed(point)`，再按帧 `sync(view)`。地表、草丛、液面和 `SurfaceMeshes` 共用[双像素状态布局](presets/materials/state.ts)，[游戏](demos/myriad/src/render/state.ts)负责把属性写入通道。所有使用者释放后调用 `atlas.dispose()`。
+
+独立 ESM 输出到 `dist/navigation/index.mjs`、`dist/renderer-three/index.mjs` 和 `dist/presets/<子路径>.mjs`。部署预设时保留共享分块。行为预设把 `@ningine/game` 留作外部依赖，使用独立 ESM 时将它解析到宿主使用的同一份 `dist/game/index.mjs`。浏览器可通过 import map 映射 `three`、`three/`（Three.js 0.187.0，含 examples/jsm）和 `@ningine/renderer-three`。音频预设可独立使用。
 
 ### 播放器与可拆卸渲染器
 
@@ -182,8 +382,11 @@ app.destroy();         // 停止调度并释放当前渲染器和模拟
 
 | 命令 | 检查 |
 | --- | --- |
-| npm test | 类型、包边界、模拟行为、回放、数据编译、演示与网页构建 |
-| npm run test:core | 独立构建核心，运行 41 项行为测试和 600 步 Node、Bun 确定性对照，无需演示、播放器或编译器 |
+| npm test | 类型、包边界、模拟行为、回放、数据编译、导航、演示与网页构建 |
+| npm run test:core | 独立构建核心，运行 43 项行为测试和 600 步 Node、Bun 确定性对照，无需演示、播放器或编译器 |
+| npm run test:game | 名称校验、命令、规律事件、标签通知、逐步回放和无头场景基准 |
+| npm run test:bundles | 用 esbuild 检查独立模拟、独立渲染、预设、自定义示例和 Myriad 的实际依赖与输出 |
+| npm run test:myriad | 独立检查 Myriad 类型、业务回归与网页构建，首次运行先安装 [渲染依赖](demos/myriad/README.md) |
 | npm run test:player | Node 和 Bun 上独立验证无图形运行、帧调度、渲染器替换、点选及资源释放 |
 | npm run test:content | 数据错误、纯数据信号传播、冲突、动态生成、3 个演示的状态和事件 |
 | npm run test:content:determinism | Node 和 Bun 上的演示基准 |

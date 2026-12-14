@@ -2,11 +2,8 @@
   "extends": "../../tsconfig.json",
   "compilerOptions": {
     "lib": ["ES2022", "ESNext.Disposable", "DOM", "DOM.Iterable"],
-    "types": [],
-    "paths": {
-      "three": ["./vendor/node_modules/@types/three/index.d.ts"],
-      "three/*": ["./vendor/node_modules/@types/three/*"]
-    }
+    "resolveJsonModule": true,
+    "types": []
   },
   "include": ["src", "../../packages/core/rapier-bg.d.ts"]
 }

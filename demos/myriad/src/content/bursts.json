@@ -1,0 +1,99 @@
+{
+  "devoured": [
+    {"kind": "Glow", "count": 14, "speed": 2, "life": 0.6, "size": 0.3, "start": "#a040ff", "end": "#ff4060", "additive": true}
+  ],
+  "split": [
+    {"kind": "Smoke", "count": 4, "speed": 0.6, "life": 1, "size": 0.25, "start": "#8a8070", "end": "#b0a898", "additive": false, "options": {"alpha": 0.5}},
+    {"kind": "Chip", "count": 6, "speed": 2.5, "life": 0.9, "size": 0.07, "start": "#5a4a3a", "end": "#3a2a1a", "additive": false, "options": {"grav": 10}}
+  ],
+  "spawn": [
+    {"kind": "Glow", "count": 12, "speed": 2.2, "life": 0.6, "size": 0.25, "start": "#c060ff", "end": "#4010a0", "additive": true, "options": {"drag": 3}}
+  ],
+  "fuse": [
+    {"kind": "Spark", "lift": 0.4, "count": 16, "speed": 2.6, "life": 0.5, "size": 0.05, "start": "#ffe0a0", "end": "#ff7a20", "additive": true, "options": {"up": 1.5, "stretch": 0.05}}
+  ],
+  "roll": [
+    {"kind": "Chip", "lift": -0.4, "count": 8, "speed": 2, "life": 0.7, "size": 0.07, "start": "#7a6a58", "end": "#4a3e32", "additive": false, "options": {"grav": 10, "up": 1.5}},
+    {"kind": "Smoke", "lift": -0.4, "count": 4, "speed": 0.8, "life": 1, "size": 0.3, "start": "#9a9080", "end": "#c0b8a8", "additive": false, "options": {"alpha": 0.4}}
+  ],
+  "ignite": [
+    {"kind": "Glow", "lift": 0.1, "count": 3, "speed": 1, "life": 0.4, "size": 0.25, "start": "#ffc060", "end": "#ff4010", "additive": true, "options": {"up": 1}}
+  ],
+  "freeze": [
+    {"kind": "Snow", "lift": 0.2, "count": 10, "speed": 1.4, "life": 0.9, "size": 0.09, "start": "#ffffff", "end": "#a8e8ff", "additive": true, "options": {"drag": 2}}
+  ],
+  "char": [
+    {"kind": "Smoke", "count": 6, "speed": 0.6, "life": 1.8, "size": 0.35, "start": "#2a2420", "end": "#4a4440", "additive": false, "options": {"up": 1, "alpha": 0.6}},
+    {"kind": "Glow", "count": 10, "speed": 1.6, "life": 1, "size": 0.07, "start": "#ffa040", "end": "#ff3a10", "additive": true, "options": {"up": 1.5, "grav": -0.5}}
+  ],
+  "wood": [
+    {"kind": "Chip", "count": 10, "speed": 3, "life": 1.1, "size": 0.09, "start": "#8a6a42", "end": "#5a4024", "additive": false, "options": {"grav": 11, "up": 2}}
+  ],
+  "ice": [
+    {"kind": "Star", "count": 10, "speed": 2, "life": 0.7, "size": 0.12, "start": "#ffffff", "end": "#9ae0ff", "additive": true},
+    {"kind": "Smoke", "count": 4, "speed": 0.5, "life": 1.5, "size": 0.3, "start": "#e8f4ff", "end": "#ffffff", "additive": false, "options": {"alpha": 0.35, "up": 0.4}}
+  ],
+  "water": [
+    {"kind": "Drop", "count": 30, "speed": 4.5, "life": 0.9, "size": 0.1, "start": "#e0f6ff", "end": "#6ac0f0", "additive": false, "options": {"grav": 12, "up": 2}}
+  ],
+  "stone": [
+    {"kind": "Chip", "count": 12, "speed": 2.5, "life": 1.2, "size": 0.1, "start": "#6a645c", "end": "#3a3630", "additive": false, "options": {"grav": 12, "up": 2}},
+    {"kind": "Smoke", "count": 5, "speed": 0.7, "life": 1.6, "size": 0.4, "start": "#8a8478", "end": "#b0a898", "additive": false, "options": {"alpha": 0.45}}
+  ],
+  "soil": [
+    {"kind": "Chip", "lift": 0.1, "count": 4, "speed": 2, "life": 0.8, "size": 0.08, "start": "#5a4a30", "end": "#3a2a18", "additive": false, "options": {"grav": 10, "up": 2}}
+  ],
+  "embers": [
+    {"kind": "Glow", "count": 8, "speed": 1.5, "life": 0.6, "size": 0.08, "start": "#ffb040", "end": "#ff3a10", "additive": true, "options": {"up": 1}}
+  ],
+  "signal": [
+    {"kind": "Star", "count": 18, "speed": 3, "life": 0.9, "size": 0.12, "start": "#ffffff", "end": "#ffd27a", "additive": true, "options": {"grav": 6}}
+  ],
+  "metal": [
+    {"kind": "Chip", "count": 10, "speed": 2.5, "life": 1.1, "size": 0.09, "start": "#6a645c", "end": "#3a3630", "additive": false, "options": {"grav": 12, "up": 2}}
+  ],
+  "leaves": [
+    {"kind": "Leaf", "count": 12, "speed": 1.5, "life": 1.6, "size": 0.14, "start": "#5aa040", "end": "#9ad060", "additive": false, "options": {"grav": 1.5, "drag": 1.5}}
+  ],
+  "ash": [
+    {"kind": "Leaf", "count": 12, "speed": 1.5, "life": 1.6, "size": 0.14, "start": "#3a2a1a", "end": "#1a120a", "additive": false, "options": {"grav": 1.5, "drag": 1.5}},
+    {"kind": "Glow", "count": 12, "speed": 1.4, "life": 1.2, "size": 0.07, "start": "#ffa040", "end": "#ff3a10", "additive": true, "options": {"up": 1.5}}
+  ],
+  "place": [
+    {"kind": "Smoke", "lift": 0.1, "count": 6, "speed": 1, "life": 0.8, "size": 0.28, "start": "#9a9080", "end": "#c8c0b0", "additive": false, "options": {"alpha": 0.4}}
+  ],
+  "frost": [
+    {"kind": "Snow", "lift": 0.5, "count": 16, "speed": 2, "life": 0.8, "size": 0.08, "start": "#ffffff", "end": "#9ae8ff", "additive": true}
+  ],
+  "tesla": [
+    {"kind": "Spark", "lift": 1.4, "count": 10, "speed": 3, "life": 0.3, "size": 0.04, "start": "#ffffff", "end": "#7ad0ff", "additive": true, "options": {"stretch": 0.06}}
+  ],
+  "meteor": [
+    {"kind": "Star", "lift": 1.0, "count": 12, "speed": 2, "life": 0.8, "size": 0.12, "start": "#ffffff", "end": "#ffd27a", "additive": true}
+  ],
+  "pickup": [
+    {"kind": "Smoke", "lift": 0.3, "count": 5, "speed": 1, "life": 0.6, "size": 0.25, "start": "#c8c0b0", "end": "#ffffff", "additive": false, "options": {"alpha": 0.35}}
+  ],
+  "launch": [
+    {"kind": "Smoke", "lift": 0.1, "count": 8, "speed": 1.6, "life": 0.8, "size": 0.3, "start": "#c8b8a0", "end": "#e8e0d0", "additive": false, "options": {"alpha": 0.45}}
+  ],
+  "beacon": [
+    {"kind": "Star", "lift": 0.8, "count": 30, "speed": 4, "life": 1, "size": 0.16, "start": "#ffffff", "end": "#ffc860", "additive": true, "options": {"grav": 2}}
+  ],
+  "lightning": [
+    {"kind": "Spark", "lift": 0.2, "count": 24, "speed": 7, "life": 0.4, "size": 0.05, "start": "#ffffff", "end": "#8ad0ff", "additive": true, "options": {"stretch": 0.08, "grav": 6}}
+  ],
+  "flash": [
+    {"kind": "Smoke", "count": 10, "speed": 1.4, "life": 1.2, "size": 0.35, "start": "#8a8478", "end": "#d0c8bc", "additive": false, "options": {"up": 1.5, "alpha": 0.55}},
+    {"kind": "Glow", "count": 10, "speed": 2.5, "life": 0.25, "size": 0.12, "start": "#ffe0a0", "end": "#ff7a20", "additive": true, "options": {"up": 2}}
+  ],
+  "spark": [
+    {"kind": "Spark", "count": 5, "speed": 1.2, "life": 0.18, "size": 0.03, "start": "#fff4e0", "end": "#c8a070", "additive": true, "options": {"drag": 4}}
+  ],
+  "splash": [
+    {"kind": "Drop", "lift": 0.1, "count": 18, "speed": 3.5, "life": 0.8, "size": 0.09, "start": "#d8f4ff", "end": "#7ac8f0", "additive": false, "options": {"grav": 12, "up": 3}}
+  ],
+  "lava": [
+    {"kind": "Drop", "lift": 0.1, "count": 18, "speed": 3.5, "life": 0.8, "size": 0.09, "start": "#ffa040", "end": "#ff3a10", "additive": true, "options": {"grav": 12, "up": 3}}
+  ]
+}

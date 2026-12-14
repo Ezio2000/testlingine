@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ningine · 火炬传热</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-content: center; background: #101520; color: #edf4fb; font: 16px system-ui; }
+  canvas { display: block; width: min(90vw, 540px); aspect-ratio: 3 / 2; border-radius: 16px; }
+  p { display: flex; align-items: center; justify-content: space-between; }
+  button { background: #ffba68; border: 0; padding: 10px 18px; border-radius: 8px; font: inherit; cursor: pointer; }
+</style>
+<main>
+  <h1>火炬传热</h1>
+  <canvas aria-label="两支火炬，火炬头随温度变色"></canvas>
+  <p><button disabled>推进 1 秒</button><output>正在加载…</output></p>
+</main>
+<script type="module" src="./main.js"></script>
+</html>

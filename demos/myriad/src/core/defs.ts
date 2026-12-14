@@ -1,16 +1,11 @@
-// 编译产物的名字 → 编号查询，以及构造部位点初始绑定的工具。
-// 宿主只认名字；编号由编译器按名称排序分配。
+// 只保留本游戏的气候、难度和初始状态覆盖。
 import type { Binding, CompiledProject, ObjectDesc, PointDesc, Quat, ShapeDesc, Vec3 } from '@ningine/core';
-
-export type AttrName =
-  | 'Temperature' | 'Ambient' | 'Ignition' | 'Fuel' | 'BurnRate' | 'Wet' | 'Humidity' | 'Charge'
-  | 'Health' | 'Speed' | 'Power' | 'Stun' | 'Bond' | 'Hardness' | 'Life';
-
-export type TagName =
-  | 'Burning' | 'Charred' | 'Frozen' | 'Crust' | 'Terrain' | 'Grass' | 'Water' | 'Deep' | 'Ice' | 'Lava'
-  | 'Consumable' | 'HeatSource' | 'ColdSource' | 'FireProof' | 'ColdProof' | 'Conductive' | 'Coil' | 'Resonant'
-  | 'Levitator' | 'Explosive' | 'Cataclysm' | 'Primed' | 'Heavy' | 'Thorny' | 'Splash' | 'Enemy' | 'Flying'
-  | 'Core' | 'Debris' | 'Wisp' | 'Drummer' | 'Quenchable' | 'Heart' | 'Structure' | 'Insulated' | 'Incendiary' | 'Bolt' | 'Shell';
+import { EntityCatalog, Project, type EntityPlan, type EntityDefinition } from '@ningine/game';
+import { TOOLS } from '../catalog';
+import { KINDS } from '../game/kinds';
+import { enemies, type EnemyRegistry } from '../game/enemies';
+import { devices, type DeviceRegistry } from '../game/devices';
+import type { AttrName, TagName } from './names.generated';
 
 export interface Overrides {
   attrs?: Partial<Record<AttrName, number>>;
@@ -20,85 +15,48 @@ export interface Overrides {
   hpScale?: number;
 }
 
-export class Defs {
-  readonly attr: Record<AttrName, number>;
-  readonly tag: Record<TagName, number>;
-  readonly mat: Record<string, number>;
-  readonly matName: string[];
+export class Defs extends Project<AttrName, TagName> {
+  readonly tools;
+  readonly enemies;
 
-  constructor(readonly project: CompiledProject) {
-    const d = project.definitions;
-    this.attr = Object.fromEntries(d.attributes.map((a, i) => [a.name, i])) as Record<AttrName, number>;
-    this.tag = Object.fromEntries(d.tags.map((t, i) => [t, i])) as Record<TagName, number>;
-    this.mat = Object.fromEntries(d.materials.map((m, i) => [m.name, i]));
-    this.matName = d.materials.map(m => m.name);
-    for (const name of ['Health', 'Speed', 'Charge', 'Temperature', 'Burning', 'Enemy'] as const) {
-      if ((this.attr as Record<string, number>)[name] === undefined && (this.tag as Record<string, number>)[name] === undefined) {
-        throw new Error('数据缺少 ' + name);
-      }
-    }
-  }
-
-  material(name: string): number {
-    const id = this.mat[name];
-    if (id === undefined) throw new Error('未知材料 ' + name);
-    return id;
-  }
-
-  materialValue(material: number, attr: AttrName): number | null {
-    return this.project.definitions.materials[material]!.values[this.attr[attr]] ?? null;
+  constructor(data: CompiledProject, extra: { enemies?: Partial<EnemyRegistry>; tools?: Partial<DeviceRegistry> } = {}) {
+    super(data);
+    this.tools = new EntityCatalog(this, TOOLS, devices, extra.tools);
+    this.enemies = new EntityCatalog(this, KINDS, enemies, extra.enemies);
+    for (const name of ['Health', 'Speed', 'Charge', 'Temperature'] as const) this.attributeId(name);
+    for (const name of ['Burning', 'Enemy'] as const) this.tagId(name);
   }
 
   /** 以材料（或已有绑定）为基础，叠加覆盖，得到一个合法的初始绑定。 */
-  private bind(material: number, over: Overrides, base?: Binding): Binding {
-    const defs = this.project.definitions;
-    const src = base ?? defs.materials[material]!;
-    const values = src.values.slice();
+  private overrides(material: number, over: Overrides, base?: Binding) {
+    const { values } = base ?? this.binding(material);
+    const attrs: Overrides['attrs'] = {};
     const hp = values[this.attr.Health];
-    if (over.hpScale !== undefined && hp != null) values[this.attr.Health] = hp * over.hpScale;
+    if (over.hpScale !== undefined && hp != null) attrs.Health = hp * over.hpScale;
     if (over.climate) {
       const { ambient, humidity } = over.climate;
-      values[this.attr.Ambient] = ambient;
-      const temp = values[this.attr.Temperature];
-      if (temp === defs.attributes[this.attr.Temperature]!.default) values[this.attr.Temperature] = ambient;
+      attrs.Ambient = ambient;
+      if (values[this.attr.Temperature] === this.defaultValue('Temperature')) attrs.Temperature = ambient;
       // 按材料判断防潮，保留花岗岩等材料在预制体中被点燃前的环境湿度。
-      const dry = ['Burning', 'HeatSource', 'Lava', 'Cataclysm', 'ColdSource', 'Splash']
-        .some(t => defs.materials[material]!.tags.includes(this.tag[t as TagName]));
+      const tags = this.binding(material).tags;
+      const dry = (['Burning', 'HeatSource', 'Lava', 'Cataclysm', 'ColdSource', 'Splash'] as const)
+        .some(t => tags.includes(this.tag[t]));
       if (!dry) {
-        values[this.attr.Humidity] = Math.max(values[this.attr.Humidity] ?? 0, humidity);
-        values[this.attr.Wet] = Math.max(values[this.attr.Wet] ?? 0, humidity * 0.9);
+        attrs.Humidity = Math.max(values[this.attr.Humidity] ?? 0, humidity);
+        attrs.Wet = Math.max(values[this.attr.Wet] ?? 0, humidity * 0.9);
       }
     }
-    for (const [name, value] of Object.entries(over.attrs ?? {})) {
-      const id = this.attr[name as AttrName];
-      const def = defs.attributes[id]!;
-      values[id] = Math.min(def.max ?? Infinity, Math.max(def.min ?? -Infinity, value!));
-    }
-    const tags = over.addTags ? [...new Set([...src.tags, ...over.addTags.map(t => this.tag[t])])] : src.tags;
-    return { values, tags };
+    return { attributes: { ...attrs, ...over.attrs }, addTags: over.addTags };
   }
 
   point(material: string, shape: ShapeDesc, position: Vec3, over?: Overrides, rotation?: Quat): PointDesc {
-    const id = this.material(material);
-    return { shape, position, rotation, material: id, initial: over && this.bind(id, over) };
+    const patch = over && this.overrides(this.material(material), over);
+    return this.createPoint(material, shape, position, { rotation, ...patch });
   }
 
   /** 保留编译好的连接、形状和部位绑定，只覆盖关卡相关的值。 */
-  prefab(name: string, position: Vec3, over?: Overrides): ObjectDesc {
-    const src = this.project.prefabs[name];
-    if (!src) throw new Error('未知预制体 ' + name);
-    const points = over ? src.points.map(p => ({ ...p, initial: this.bind(p.material, over, p.initial) })) : src.points;
-    return { ...src, position, points };
+  prefab(source: string | EntityPlan<EntityDefinition>, position: Vec3, over?: Overrides): ObjectDesc {
+    const perPoint = over && ((p: PointDesc) => this.overrides(p.material, over, p.initial));
+    return typeof source === 'string' ? this.instantiate(source, { position, perPoint }) : source.instantiate({ position, perPoint });
   }
-}
-
-/** 密度为 1 时的体积即质量（Rapier 碰撞体默认密度 1）。 */
-export function shapeMass(shape: ShapeDesc): number {
-  return shape.kind === 'sphere' ? (4 / 3) * Math.PI * shape.radius ** 3 : 8 * shape.hx * shape.hy * shape.hz;
-}
-
-export function descMass(desc: ObjectDesc): number {
-  let m = 0;
-  for (const p of desc.points) m += shapeMass(p.shape);
-  return m;
 }
