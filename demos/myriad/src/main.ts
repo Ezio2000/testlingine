@@ -9,7 +9,6 @@ import type { GameEvent, Placement } from './contracts';
 import { snapshotPlan } from './game/placement';
 import { Session, type SessionOptions } from './game/session';
 import { buildLevel, LEVELS } from './levels';
-import { SOLUTIONS } from './levels/solutions';
 import type { ToolId } from './catalog';
 import { MapControls } from '@ningine/presets/controls';
 import { detectQuality, type Quality, Stage } from '@ningine/presets/lighting';
@@ -275,7 +274,7 @@ class App {
 
   showTitle(): void {
     this.screenFor('title');
-    this.open({ plan: SOLUTIONS[LEVELS[0]!.id] ?? [] }, 0);
+    this.open({ plan: LEVELS[0]!.plan }, 0);
     this.view.overlay.routeAlpha = 0;
     this.stage.tilt = 0.7;
     this.speed = 1;
@@ -413,7 +412,7 @@ async function boot(): Promise<void> {
     get session() { return a.session; },
     get view() { return a.view; },
     get stage() { return a.stage; },
-    solutions: SOLUTIONS,
+    solutions: Object.fromEntries(LEVELS.map(l => [l.id, l.plan])),
     get paused() { return a.paused; },
     set paused(v: boolean) { a.paused = v; },
   };

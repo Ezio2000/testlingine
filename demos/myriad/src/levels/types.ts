@@ -1,7 +1,7 @@
 import type { SceneData } from '@ningine/core';
 import type { Blocker } from '@ningine/navigation';
 import type { EnemyKind, ToolId } from '../catalog';
-import type { Chapter, Landscape, LiquidTile, Position } from '../contracts';
+import type { Chapter, Landscape, LiquidTile, Placement, Position } from '../contracts';
 import type { Overrides } from '../core/defs';
 
 /** 时间用秒。省略 rift 时在适合当前步态的裂隙之间轮换。 */
@@ -13,6 +13,7 @@ export interface LevelSpec extends Pick<Chapter, 'id' | 'name' | 'hint'> {
   seed: number;
   climate: NonNullable<Overrides['climate']>;
   kit: Partial<Record<ToolId, number>>;
+  plan: Placement[];
   hpScale: number;
   waves: WaveGroup[][];
   pause: number;

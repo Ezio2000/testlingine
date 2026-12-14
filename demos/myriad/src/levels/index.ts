@@ -4,7 +4,7 @@ import type { BuiltLevel, LevelSpec } from './types';
 import chapters from '../content/chapters.json';
 import { worlds } from './worlds';
 
-/** 章节、工具栏均按内容文件中的声明顺序排列。 */
+/** 章节按声明顺序排列，装置按实体的 order 排列。 */
 export const LEVELS = Object.entries(chapters).map(([id, spec]) => ({ id, ...spec }) as LevelSpec);
 
 export function buildLevel(defs: Defs, spec: LevelSpec): BuiltLevel {

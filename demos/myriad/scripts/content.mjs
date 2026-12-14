@@ -41,6 +41,7 @@ export function catalog(compiled, display = true) {
   const logic = { tools, enemies };
   for (const [id, chapter] of Object.entries(content('chapters'))) {
     for (const key of Object.keys(chapter.kit)) requireRef(id, 'kit', tools, key);
+    for (const { tool } of chapter.plan) requireRef(id, 'plan', chapter.kit, tool);
     for (const wave of chapter.waves) for (const { kind } of wave) requireRef(id, 'waves', enemies, kind);
   }
   if (!display) return { logic };

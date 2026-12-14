@@ -1,6 +1,6 @@
 // 无头运行：不渲染，按给定的布置把关卡从头跑到尾，检查逻辑、平衡与性能。
 //   空布置（--idle）必须输；参考布置（--solution）必须赢；--search N 随机生成 N 份启发式布置，
-//   逐一模拟，打印最好的一份，供 src/levels/solutions.ts 使用。
+//   逐一模拟，打印最好的一份，可直接填入章节的 plan。
 import { initPhysics, PHYSICS_HZ, type CompiledProject } from '@ningine/core';
 import { Defs } from './core/defs';
 import { Rng, runSteps } from '@ningine/game';
@@ -11,7 +11,6 @@ import type { Placement } from './contracts';
 import { snapshotPlan } from './game/placement';
 import { Session } from './game/session';
 import { buildLevel, LEVELS } from './levels';
-import { SOLUTIONS } from './levels/solutions';
 import type { BuiltLevel } from './levels/types';
 
 export interface HeadlessOptions {
@@ -64,7 +63,7 @@ export async function runHeadless(project: CompiledProject, wasm: Uint8Array, o:
     const level = buildLevel(defs, spec), rng = new Rng(o.seed * 7919 + spec.seed);
     let best: { plan: Placement[]; result: ReturnType<typeof runLevel> } | undefined;
     for (let i = 0; i < (search ? o.tries : 1); i++) {
-      const plan = search ? planHeuristic(defs, level, rng) : o.mode === 'idle' ? [] : SOLUTIONS[spec.id] ?? [];
+      const plan = search ? planHeuristic(defs, level, rng) : o.mode === 'idle' ? [] : spec.plan;
       const result = runLevel(defs, level, plan, o.minutes, search ? undefined : trace);
       if (search) o.log(`  ${spec.id} #${i}: ${result.result} wave ${result.wave}/${spec.waves.length} heart ${result.heart} kills ${result.kills} blasts ${result.explosions} devices ${plan.length} ${result.time}s`);
       if (!best || score(result) > score(best.result)) best = { plan, result };
