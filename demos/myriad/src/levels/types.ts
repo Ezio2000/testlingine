@@ -3,9 +3,7 @@ import type { ThemeName } from './themes';
 
 export type ToolId = 'boulder' | 'ember' | 'frost' | 'tesla' | 'keg' | 'wall' | 'water' | 'bramble' | 'gust' | 'meteor'
   | 'ballista' | 'mortar' | 'flamer' | 'pad' | 'well';
-/** 下标写入敌人生成日志。增加种类时只在末尾追加，保留旧回放的编号。 */
-export const ENEMY_KINDS = ['slime', 'goblin', 'ogre', 'beetle', 'bat', 'imp', 'wisp', 'drummer', 'golem', 'wyvern', 'titan'] as const;
-export type EnemyKind = typeof ENEMY_KINDS[number];
+export type EnemyKind = 'slime' | 'goblin' | 'ogre' | 'beetle' | 'bat' | 'imp' | 'wisp' | 'drummer' | 'golem' | 'wyvern' | 'titan';
 
 export interface WaveGroup {
   kind: EnemyKind;
