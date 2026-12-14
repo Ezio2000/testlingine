@@ -59,6 +59,10 @@ export function present(s: Session): Picture {
     },
     placements: s.placements,
     remaining: tool => s.remaining(tool),
+    outline: tool => defs.points(TOOLS[tool].prefab).map(({ material, position, shape }) => ({
+      material: defs.materialName(material), position, round: shape.kind === 'sphere',
+      size: shape.kind === 'sphere' ? [shape.radius, shape.radius, shape.radius] : [2 * shape.hx, 2 * shape.hy, 2 * shape.hz],
+    })),
     range: tool => defs.tools[tool].range,
     aimed: tool => TOOLS[tool].mode === 'aim',
     gustWidth,

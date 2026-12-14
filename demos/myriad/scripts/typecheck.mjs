@@ -20,6 +20,8 @@ try {
   check('themes', `Record<${chapters}, import('~/render/themes').Style>`);
   check('palette', `{ recipes: Record<string, import('~/render/texgen').Recipe>; common: import('~/render/themes').Palette }`);
   check('badges', `Record<import('~/catalog').ToolId, { name: string; hint: string; tint: string; badge: number; icon: string }>`);
+  check('forms', `Record<string, import('~/render/shapes').Parts>`);
+  check('models', `Record<string, import('~/render/things').Model>`);
   check('tools', `Record<string, import('~/catalog').ToolInfo>`);
   check('enemies', `Record<string, import('~/game/kinds').KindInfo>`);
   writeFileSync(join(dir, 'tsconfig.json'), JSON.stringify({

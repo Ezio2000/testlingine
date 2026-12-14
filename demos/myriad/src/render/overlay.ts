@@ -2,47 +2,36 @@
 // 以及敌人此刻路线的流光提示（摆一块墙，路线立刻改道）。
 import {
   AdditiveBlending, BoxGeometry, Float32BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial,
-  RingGeometry, type Scene, ShaderMaterial, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace, Vector3,
+  RingGeometry, type Scene, ShaderMaterial, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace,
 } from 'three';
-import { geometry } from '@ningine/renderer-three';
+import { geometry, pathGeometry } from '@ningine/renderer-three';
 import badges from '../content/badges.json';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Placement, Preview } from '../contracts';
 import type { Picture } from '../picture';
 import type { ToolId } from '../catalog';
-import * as S from './shapes';
+import { make } from './shapes';
+import { models } from './things';
 
-/** 装置虚影的几何体（原点在地面） */
-function ghostGeometry(tool: ToolId): BufferGeometry {
-  const at = (g: BufferGeometry, sx: number, sy: number, sz: number, y: number) => { g.scale(sx, sy, sz); g.translate(0, y, 0); return g; };
-  switch (tool) {
-    case 'wall': return at(new BoxGeometry(1, 1, 1), 0.96, 0.96, 0.96, 0.48);
-    case 'keg': return at(S.barrel(), 0.54, 0.72, 0.54, 0.36);
-    case 'ember': return at(S.pot(), 0.5, 0.6, 0.5, 0.3);
-    case 'boulder': return at(S.boulder(3), 0.55, 0.55, 0.55, 0.56);
-    case 'frost': return at(S.crystals(4, 6), 0.78, 1.19, 0.78, 0.55);
-    case 'tesla': return mergeGeometries([
-      at(new BoxGeometry(1, 1, 1), 0.84, 0.3, 0.84, 0.15), at(new BoxGeometry(1, 1, 1), 0.2, 1, 0.2, 0.8), at(new SphereGeometry(1, 12, 8), 0.26, 0.26, 0.26, 1.5),
-    ].map(g => g.toNonIndexed()));
-    case 'water': return mergeGeometries([at(S.basin(), 0.88, 0.44, 0.88, 0.22), at(new SphereGeometry(1, 12, 8).toNonIndexed(), 0.24, 0.24, 0.24, 0.5)]
-      .map(geometry.plainGeometry));
-    case 'bramble': return at(S.bramble(3), 0.42, 0.36, 0.42, 0.34);
-    case 'gust': {
-      const base = at(new BoxGeometry(1, 1, 1), 0.84, 0.4, 0.84, 0.2).toNonIndexed();
-      const horn = S.horn(); horn.scale(0.6, 0.52, 0.76); horn.translate(0, 0.66, 0.08);
-      return mergeGeometries([base, horn].map(geometry.plainGeometry));
-    }
-    case 'meteor': return at(S.crystals(17, 6), 0.72, 1.5, 0.72, 0.75);
-    case 'ballista': case 'mortar': case 'flamer': {
-      const base = tool === 'mortar' ? at(new BoxGeometry(1, 1, 1), 1.08, 0.64, 1.08, 0.32).toNonIndexed()
-        : at(new BoxGeometry(1, 1, 1), 0.92, tool === 'ballista' ? 1.1 : 0.88, 0.92, tool === 'ballista' ? 0.55 : 0.44).toNonIndexed();
-      const head = tool === 'ballista' ? at(S.crossbow(), 1, 0.36, 1.16, 1.3) : tool === 'mortar' ? at(S.mortarBarrel(), 0.76, 0.76, 0.76, 1.02) : at(S.tank(), 0.76, 0.72, 1, 1.24);
-      return mergeGeometries([base, head].map(geometry.plainGeometry));
-    }
-    case 'pad': return at(S.pad(), 1, 0.14, 1, 0.07);
-    case 'well': return at(S.crystals(29, 4), 0.9, 1.24, 0.9, 0.62);
-  }
+/** 虚影按真实部位定位。塔基和线圈画轮廓，荆棘只画主簇。 */
+function ghostGeometry(source: Picture, tool: ToolId): BufferGeometry {
+  const parts = source.outline(tool).slice(0, tool === 'bramble' ? 1 : undefined);
+  parts.sort((a, b) => a.position[1] - b.position[1]);
+  const shapes = parts.map(({ material, position, size, round }) => {
+    const model = models[material === 'Millstone' ? 'Granite' : material];
+    const g = model && !['TowerStone', 'TeslaFrame', 'TeslaCoil', 'Masonry'].includes(material)
+      ? make(model.form, model.args) : round ? new SphereGeometry(1, 12, 8) : new BoxGeometry();
+    const scale = ghostScale[tool];
+    if (scale) size = size.map((x, i) => Math.round(x * scale[i]! * 1000) / 1000) as typeof size;
+    return g.scale(...size).translate(...position);
+  });
+  return shapes.length === 1 ? shapes[0]! : mergeGeometries(shapes.map(geometry.plainGeometry));
 }
+
+// 晶簇与荆棘的轮廓扩展到碰撞体外。
+const ghostScale: Partial<Record<ToolId, [number, number, number]>> = {
+  meteor: [1.5, 1, 1.5], well: [1.5, 1, 1.5], bramble: [7 / 6, 1, 7 / 6], frost: [1.3, 1.19 / 1.1, 1.3],
+};
 
 /** 鼓风机的风区：从风口往前张开的扇形（局部 +z） */
 function wedge(length: number, gustWidth: (z: number) => number): BufferGeometry {
@@ -73,7 +62,7 @@ export class Overlay {
   private ghostMat: MeshBasicMaterial;
   private fanMat: MeshBasicMaterial;
   private geos = new Map<ToolId, BufferGeometry>();
-  private wallGeo = new BoxGeometry(0.96, 0.96, 0.96);
+  private wallGeo: BoxGeometry;
   private wedgeGeo: BufferGeometry;
   private ringGeo = new RingGeometry(0.94, 1, 64);
   /** 每件装置脚下的彩色底环：一眼分清哪些是你的装置、各是什么 */
@@ -82,6 +71,7 @@ export class Overlay {
   private footC = new Color();
 
   constructor(scene: Scene, private source: Picture) {
+    this.wallGeo = new BoxGeometry(...source.outline('wall')[0]!.size);
     this.wedgeGeo = wedge(source.range('gust'), source.gustWidth);
     this.ring = new Mesh(new RingGeometry(0.93, 1, 72), new MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.75, depthWrite: false, side: DoubleSide }));
     this.ring.rotation.x = -Math.PI / 2;
@@ -131,7 +121,7 @@ export class Overlay {
 
   private geometry(tool: ToolId): BufferGeometry {
     let g = this.geos.get(tool);
-    if (!g) { g = ghostGeometry(tool); this.geos.set(tool, g); }
+    if (!g) { g = ghostGeometry(this.source, tool); this.geos.set(tool, g); }
     return g;
   }
 
@@ -260,47 +250,7 @@ export class Overlay {
     this.updateFeet(time);
     if (this.source.version === this.version) return;
     this.version = this.source.version;
-    // 从每个地面裂隙沿流场画一条带状路线
-    const pos: number[] = [], ts: number[] = [], ss: number[] = [];
-    for (const route of this.source.routes()) {
-      if (route.length < 2) continue;
-      // 在台阶边缘升到较高表面，转弯处两段共用同一对边顶点。
-      const pts: Vector3[] = [];
-      for (const node of route) {
-        const p = new Vector3(node.x, node.y + 0.08, node.z);
-        const prev = pts.at(-1);
-        if (prev && Math.abs(prev.y - p.y) > 0.08) {
-          const edge = prev.clone().lerp(p, 0.5);
-          edge.y = Math.max(prev.y, p.y);
-          pts.push(edge);
-        }
-        pts.push(p);
-      }
-      const sides = pts.slice(1).map((b, i) => {
-        const a = pts[i]!;
-        return new Vector3(a.z - b.z, 0, b.x - a.x).normalize();
-      });
-      const offsets = pts.map((_, i) => {
-        const before = sides[i - 1] ?? sides[0]!, after = sides[i] ?? before;
-        const normal = before.clone().add(after).normalize();
-        return normal.multiplyScalar(0.22 / Math.max(0.6, normal.dot(after)));
-      });
-      let dist = 0;
-      for (let i = 0; i + 1 < pts.length; i++) {
-        const end = dist + pts[i]!.distanceTo(pts[i + 1]!);
-        for (const [index, side] of [[i, -1], [i + 1, -1], [i + 1, 1], [i, -1], [i + 1, 1], [i, 1]] as const) {
-          const p = pts[index]!, offset = offsets[index]!;
-          pos.push(p.x + offset.x * side, p.y, p.z + offset.z * side);
-          ts.push(index === i ? dist : end);
-          ss.push(side);
-        }
-        dist = end;
-      }
-    }
-    const g = new BufferGeometry();
-    g.setAttribute('position', new Float32BufferAttribute(pos, 3));
-    g.setAttribute('aT', new Float32BufferAttribute(ts, 1));
-    g.setAttribute('aS', new Float32BufferAttribute(ss, 1));
+    const g = pathGeometry(this.source.routes(), 0.22, { lift: 0.08, step: 0.08, miterLimit: 0.6 });
     this.routes.geometry.dispose();
     this.routes.geometry = g;
   }

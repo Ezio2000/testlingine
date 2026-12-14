@@ -1,5 +1,8 @@
 // 单位模型由部位矩阵缩放。盒子边长为 1，球体半径为 1。
-import { BufferGeometry, CylinderGeometry, IcosahedronGeometry, Vector3 } from 'three';
+import {
+  BoxGeometry, BufferGeometry, ConeGeometry, CylinderGeometry, IcosahedronGeometry, LatheGeometry, PlaneGeometry,
+  SphereGeometry, TorusGeometry, Vector2, Vector3,
+} from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
@@ -54,4 +57,35 @@ export function cylinder(sides = 10): BufferGeometry {
 
 export function sphere(detail = 3): BufferGeometry {
   return plainGeometry(new IcosahedronGeometry(1, detail));
+}
+
+const primitives = {
+  box: BoxGeometry, rounded: RoundedBoxGeometry, cone: ConeGeometry, cylinder: CylinderGeometry,
+  ico: IcosahedronGeometry, plane: PlaneGeometry, sphere: SphereGeometry, torus: TorusGeometry,
+};
+type XYZ = [number, number, number];
+type Solid = {
+  [K in keyof typeof primitives]: { shape: K; args: ConstructorParameters<(typeof primitives)[K]> }
+}[keyof typeof primitives];
+
+export type Primitive = (Solid | { shape: 'lathe'; profile: [number, number][]; sides: number }) & {
+  position?: XYZ;
+  rotation?: XYZ;
+  scale?: XYZ;
+};
+
+/** 使用 Three.js 构造参数装配静态部件。依次应用旋转（弧度）、缩放和平移。 */
+export function primitive(part: Primitive): BufferGeometry {
+  const g = part.shape === 'lathe'
+    ? new LatheGeometry(part.profile.map(([x, y]) => new Vector2(x, y)), part.sides)
+    : Reflect.construct(primitives[part.shape], part.args) as BufferGeometry;
+  if (part.rotation) {
+    const [x, y, z] = part.rotation;
+    if (x) g.rotateX(x);
+    if (y) g.rotateY(y);
+    if (z) g.rotateZ(z);
+  }
+  if (part.scale) g.scale(...part.scale);
+  if (part.position) g.translate(...part.position);
+  return g;
 }

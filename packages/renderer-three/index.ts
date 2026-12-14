@@ -1,7 +1,7 @@
 export { OrbitCamera } from './camera';
 export { RenderStage, ResolutionScale } from './stage';
 export { PointLights } from './lights';
-export { RibbonBatch } from './ribbons';
+export { RibbonBatch, pathGeometry } from './ribbons';
 export { ParticlePool } from './particles';
 export { interpolate, type Poses } from './transform';
 export { NOISE } from './glsl';

@@ -5,65 +5,34 @@ import type { Picture, Scenery } from '../picture';
 import { crown as treeCrown } from '@ningine/presets/geometry';
 import type { TextureSet } from '@ningine/renderer-three';
 import { SurfaceMeshes, type SurfaceModel, type AtlasUniforms } from '@ningine/presets/materials';
-import * as S from './shapes';
+import { make, type Form } from './shapes';
+import assets from '../content/models.json';
 
 /** 外观模式：0 普通 1 木桶 2 线圈 3 炽热 4 晶体 5 水球 6 树叶 7 符文石 8 翅膀 */
-type KindSpec = Omit<SurfaceModel, 'layer'> & { layer: string };
-
-const geoCache = new Map<string, BufferGeometry>();
-function geo(key: string, make: () => BufferGeometry): () => BufferGeometry {
-  return () => { let g = geoCache.get(key); if (!g) { g = make(); geoCache.set(key, g); } return g; };
-}
-
-function specs(theme: Theme): Record<string, KindSpec> {
+export type Model = Omit<SurfaceModel, 'layer' | 'geometry'> & { form: Form; args?: number[]; key?: string; layer?: string };
+export const models = assets as unknown as Record<string, Model>;
+const cache = new Map<string, BufferGeometry>();
+function model(name: string, theme: Theme) {
   const style = theme.foliage.style;
   const crown = style === 'sakura' ? 'blossom' : style === 'autumn' ? 'round' : style;
-  const plank = geo('rbox3', () => S.roundedBox(0.03, 1));
-  return {
-    Granite: { geometry: geo('boulder', () => S.boulder(3)), layer: 'Granite', texScale: 0.9, extra: [1.04, 1.04, 1.04] },
-    GolemStone: { geometry: geo('rune', () => S.boulder(9, 2, 0.55)), layer: 'Granite', mode: 7, glow: '#ffb24a', extra: [1.08, 1.08, 1.08] },
-    TitanStone: { geometry: geo('titan', () => S.boulder(21, 2, 0.6)), layer: 'Granite', mode: 7, glow: '#9a7aff', tint: '#5a5478', extra: [1.08, 1.08, 1.08] },
-    MeteorRock: { geometry: geo('meteor', () => S.boulder(5, 3, 0.5)), layer: 'Lava', mode: 3, glow: '#ff6a1a', texScale: 0.7 },
-    Ember: { geometry: geo('ember', () => S.boulder(7, 2, 0.4)), layer: 'Lava', mode: 3, glow: '#ff8a2a', texScale: 1.6 },
-    Flame: { geometry: geo('sphere2', () => S.sphere(2)), layer: 'Lava', mode: 3, glow: '#ffb04a', shadow: false },
-    FrostCore: { geometry: geo('frost', () => S.crystals(4, 6)), layer: 'ThinIce', mode: 4, glow: '#7ee6ff', tint: '#c8f2ff', extra: [1.3, 1.08, 1.3] },
-    Levistone: { geometry: geo('levi', () => S.crystals(8, 4)), layer: 'ThinIce', mode: 4, glow: '#5fd8ff', tint: '#a8e8ff', extra: [1.4, 1.1, 1.4] },
-    Crystal: { geometry: geo('crys', () => S.crystals(12, 5)), layer: 'Crystal', mode: 4, glow: '#d68cff', tint: '#e8c4ff', extra: [1.5, 1.05, 1.5] },
-    TeslaFrame: { geometry: geo('rbox', () => S.roundedBox(0.08)), layer: 'Metal', metal: 0.85, texScale: 1.2 },
-    TeslaCoil: { geometry: geo('coil', S.coil), layer: 'Metal', metal: 0.9, mode: 2, glow: '#7fd4ff', tint: '#e8a36a' },
-    PowderKeg: { geometry: geo('barrel', S.barrel), layer: 'Plank', mode: 1, tint: '#d04a2a', extra: [1.0, 1.0, 1.0] },
-    // 关卡里的火药桶是本色木桶；玩家的火药桶是醒目的红色
-    Barrel: { geometry: geo('barrel', S.barrel), layer: 'Plank', mode: 1, tint: '#9a6a44' },
-    SporePod: { geometry: geo('spore', () => treeCrown('mushroom', 5)), layer: 'Leaves', mode: 6, glow: '#ff6ad8', tint: '#ff8ae0', extra: [1.1, 1.0, 1.1] },
-    Crate: { geometry: geo('rbox', () => S.roundedBox(0.08)), layer: 'Crate', texScale: 1.0 },
-    Masonry: { geometry: geo('rbox6', () => S.roundedBox(0.06)), layer: 'Masonry', texScale: 0.9 },
-    WaterOrb: { geometry: geo('sphere3', () => S.sphere(3)), layer: 'ThinIce', mode: 5, tint: '#5ec8ff', shadow: false },
-    Bramble: { geometry: geo('bramble', () => S.bramble(3)), layer: 'Leaves', mode: 6, tint: '#4a7a30', extra: [1.15, 1.0, 1.15] },
-    Leaves: { geometry: geo('crown-' + style, () => treeCrown(crown, 1)), layer: 'Leaves', mode: style === 'crystal' ? 4 : 6,
-      glow: style === 'crystal' || style === 'mushroom' ? theme.foliage.b : undefined, tint: style === 'crystal' ? theme.foliage.b : undefined,
-      extra: style === 'pine' ? [1.0, 1.25, 1.0] : [1.25, 1.1, 1.25] },
-    'Leaves:pine': { geometry: geo('crown-pine', () => treeCrown('pine', 1)), layer: 'Leaves', mode: 6, extra: [1.05, 1.3, 1.05] },
-    Trunk: { geometry: geo('trunk', S.trunk), layer: 'Trunk', texScale: 1.4, extra: [0.85, 1.0, 0.85] },
-    Root: { geometry: geo('trunk', S.trunk), layer: 'Root', extra: [0.55, 1.6, 0.55] },
-    Bamboo: { geometry: geo('cyl', () => S.cylinder(8)), layer: 'Bamboo', texScale: 1.6 },
-    'Stone:lantern': { geometry: geo('lantern', S.lantern), layer: 'Stone', extra: [1.6, 1.0, 1.6] },
-    WyvernWing: { geometry: geo('wing', S.wing), layer: 'Leaves', mode: 8, tint: '#7a4a8a', double: true, shadow: true },
-    Plank: { geometry: plank, layer: 'Plank', texScale: 1.0 },
-    Beam: { geometry: plank, layer: 'Beam', texScale: 1.0 },
-    FirePot: { geometry: geo('pot', S.pot), layer: 'Clay', texScale: 1.3 },
-    Spring: { geometry: geo('basin', S.basin), layer: 'Stone', texScale: 1.1 },
-    FanHorn: { geometry: geo('horn', S.horn), layer: 'Metal', metal: 0.75, tint: '#e8b080', texScale: 1.4 },
-    Beacon: { geometry: geo('beacon', () => S.crystals(17, 6)), layer: 'Beacon', mode: 4, glow: '#ffc860', tint: '#ffe6a8', extra: [1.5, 1.05, 1.5] },
-    // 塔基用深色石材，和关卡里的浅色房子区分开
-    TowerStone: { geometry: geo('rbox8', () => S.roundedBox(0.08)), layer: 'Masonry', tint: '#7a8494', texScale: 0.8 },
-    Crossbow: { geometry: geo('crossbow', S.crossbow), layer: 'Plank', tint: '#e0b888', texScale: 1.6 },
-    MortarBarrel: { geometry: geo('mortar', S.mortarBarrel), layer: 'Metal', metal: 0.75, tint: '#c88a4a', texScale: 1.2 },
-    FlamerTank: { geometry: geo('tank', S.tank), layer: 'Metal', metal: 0.7, tint: '#d8683a', texScale: 1.2 },
-    Bolt: { geometry: geo('bolt', S.bolt), layer: 'Plank', tint: '#f0d8a8', shadow: false },
-    Shell: { geometry: geo('sphere2', () => S.sphere(2)), layer: 'Metal', metal: 0.6, tint: '#3a3a42' },
-    PadPlate: { geometry: geo('pad', S.pad), layer: 'Metal', metal: 0.55, tint: '#f2b830', texScale: 1.4 },
-    Lodestone: { geometry: geo('lode', () => S.crystals(29, 4)), layer: 'Granite', mode: 4, glow: '#b070ff', tint: '#5a3a8a', extra: [1.5, 1.05, 1.5] },
+  const spec: Model = name === 'Leaves' ? {
+    form: 'pine', mode: style === 'crystal' ? 4 : 6,
+    glow: style === 'crystal' || style === 'mushroom' ? theme.foliage.b : undefined,
+    tint: style === 'crystal' ? theme.foliage.b : undefined,
+    extra: style === 'pine' ? [1, 1.25, 1] : [1.25, 1.1, 1.25],
+  } : Object.hasOwn(models, name) ? models[name]! : {
+    form: 'roundedBox', args: [0.05], metal: name === 'Metal' ? 0.8 : 0, texScale: 0.6,
   };
+  const key = name === 'Leaves' ? 'crown-' + style : spec.form === 'pine' ? 'crown-pine'
+    : spec.key ?? [spec.form, ...spec.args ?? []].join(':');
+  return { ...spec, geometry() {
+    let g = cache.get(key);
+    if (!g) {
+      g = name === 'Leaves' ? treeCrown(crown, 1) : make(spec.form, spec.args);
+      cache.set(key, g);
+    }
+    return g;
+  } };
 }
 
 const effects = {
@@ -130,12 +99,9 @@ export class Things extends SurfaceMeshes {
   private terrainPoints: Uint8Array;
 
   constructor(scene: Scene, private level: Scenery, theme: Theme, textures: TextureSet, shared: AtlasUniforms) {
-    const models = specs(theme);
     super(scene, shared, name => {
-      const spec = Object.hasOwn(models, name) ? models[name]! : {
-        geometry: geo('rbox5', () => S.roundedBox(0.05)), layer: name, metal: name === 'Metal' ? 0.8 : 0, texScale: 0.6,
-      };
-      const layer = textures.index.get(spec.layer) ?? textures.index.get('Stone') ?? 0;
+      const spec = model(name, theme);
+      const layer = textures.index.get(spec.layer ?? name) ?? textures.index.get('Stone') ?? 0;
       return { ...spec, layer };
     }, effects);
     this.terrainPoints = new Uint8Array(level.pointCount + 1);

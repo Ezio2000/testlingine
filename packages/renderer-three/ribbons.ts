@@ -1,5 +1,5 @@
 import {
-  BufferAttribute, BufferGeometry, DoubleSide, DynamicDrawUsage, Mesh, NormalBlending,
+  BufferAttribute, BufferGeometry, Float32BufferAttribute, DoubleSide, DynamicDrawUsage, Mesh, NormalBlending,
   type Blending, type Scene, ShaderMaterial, Vector3,
 } from 'three';
 
@@ -51,4 +51,50 @@ export class RibbonBatch {
     this.mesh.geometry.dispose();
     this.mesh.material.dispose();
   }
+}
+
+/** 沿 XZ 路径生成带状网格。aT 为累计距离，aS 为左右边（-1、1）。 */
+export function pathGeometry(paths: Iterable<readonly { x: number; y: number; z: number }[]>,
+  halfWidth: number, { lift = 0, step = Infinity, miterLimit = 0.5 } = {}): BufferGeometry {
+  const pos: number[] = [], ts: number[] = [], ss: number[] = [];
+  for (const route of paths) {
+    if (route.length < 2) continue;
+    // 在台阶边缘升到较高表面，转弯处两段共用同一对边顶点。
+    const pts: Vector3[] = [];
+    for (const node of route) {
+      const p = new Vector3(node.x, node.y + lift, node.z);
+      const prev = pts.at(-1);
+      if (prev && Math.abs(prev.y - p.y) > step) {
+        const edge = prev.clone().lerp(p, 0.5);
+        edge.y = Math.max(prev.y, p.y);
+        pts.push(edge);
+      }
+      pts.push(p);
+    }
+    const sides = pts.slice(1).map((b, i) => {
+      const a = pts[i]!;
+      return new Vector3(a.z - b.z, 0, b.x - a.x).normalize();
+    });
+    const offsets = pts.map((_, i) => {
+      const before = sides[i - 1] ?? sides[0]!, after = sides[i] ?? before;
+      const normal = before.clone().add(after).normalize();
+      return normal.multiplyScalar(halfWidth / Math.max(miterLimit, normal.dot(after)));
+    });
+    let dist = 0;
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const end = dist + pts[i]!.distanceTo(pts[i + 1]!);
+      for (const [index, side] of [[i, -1], [i + 1, -1], [i + 1, 1], [i, -1], [i + 1, 1], [i, 1]] as const) {
+        const p = pts[index]!, offset = offsets[index]!;
+        pos.push(p.x + offset.x * side, p.y, p.z + offset.z * side);
+        ts.push(index === i ? dist : end);
+        ss.push(side);
+      }
+      dist = end;
+    }
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  g.setAttribute('aT', new Float32BufferAttribute(ts, 1));
+  g.setAttribute('aS', new Float32BufferAttribute(ss, 1));
+  return g;
 }

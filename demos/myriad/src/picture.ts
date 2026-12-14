@@ -22,6 +22,7 @@ export interface Picture extends Panel, PartSource {
   material(point: number): string | null;
   grass(point: number): boolean;
   deep(x: number, z: number): boolean;
+  outline(tool: ToolId): readonly { material: string; position: readonly [number, number, number]; size: [number, number, number]; round: boolean }[];
   range(tool: ToolId): number;
   aimed(tool: ToolId): boolean;
   gustWidth(distance: number): number;

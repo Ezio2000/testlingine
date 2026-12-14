@@ -8,7 +8,7 @@ import type { Theme } from './themes';
 import type { Decor } from '../contracts';
 import type { Scenery } from '../picture';
 import { NOISE } from '@ningine/renderer-three';
-import * as S from './shapes';
+import { boulder } from '@ningine/presets/geometry';
 
 function cloudGeometry(): IcosahedronGeometry {
   const parts = [];
@@ -50,7 +50,7 @@ export class DecorView {
     }
     if (this.rockItems.length) {
       const mat = new MeshStandardMaterial({ color: new Color(theme.slab).lerp(new Color('#ffffff'), 0.25), roughness: 0.9, flatShading: true });
-      this.rocks = new InstancedMesh(S.boulder(17, 1, 0.6), mat, this.rockItems.length);
+      this.rocks = new InstancedMesh(boulder(17, 1, 0.6), mat, this.rockItems.length);
       this.rocks.frustumCulled = false;
       this.rocks.castShadow = true;
       scene.add(this.rocks);
