@@ -8,7 +8,7 @@ import type { Stage } from '@ningine/presets/lighting';
 import type { AtlasUniforms } from '@ningine/presets/materials';
 import { CameraRig } from '@ningine/presets/controls';
 import type { TextureSet } from '@ningine/renderer-three';
-import { Creatures } from './creatures';
+import { Creatures, glow } from './creatures';
 import { DecorView } from './decor';
 import { Fx, P } from './fx';
 import { HeartView, RiftsView } from './heart';
@@ -18,11 +18,6 @@ import { StateTexture } from './state';
 import { Terrain } from './terrain';
 import { generateTextures } from './texgen';
 import { Things } from './things';
-
-const KILL_COLOR: Record<string, number> = {
-  slime: 0x8aff6a, goblin: 0xc8ff6a, ogre: 0xd8a0ff, beetle: 0x8adcff, bat: 0xff7aa8, imp: 0xffa040, wisp: 0xbff4ff,
-  drummer: 0xffb070, golem: 0xffc860, wyvern: 0x9aff8a, titan: 0xd0a0ff,
-};
 
 export class GameView {
   source: Picture;
@@ -111,7 +106,7 @@ export class GameView {
         this.stage.flash = Math.max(this.stage.flash, e.big ? 0.6 : 0.25);
         break;
       case 'kill': {
-        const c = KILL_COLOR[e.kind] ?? 0xffffff;
+        const c = glow(e.kind);
         fx.burst(P.Star, e.x, e.y, e.z, 10, 2.5, 0.8, 0.22, c, 0xffffff, true, { drag: 2 });
         fx.burst(P.Smoke, e.x, e.y, e.z, 5, 0.8, 1.4, 0.35, 0x5a5560, 0x8a8890, false, { up: 0.6, alpha: 0.5 });
         const h = this.source.level.heart;

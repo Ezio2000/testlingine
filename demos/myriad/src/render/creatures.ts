@@ -1,13 +1,14 @@
 // 敌人的外观：模拟里它们只是球（会跳、会滚、会飞、会被点燃冻住电晕），这里画成有性格的小怪物。
 // 跳跃的拉伸挤压、翅膀拍打、受击闪白、着火发光、冻成冰坨，都由模拟状态驱动。
 import {
-  BufferAttribute, Color, ConeGeometry, CylinderGeometry, DoubleSide, IcosahedronGeometry,
+  BufferAttribute, Color, ConeGeometry, DoubleSide, IcosahedronGeometry,
   InstancedBufferAttribute, InstancedMesh, Matrix4, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, Quaternion,
   type Scene, type Texture, TorusGeometry, Vector3, type BufferGeometry as BG,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Picture, StandIn } from '../picture';
 import type { EnemyKind } from '../catalog';
+import models from '../content/actors.json';
 import { SURFACE_STATE } from '@ningine/presets/materials';
 import { geometry, PointBatch, interpolate, NOISE } from '@ningine/renderer-three';
 
@@ -25,12 +26,7 @@ function part(g: BG, color: string, kind = 0): BG {
 const sph = (r: number, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1, d = 3) => {
   const g = new IcosahedronGeometry(r, d); g.scale(sx, sy, sz); g.translate(x, y, z); return g;
 };
-const cone = (r: number, h: number, x: number, y: number, z: number, rx = 0, rz = 0, ry = 0, seg = 8) => {
-  const g = new ConeGeometry(r, h, seg); g.rotateX(rx); g.rotateZ(rz); g.rotateY(ry); g.translate(x, y, z); return g;
-};
-const eyes = (x: number, y: number, z: number, r: number, color: string, glow = true) => [
-  part(sph(r, x, y, z, 1, 1, 0.7, 2), color, glow ? 1 : 0), part(sph(r, -x, y, z, 1, 1, 0.7, 2), color, glow ? 1 : 0),
-];
+
 /** 卡通眼睛：白眼球、深色瞳孔、一点高光 */
 const toonEyes = (x: number, y: number, z: number, r: number, iris = '#1a120c') => [
   part(sph(r, x, y, z, 1, 1.1, 0.75, 2), '#fbf6ea'), part(sph(r, -x, y, z, 1, 1.1, 0.75, 2), '#fbf6ea'),
@@ -38,55 +34,25 @@ const toonEyes = (x: number, y: number, z: number, r: number, iris = '#1a120c') 
   part(sph(r * 0.16, x + r * 0.2, y + r * 0.3, z + r * 0.78, 1, 1, 1, 1), '#ffffff', 1), part(sph(r * 0.16, -x + r * 0.2, y + r * 0.3, z + r * 0.78, 1, 1, 1, 1), '#ffffff', 1),
 ];
 
+type Piece = (geometry.Primitive & { color: string; pair?: boolean; kind?: number })
+  | { shape: 'eyes'; position: [number, number, number]; radius: number; color: string }
+  | { shape: 'wings' } | { shape: 'halo' } | { shape: 'bands' };
+interface ActorModel { glow: string; flap?: number; parts: Piece[]; palette?: Record<string, string> }
+export type Cast = { goblinBody: Piece[]; actors: Record<EnemyKind, ActorModel> };
+const { actors, goblinBody } = models as unknown as Cast;
+export const glow = (kind: EnemyKind) => parseInt(actors[kind].glow.slice(1), 16);
+
 function model(kind: EnemyKind): BG {
   const P: BG[] = [];
-  switch (kind) {
-    case 'slime':
-      P.push(part(sph(1, 0, -0.08, 0, 1.12, 0.86, 1.12, 4), '#6ee05a', 4));
-      P.push(part(sph(0.45, 0, -0.1, 0.1, 1, 1, 1, 2), '#2f8a2a', 4));
-      P.push(...eyes(0.32, 0.28, 0.78, 0.15, '#101418', false));
-      P.push(part(sph(0.05, 0.36, 0.34, 0.9, 1, 1, 1, 1), '#ffffff', 1), part(sph(0.05, -0.28, 0.34, 0.9, 1, 1, 1, 1), '#ffffff', 1));
-      break;
-    case 'goblin': case 'drummer': {
-      const skin = kind === 'goblin' ? '#6fa23a' : '#b8703c';
-      P.push(part(sph(0.82, 0, -0.1, 0, 1, 1.05, 0.92, 3), skin));
-      P.push(part(sph(0.62, 0, 0.62, 0.12, 1.05, 0.95, 1, 3), skin));
-      P.push(part(cone(0.18, 0.75, 0.72, 0.85, 0, 0, -1.25), skin), part(cone(0.18, 0.75, -0.72, 0.85, 0, 0, 1.25), skin));
-      P.push(part(cone(0.1, 0.3, 0, 0.55, 0.78, Math.PI / 2), '#4e7a28'));
-      P.push(...toonEyes(0.25, 0.78, 0.6, 0.15, kind === 'goblin' ? '#3a2408' : '#1a1a3a'));
-      P.push(part(new TorusGeometry(0.72, 0.14, 6, 16).rotateX(Math.PI / 2).translate(0, -0.45, 0), kind === 'goblin' ? '#6b4a2a' : '#3a5a8a'));
-      P.push(part(sph(0.22, 0.38, -0.82, 0.1, 1, 0.6, 1.3, 2), '#3d2a18'), part(sph(0.22, -0.38, -0.82, 0.1, 1, 0.6, 1.3, 2), '#3d2a18'));
-      if (kind === 'goblin') {
-        P.push(part(new CylinderGeometry(0.07, 0.12, 0.9, 6).rotateZ(-0.5).translate(0.95, 0.05, 0.25), '#7a5232'));
-      } else {
-        P.push(part(new CylinderGeometry(0.42, 0.42, 0.38, 14).rotateX(Math.PI / 2).translate(0, -0.05, 0.75), '#c84a3a'));
-        P.push(part(new CylinderGeometry(0.43, 0.43, 0.04, 14).rotateX(Math.PI / 2).translate(0, -0.05, 0.95), '#f0e0c0'));
-        P.push(part(new TorusGeometry(0.62, 0.07, 6, 16).rotateX(Math.PI / 2).translate(0, 1.0, 0.1), '#e0b040'));
-      }
-      break;
-    }
-    case 'ogre':
-      P.push(part(sph(0.95, 0, -0.12, 0, 1.05, 0.95, 0.95, 3), '#8a7a96'));
-      P.push(part(sph(0.55, 0, -0.25, 0.42, 1.1, 0.9, 0.8, 3), '#b4a2b8'));
-      P.push(part(sph(0.42, 0, 0.72, 0.28, 1, 0.9, 1, 3), '#8a7a96'));
-      P.push(part(cone(0.08, 0.32, 0.2, 0.55, 0.62, -0.4), '#f4ecd8'), part(cone(0.08, 0.32, -0.2, 0.55, 0.62, -0.4), '#f4ecd8'));
-      P.push(...toonEyes(0.17, 0.86, 0.58, 0.1, '#5a0a0a'));
-      P.push(part(sph(0.34, 0.92, -0.1, 0.1, 1, 1.2, 1, 2), '#7a6a86'), part(sph(0.34, -0.92, -0.1, 0.1, 1, 1.2, 1, 2), '#7a6a86'));
-      break;
-    case 'beetle': {
-      P.push(part(sph(1, 0, 0, 0, 1, 1, 1, 3), '#3d5c78'));
+  const { palette, parts } = actors[kind];
+  for (const p of palette ? [...goblinBody, ...parts] : parts) {
+    if (p.shape === 'bands') {
       for (let i = -3; i <= 3; i++) {
         const t = new TorusGeometry(Math.cos(i * 0.36) * 1.0, 0.07, 5, 24);
         t.translate(0, 0, Math.sin(i * 0.36) * 1.0);
         P.push(part(t, '#8fb6cc'));
       }
-      P.push(...eyes(0.25, 0.2, 0.95, 0.09, '#9affea'));
-      break;
-    }
-    case 'bat': {
-      P.push(part(sph(0.85, 0, 0, 0, 1, 0.95, 1.05, 3), '#3a2e4a'));
-      P.push(part(cone(0.22, 0.6, 0.4, 0.85, 0, 0, -0.35), '#3a2e4a'), part(cone(0.22, 0.6, -0.4, 0.85, 0, 0, 0.35), '#3a2e4a'));
-      P.push(...eyes(0.28, 0.25, 0.75, 0.13, '#ff3a4a'));
+    } else if (p.shape === 'wings') {
       for (const s of [1, -1]) {
         const w = new PlaneGeometry(2.2, 1.2, 4, 1);
         w.rotateX(-Math.PI / 2);
@@ -98,36 +64,20 @@ function model(kind: EnemyKind): BG {
         }
         P.push(part(w, '#5a3a6a', 2));
       }
-      break;
+    } else if (p.shape === 'halo') {
+      for (let i = 0; i < 5; i++) P.push(part(new ConeGeometry(0.14, 0.7, 5)
+        .rotateX(-0.3).rotateZ(Math.sin(i * 1.3) * 0.5).translate(Math.sin(i * 1.3) * 0.45, 0.95, -0.2 + Math.cos(i * 1.3) * 0.3), '#e4fbff', 4));
+    } else {
+      const color = palette?.[p.color] ?? p.color;
+      if (p.shape === 'eyes') P.push(...toonEyes(...p.position, p.radius, color));
+      else {
+        P.push(part(geometry.primitive(p), color, p.kind));
+        if (p.pair) {
+          const [x, y, z] = p.position!, [rx, ry, rz] = p.rotation ?? [0, 0, 0];
+          P.push(part(geometry.primitive({ ...p, position: [-x, y, z], rotation: [rx, ry, -rz] }), color, p.kind));
+        }
+      }
     }
-    case 'imp':
-      P.push(part(sph(0.9, 0, 0, 0, 1, 1.05, 1, 3), '#3a1408', 3));
-      P.push(part(cone(0.16, 0.55, 0.45, 0.95, 0, 0, -0.5), '#1a0804'), part(cone(0.16, 0.55, -0.45, 0.95, 0, 0, 0.5), '#1a0804'));
-      P.push(...eyes(0.28, 0.3, 0.75, 0.14, '#fff2a0'));
-      break;
-    case 'wisp':
-      P.push(part(sph(0.95, 0, 0, 0, 1, 1.1, 1, 3), '#bdf4ff', 4));
-      P.push(part(sph(0.45, 0, 0.05, 0, 1, 1, 1, 2), '#ffffff', 3));
-      for (let i = 0; i < 5; i++) P.push(part(cone(0.14, 0.7, Math.sin(i * 1.3) * 0.45, 0.95, -0.2 + Math.cos(i * 1.3) * 0.3, -0.3, Math.sin(i * 1.3) * 0.5, 0, 5), '#e4fbff', 4));
-      P.push(...eyes(0.26, 0.2, 0.82, 0.12, '#1a5aa0', false));
-      break;
-    case 'golem':
-      P.push(part(new IcosahedronGeometry(1, 1), '#ffb340', 3));
-      P.push(part(sph(0.35, 0, 0, 0.9, 1, 1, 0.5, 2), '#fff4c0', 1));
-      break;
-    case 'titan':
-      P.push(part(new IcosahedronGeometry(1, 1), '#c09aff', 3));
-      P.push(part(new TorusGeometry(1.25, 0.06, 6, 40), '#ffd36b', 3));
-      P.push(part(new TorusGeometry(1.25, 0.06, 6, 40).rotateX(Math.PI / 2), '#ffd36b', 3));
-      break;
-    case 'wyvern':
-      P.push(part(sph(1, 0, 0, 0, 0.85, 0.8, 1.35, 3), '#4f7040'));
-      P.push(part(sph(0.55, 0, -0.18, 0.2, 1, 0.6, 1.4, 2), '#b89a6a'));
-      P.push(part(sph(0.5, 0, 0.45, 1.45, 0.8, 0.75, 1.2, 3), '#4f7040'));
-      P.push(part(cone(0.08, 0.5, 0.22, 0.85, 1.25, -0.6), '#e8dcc0'), part(cone(0.08, 0.5, -0.22, 0.85, 1.25, -0.6), '#e8dcc0'));
-      P.push(part(cone(0.35, 1.6, 0, 0, -1.7, -Math.PI / 2), '#4f7040'));
-      P.push(...toonEyes(0.24, 0.62, 1.72, 0.1, '#3a2a00'));
-      break;
   }
   const g = mergeGeometries(P);
   g.computeBoundingSphere();
@@ -141,7 +91,7 @@ class Herd extends PointBatch {
   }
 
   addFoe(matrix: Matrix4, point: number, stretch: number, phase: number, kind: EnemyKind): void {
-    this.add(matrix, point, stretch, phase, kind === 'bat' ? 16 : 7, 0);
+    this.add(matrix, point, stretch, phase, actors[kind].flap ?? 7, 0);
   }
 }
 
