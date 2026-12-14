@@ -105,6 +105,7 @@
     "tint": "#ffd040",
     "badge": 0.75,
     "icon": "<svg viewBox=\"0 0 32 32\"><rect x=\"4\" y=\"22\" width=\"24\" height=\"5\" rx=\"2\" fill=\"#f2b830\"/><path d=\"M8 22l4-4 4 4 4-4 4 4\" stroke=\"#9a9aa2\" stroke-width=\"2\" fill=\"none\"/><path d=\"M16 2.5l7.5 8.5h-4.8v5h-5.4v-5H8.5z\" fill=\"#ffe08a\"/></svg>",
+    "guide": "gust",
     "width": 0.45,
     "lift": 0.1
   },

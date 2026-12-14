@@ -48,7 +48,6 @@ export class Overlay {
   private ring: Mesh;
   private inner: Mesh;
   private ghost: Mesh;
-  private ghostTool: ToolId | null = null;
   private fan: Mesh;
   private wall = new Group();
   private marks = new Group();
@@ -58,16 +57,18 @@ export class Overlay {
   private ghostMat: MeshBasicMaterial;
   private fanMat: MeshBasicMaterial;
   private geos = new Map<ToolId, BufferGeometry>();
-  private wallGeo: BoxGeometry;
-  private wedgeGeo: BufferGeometry;
+  private blocks = new Map<ToolId, BoxGeometry>();
+  private wedges = new Map<ToolId, BufferGeometry>();
   private ringGeo = new RingGeometry(0.94, 1, 64);
   /** 每件装置脚下的彩色底环：一眼分清哪些是你的装置、各是什么 */
   private feet: InstanceLayer;
   private footC = new Color();
 
   constructor(scene: Scene, private source: Picture, clock: Clock = { value: 0 }) {
-    this.wallGeo = new BoxGeometry(...source.outline('wall')[0]!.size);
-    this.wedgeGeo = wedge(source.range('gust'), source.gustWidth);
+    for (const tool of source.guides) {
+      if (source.mode(tool) === 'line') this.blocks.set(tool, new BoxGeometry(...source.outline(tool)[0]!.size));
+      else this.wedges.set(tool, wedge(source.range(tool), z => source.gustWidth(tool, z)));
+    }
     this.ring = new Mesh(new RingGeometry(0.93, 1, 72), new MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.75, depthWrite: false, side: DoubleSide }));
     this.ring.rotation.x = -Math.PI / 2;
     this.ring.renderOrder = 30;
@@ -78,7 +79,7 @@ export class Overlay {
     this.ghost = new Mesh(new BufferGeometry(), this.ghostMat);
     this.ghost.renderOrder = 31;
     this.fanMat = new MeshBasicMaterial({ color: '#f0f8ff', transparent: true, opacity: 0.16, depthWrite: false, side: DoubleSide, blending: AdditiveBlending });
-    this.fan = new Mesh(this.wedgeGeo, this.fanMat);
+    this.fan = new Mesh(this.ringGeo, this.fanMat);
     this.fan.renderOrder = 28;
     for (const m of [this.ring, this.inner, this.ghost, this.fan]) { m.visible = false; scene.add(m); }
     scene.add(this.wall, this.marks);
@@ -105,7 +106,9 @@ export class Overlay {
   private aimWedge(mesh: Mesh, p: Placement, lift: number): void {
     mesh.position.set(p.x, p.y + lift, p.z);
     mesh.rotation.y = p.yaw;
-    mesh.scale.set(badges[this.source.chapter.badge(p.tool)].width ?? 1, 1, this.source.range(p.tool) / this.source.range('gust'));
+    const { guide = p.tool, width = 1 } = badges[this.source.chapter.badge(p.tool)];
+    mesh.geometry = this.wedges.get(guide)!;
+    mesh.scale.set(width, 1, this.source.range(p.tool) / this.source.range(guide));
   }
 
   /** 只绘制已经求解的落点，库存不足或位置非法时显示红色。 */
@@ -121,14 +124,14 @@ export class Overlay {
     this.ghostMat.color.set(ok ? '#bff0ff' : '#ff7a6a');
     if (this.source.mode(tool) === 'line') {
       for (const list of [placements, blocked]) for (const p of list) {
-        const b = new Mesh(this.wallGeo, list === placements ? this.ghostMat : this.badMat);
-        b.position.set(p.x, p.y + 0.5, p.z);
+        const b = new Mesh(this.blocks.get(tool)!, list === placements ? this.ghostMat : this.badMat);
+        b.position.set(p.x, p.y + 0.02 + b.geometry.parameters.height / 2, p.z);
         b.rotation.y = p.yaw;
         this.wall.add(b);
       }
       return;
     }
-    if (this.ghostTool !== tool) { this.ghost.geometry = this.geometry(tool); this.ghostTool = tool; }
+    this.ghost.geometry = this.geometry(tool);
     this.ghost.visible = true;
     this.ghost.position.set(x, y + 0.02, z);
     this.ghost.rotation.y = yaw;
@@ -189,7 +192,7 @@ export class Overlay {
       this.marks.add(icon);
       const aimed = this.source.mode(p.tool) === 'aim';
       const mat = new MeshBasicMaterial({ color: badges[this.source.chapter.badge(p.tool)].tint, transparent: true, opacity: aimed ? 0.1 : 0.32, depthWrite: false, side: DoubleSide, blending: AdditiveBlending });
-      const m = new Mesh(aimed ? this.wedgeGeo : this.ringGeo, mat);
+      const m = new Mesh(this.ringGeo, mat);
       if (aimed) {
         this.aimWedge(m, p, 0.07);
       } else {
@@ -228,6 +231,6 @@ export class Overlay {
 
   dispose(): void {
     disposeOwned(this.ring, this.inner, this.routes, this.ghost, this.fan, this.wall, this.marks, this.feet,
-      this.badMat, this.wallGeo, this.wedgeGeo, this.ringGeo, ...this.geos.values(), ...this.badges.values());
+      this.badMat, this.ringGeo, ...this.blocks.values(), ...this.wedges.values(), ...this.geos.values(), ...this.badges.values());
   }
 }

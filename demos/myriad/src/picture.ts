@@ -26,7 +26,8 @@ export interface Picture extends Panel, PartSource {
   range(tool: ToolId): number;
   actor(kind: EnemyKind): ActorId;
   mode(tool: ToolId): 'place' | 'line' | 'aim';
-  gustWidth(distance: number): number;
+  readonly guides: readonly ToolId[];
+  gustWidth(tool: ToolId, distance: number): number;
   routes(): readonly (readonly { x: number; y: number; z: number }[])[];
   feet(draw: (tool: ToolId, x: number, y: number, z: number, size: number) => void): void;
   aims(draw: (head: number, yaw: number, target: number) => void): void;
