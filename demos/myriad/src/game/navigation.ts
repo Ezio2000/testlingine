@@ -20,10 +20,21 @@ export class Nav extends Navigation<Support> {
       view.pointPosition(s.support, pos);
       return { ...s, ox: pos[0]!, oy: pos[1]!, oz: pos[2]! };
     });
-    super({ width: level.width, depth: level.depth, surfaces, blockers: level.blockers, climb: CLIMB, drop: 3.2, headroom: 1 });
+    super({
+      width: level.width, depth: level.depth, surfaces, blockers: level.blockers,
+      climb: CLIMB, drop: 3.2, headroom: 1, mergeHeight: 0.3, surfaceThickness: 0.3, clearance: 0.15, stepHeight: 0.3,
+      edgeCost: (flat, dy) => flat + Math.max(0, dy) * 1.2 + Math.max(0, -dy - 1) * 0.6,
+      locateScore: (h, below, sameCell) => below < -0.6 || below > 3.5 ? Infinity
+        : h * 2 + Math.abs(below) * 0.5 + (sameCell ? 0 : 0.5),
+    });
     const h = level.heart;
     this.setGoals(n => Math.hypot(n.x + 0.5 - h.x, n.z + 0.5 - h.z) < 1.75 && Math.abs(n.y - h.y) < 1.2);
     if (!this.goals.length) throw new Error(level.spec.id + '：心核周围没有可站立的位置');
+  }
+
+  /** 路线提示与自动布防从同一个裂隙落脚点出发。 */
+  riftRoute({ x, y, z }: BuiltLevel['rifts'][number]): NavNode[] {
+    return this.route(Math.floor(x), Math.floor(z), y - 0.6 + 0.5 - 0.3);
   }
 
   /** 动态物体（敌人除外）登记为导航障碍 */

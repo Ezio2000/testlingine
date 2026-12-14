@@ -295,7 +295,7 @@ export class Overlay {
     const pos: number[] = [], ts: number[] = [], ss: number[] = [];
     for (const rift of this.session.level.rifts) {
       if (rift.air) continue;
-      const route = nav.route(Math.floor(rift.x), Math.floor(rift.z), rift.y - 0.6);
+      const route = nav.riftRoute(rift);
       if (route.length < 2) continue;
       // 在台阶边缘升到较高表面，转弯处两段共用同一对边顶点。
       const pts: Vector3[] = [];

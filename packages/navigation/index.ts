@@ -9,6 +9,16 @@ export interface NavigationGrid<S extends Surface> {
   climb: number;
   drop: number;
   headroom: number;
+  /** 小于此高度差的表面合并，默认仅合并重合表面。 */
+  mergeHeight?: number;
+  surfaceThickness?: number;
+  /** 静态障碍的水平膨胀量和可以跨过的高度。 */
+  clearance?: number;
+  stepHeight?: number;
+  /** 默认只计平面距离。 */
+  edgeCost?(distance: number, rise: number): number;
+  /** 分数越小越优先，返回 Infinity 跳过。默认取距脚底最近的格心。 */
+  locateScore?(horizontal: number, above: number, sameCell: boolean): number;
 }
 
 export type NavNode<S extends Surface = Surface> = S & {
@@ -33,10 +43,13 @@ export class Navigation<S extends Surface> {
   private obstacle: Float32Array;
   private heap: Int32Array;
   private readonly climb: number;
+  private readonly locateScore: NavigationGrid<S>['locateScore'];
   version = 0;
 
   constructor(level: NavigationGrid<S>) {
     this.climb = level.climb;
+    this.locateScore = level.locateScore;
+    const { mergeHeight = 0, surfaceThickness = 0, clearance = 0, stepHeight = 0 } = level;
     if (!Number.isSafeInteger(level.width) || !Number.isSafeInteger(level.depth) || level.width < 1 || level.depth < 1) {
       throw new RangeError('导航网格尺寸无效');
     }
@@ -48,7 +61,7 @@ export class Navigation<S extends Surface> {
       if (s.x < 0 || s.z < 0 || s.x >= this.width || s.z >= this.depth) continue;
       // 同一格子里高度几乎相同的表面只留一个
       const cell = this.byCell[s.z * this.width + s.x]!;
-      if (cell.some(i => Math.abs(this.nodes[i]!.y - s.y) < 0.3)) continue;
+      if (cell.some(i => this.nodes[i]!.y === s.y || Math.abs(this.nodes[i]!.y - s.y) < mergeHeight)) continue;
       const node: NavNode<S> = {
         ...s, id: this.nodes.length, out: [], outCost: [], into: [],
       };
@@ -70,12 +83,12 @@ export class Navigation<S extends Surface> {
       const cell = this.byCell[node.z * this.width + node.x]!;
       for (const other of cell) {
         const o = this.nodes[other]!;
-        if (o.y > node.y + 0.05 && o.y - 0.3 < node.y + level.headroom) blocked[node.id] = 1;
+        if (o.y > node.y && o.y - surfaceThickness < node.y + level.headroom) blocked[node.id] = 1;
       }
       for (const b of level.blockers ?? []) {
         const cx = node.x + 0.5, cz = node.z + 0.5;
-        if (cx < b.minX - 0.15 || cx > b.maxX + 0.15 || cz < b.minZ - 0.15 || cz > b.maxZ + 0.15) continue;
-        if (b.top > node.y + 0.3 && b.bottom < node.y + level.headroom) blocked[node.id] = 1;
+        if (cx < b.minX - clearance || cx > b.maxX + clearance || cz < b.minZ - clearance || cz > b.maxZ + clearance) continue;
+        if (b.top > node.y + stepHeight && b.bottom < node.y + level.headroom) blocked[node.id] = 1;
       }
     }
     for (const node of this.nodes) {
@@ -92,7 +105,8 @@ export class Navigation<S extends Surface> {
             if (dy > this.climb || dy < -level.drop) continue;
             if (dx && dz && !(this.passable(node.x + dx, node.z, node.y, other.y, blocked) && this.passable(node.x, node.z + dz, node.y, other.y, blocked))) continue;
             const flat = dx && dz ? Math.SQRT2 : 1;
-            const c = flat + Math.max(0, dy) * 1.2 + Math.max(0, -dy - 1) * 0.6;
+            const c = level.edgeCost?.(flat, dy) ?? flat;
+            if (!Number.isFinite(Math.fround(c)) || c < 0) throw new RangeError('导航边代价无效 ' + node.id);
             node.out.push(m);
             node.outCost.push(c);
             other.into.push(node.id);
@@ -206,8 +220,8 @@ export class Navigation<S extends Surface> {
     }
   }
 
-  /** 所在节点：所在格子里、位于身体下方最近的表面。 */
-  locate(x: number, y: number, z: number, radius: number): number {
+  /** 在所在格及相邻八格中选择有效表面。 */
+  locate(x: number, y: number, z: number, radius = 0): number {
     const fx = Math.floor(x), fz = Math.floor(z);
     let best = -1, bestScore = Infinity;
     for (let dz = -1; dz <= 1; dz++) {
@@ -218,9 +232,8 @@ export class Navigation<S extends Surface> {
           if (!this.valid[id]) continue;
           const node = this.nodes[id]!;
           const below = y - radius - node.y;
-          if (below < -0.6 || below > 3.5) continue;
           const h = Math.hypot(cx + 0.5 - x, cz + 0.5 - z);
-          const score = h * 2 + Math.abs(below) * 0.5 + (dx || dz ? 0.5 : 0);
+          const score = this.locateScore?.(h, below, !dx && !dz) ?? Math.hypot(h, below);
           if (score < bestScore) { bestScore = score; best = id; }
         }
       }
@@ -230,7 +243,7 @@ export class Navigation<S extends Surface> {
 
   /** 从某个格子出发的当前路线（用于在地面上绘制路线提示） */
   route(x: number, z: number, y: number, limit = 200): NavNode<S>[] {
-    let id = this.locate(x + 0.5, y + 0.5, z + 0.5, 0.3);
+    let id = this.locate(x + 0.5, y, z + 0.5);
     const out: NavNode<S>[] = [];
     const seen = new Set<number>();
     while (id >= 0 && out.length < limit && !seen.has(id)) {
