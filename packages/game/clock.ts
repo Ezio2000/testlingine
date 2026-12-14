@@ -25,7 +25,8 @@ export class GameClock {
 
   /** remaining 是距回放末尾的步数，抵达时插值正好取最后一帧。 */
   advance(delta: number, step: () => void, maxSteps = 5, remaining = Infinity): number {
-    if (!Number.isFinite(delta) || !Number.isSafeInteger(maxSteps) || maxSteps < 0) throw new RangeError('无效帧间隔或步数');
+    if (!Number.isFinite(delta) || delta < 0 || !Number.isSafeInteger(maxSteps) || maxSteps < 0) throw new RangeError('无效帧间隔或步数');
+    if (remaining !== Infinity && (!Number.isSafeInteger(remaining) || remaining < 0)) throw new RangeError('无效剩余步数');
     this.elapsed += delta;
     let count = 0;
     while (this.elapsed >= this.duration && count < maxSteps && count < remaining) {

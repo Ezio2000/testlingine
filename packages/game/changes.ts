@@ -1,3 +1,4 @@
+import type { LoggedCommand, SimView } from '@ningine/core';
 import type { Project } from './project';
 import type { Game, PointSubscription } from './index';
 
@@ -23,10 +24,25 @@ export class PointChanges {
     this.writes = !!filter.writes;
   }
 
-  attribute(p: number, id: number, command = false): void {
-    if (this.attributes && !this.attributes.has(id)) return;
-    if (command) this.written.add(p);
-    this.pending.add(p);
+  attribute(p: number, id: number): void {
+    if (!this.attributes || this.attributes.has(id)) this.pending.add(p);
+  }
+
+  // 可能在下一规律步回到旧值，因此每次物理写入还要在规律步末补一次失效通知。
+  recordWrites(log: readonly LoggedCommand[], start: number, view: SimView): void {
+    if (!this.writes) return;
+    for (let i = start; i < log.length; i++) {
+      const { command } = log[i]!;
+      if (command.type !== 'setAttribute' || !view.pointAlive[command.point]) continue;
+      if (this.attributes && !this.attributes.has(command.attribute)) continue;
+      this.written.add(command.point);
+      this.pending.add(command.point);
+    }
+  }
+
+  removed(point: number): void {
+    this.written.delete(point);
+    this.pending.add(point);
   }
 
   tag(p: number, id: number): void {

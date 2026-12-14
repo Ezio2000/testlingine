@@ -30,14 +30,15 @@ export function halfExtents(shape: ShapeDesc, rotation?: Quat): [number, number,
     2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w),
     2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y),
   ];
-  const h = [shape.hx, shape.hy, shape.hz];
-  return [0, 1, 2].map(r => Math.abs(m[r * 3]!) * h[0]! + Math.abs(m[r * 3 + 1]!) * h[1]! + Math.abs(m[r * 3 + 2]!) * h[2]!) as [number, number, number];
+  const { hx, hy, hz } = shape;
+  const extent = (i: number) => Math.abs(m[i]!) * hx + Math.abs(m[i + 1]!) * hy + Math.abs(m[i + 2]!) * hz;
+  return [extent(0), extent(3), extent(6)];
 }
 
 function compose(a: Quat, b: Quat): Quat {
   const [x, y, z, w] = a, [i, j, k, r] = b;
-  return [w*i + x*r + y*k - z*j, w*j - x*k + y*r + z*i,
-    w*k + x*j - y*i + z*r, w*r - x*i - y*j - z*k];
+  return [w * i + x * r + y * k - z * j, w * j - x * k + y * r + z * i,
+    w * k + x * j - y * i + z * r, w * r - x * i - y * j - z * k];
 }
 
 /** 场景初始包围盒，计入物体和部位各自的旋转。 */

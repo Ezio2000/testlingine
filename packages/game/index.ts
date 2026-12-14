@@ -51,6 +51,8 @@ export class Game {
   private readonly watches = new Set<PointChanges>();
   private readonly tracking: boolean;
   private previous?: Float32Array;
+  private ruleStart = 0;
+  private settled = false;
 
   constructor(project: CompiledProject | Project, options: GameOptions = {}) {
     const defs = this.defs = project instanceof Project ? project : new Project(project);
@@ -92,11 +94,14 @@ export class Game {
 
   /** 导出独立的 JSON 快照，后续步进不会改写记录。 */
   captureReplay(): Recording {
+    if (this.settled) throw new Error('使用过 settle 的沙盘不能导出战斗回放');
     return { log: JSON.parse(JSON.stringify(this.log)), tick: this.view.tick, hash: this.hash() };
   }
 
   verifyReplay(record: Recording): boolean {
-    return this.view.tick === record.tick && this.hash() === record.hash;
+    const { log } = record;
+    return this.view.tick === record.tick && this.log.scene === log.scene && this.log.sceneHash === log.sceneHash
+      && this.log.rapier === log.rapier && this.log.contentHash === log.contentHash && this.hash() === record.hash;
   }
 
   destroy(): void {
@@ -109,6 +114,8 @@ export class Game {
     if (!this.tracking) throw new Error('订阅点变化需要 GameOptions.trackPoints');
     const watch = new PointChanges(this.defs, filter, () => this.watches.delete(watch));
     for (const o of this.live) for (const p of this.view.objectPoints(o)) watch.pending.add(p);
+    // 中途挂载的渲染器也可能读到本轮尚未结算的属性。
+    watch.recordWrites(this.log.commands, this.ruleStart, this.view);
     this.watches.add(watch);
     return watch;
   }
@@ -197,24 +204,20 @@ export class Game {
     clearEvents(this.sim);
     const start = this.log.commands.length;
     stepPhysics(this.sim);
+    this.settled = true;
     this.collect(start, false);
     this.snapshot();
   }
 
   private collect(start: number, rule: boolean): void {
     for (const watch of this.watches) {
-      if (!watch.writes) continue;
-      for (let i = start; i < this.log.commands.length; i++) {
-        const { command } = this.log.commands[i]!;
-        if (command.type === 'setAttribute' && this.view.pointAlive[command.point]) {
-          watch.attribute(command.point, command.attribute, true);
-        }
-      }
+      watch.recordWrites(this.log.commands, start, this.view);
       if (rule) watch.endRule();
     }
+    if (rule) this.ruleStart = this.log.commands.length;
     for (const e of this.view.events) {
       if (e.kind === OBJECT_SPAWNED || e.kind === OBJECT_SPLIT) this.track(e.object);
-      if (e.kind === POINT_REMOVED) for (const watch of this.watches) watch.pending.add(e.point);
+      if (e.kind === POINT_REMOVED) for (const watch of this.watches) watch.removed(e.point);
       if (e.kind === OBJECT_REMOVED) {
         this.live.delete(e.object);
         this.dynamic.delete(e.object);

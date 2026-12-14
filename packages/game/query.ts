@@ -50,6 +50,7 @@ export class GameQuery {
 
   /** 按刚体原点筛选，拆分后的每个动态物体至多出现一次。 */
   *dynamicWithin(center: Vec3, radius: number) {
+    if (!Number.isFinite(radius) || radius < 0 || !center.every(Number.isFinite)) throw new RangeError('无效动态物体查询');
     const t = this.game.view.transforms;
     for (const o of this.game.dynamicObjects) {
       const i = o * TRANSFORM_STRIDE;
@@ -60,6 +61,7 @@ export class GameQuery {
   }
 
   groundAt(x: number, z: number, from: number, depth: number): number | null {
+    if (![x, z, from, depth].every(Number.isFinite) || depth < 0) throw new RangeError('无效地面查询');
     return this.game.view.raycast(x, from, z, 0, -1, 0, depth, this.hit) ? from - this.hit.distance : null;
   }
 
@@ -68,7 +70,7 @@ export class GameQuery {
     const v = this.game.view, t = v.transforms, i = o * TRANSFORM_STRIDE;
     const local = new Float64Array(7);
     const desc: ObjectDesc = {
-      position: [t[i]!, t[i+1]!, t[i+2]!], rotation: [t[i+3]!, t[i+4]!, t[i+5]!, t[i+6]!],
+      position: [t[i]!, t[i + 1]!, t[i + 2]!], rotation: [t[i + 3]!, t[i + 4]!, t[i + 5]!, t[i + 6]!],
       points: points.map(p => {
         v.pointLocalTransform(p, local);
         return {
