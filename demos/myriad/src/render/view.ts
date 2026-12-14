@@ -1,4 +1,3 @@
-import type { AtlasUniforms } from '@ningine/presets/materials';
 // 一局游戏的画面：把会话的只读状态交给各个绘制模块，把会话事件变成特效。
 import { Color, Vector3 } from 'three';
 import type { Defs } from '../core/defs';
@@ -8,7 +7,9 @@ import type { EnemyKind } from '../levels/types';
 import { THEMES, type Layer, type Theme } from '../levels/themes';
 import { GrassField, type GrassPatch } from '@ningine/presets/vegetation';
 import type { Stage } from '@ningine/presets/lighting';
-import { CameraRig, type TextureSet } from '@ningine/renderer-three';
+import type { AtlasUniforms } from '@ningine/presets/materials';
+import { CameraRig } from '@ningine/presets/controls';
+import type { TextureSet } from '@ningine/renderer-three';
 import { Creatures } from './creatures';
 import { DecorView } from './decor';
 import { Fx, P } from './fx';

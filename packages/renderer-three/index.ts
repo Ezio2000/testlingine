@@ -1,4 +1,4 @@
-export { CameraRig } from './camera';
+export { OrbitCamera } from './camera';
 export { RenderStage } from './stage';
 export { ParticlePool } from './particles';
 export { interpolate } from './transform';
@@ -10,4 +10,4 @@ export { bakeTextures, type BakeOptions, type TextureSet } from './textures';
 export { tileGeometry, scatter, type GridTile } from './grid';
 export { PartMeshes, type PartModel } from './parts';
 export * as geometry from './geometry';
-export { MapControls, type MapActions } from './controls';
+export { CanvasInput, type PointerMotion } from './controls';

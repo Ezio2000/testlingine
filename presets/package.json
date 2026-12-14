@@ -11,6 +11,7 @@
     "./geometry": "./geometry/index.ts",
     "./effects": "./effects/index.ts",
     "./lighting": "./lighting/index.ts",
+    "./controls": "./controls/index.ts",
     "./audio": "./audio/index.ts"
   },
   "dependencies": {

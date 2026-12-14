@@ -12,7 +12,7 @@ import { buildLevel, LEVELS } from './levels';
 import { SOLUTIONS } from './levels/solutions';
 import type { ToolId } from './levels/types';
 import { THEMES } from './levels/themes';
-import { MapControls } from '@ningine/renderer-three';
+import { MapControls } from '@ningine/presets/controls';
 import { detectQuality, type Quality, Stage } from '@ningine/presets/lighting';
 import { P } from './render/fx';
 import { GameView } from './render/view';
