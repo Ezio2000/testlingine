@@ -1,28 +1,13 @@
 // 非地形部位点的实例化绘制。外观由材料（与关卡给出的提示）决定，状态从状态纹理读取。
-import {
-  BufferGeometry, Color, DoubleSide, FrontSide, Matrix4, MeshStandardMaterial, Quaternion,
-  type Scene, Vector3,
-} from 'three';
+import type { BufferGeometry, Scene } from 'three';
 import type { Session } from '../game/session';
-import { TRANSFORM_STRIDE, type ShapeDesc } from '@ningine/core';
 import type { Theme } from '../levels/themes';
 import type { BuiltLevel } from '../levels/types';
-import { SURFACE_STATE, PointBatch, interpolate, NOISE, TRIPLANAR, type AtlasUniforms, type TextureSet } from '@ningine/renderer-three';
+import { PartMeshes, type PartModel, type AtlasUniforms, type TextureSet } from '@ningine/renderer-three';
 import * as S from './shapes';
 
 /** 外观模式：0 普通 1 木桶 2 线圈 3 炽热 4 晶体 5 水球 6 树叶 7 符文石 8 翅膀 */
-interface KindSpec {
-  geometry: () => BufferGeometry;
-  layer: string;
-  tint?: string;
-  metal?: number;
-  mode?: number;
-  glow?: string;
-  texScale?: number;
-  extra?: [number, number, number];
-  shadow?: boolean;
-  double?: boolean;
-}
+type KindSpec = Omit<PartModel, 'layer'> & { layer: string };
 
 const geoCache = new Map<string, BufferGeometry>();
 function geo(key: string, make: () => BufferGeometry): () => BufferGeometry {
@@ -79,161 +64,78 @@ function specs(theme: Theme): Record<string, KindSpec> {
   };
 }
 
-const material = (shared: AtlasUniforms, spec: KindSpec, layer: number) => {
-  const u = {
-    ...shared,
-    uLayer: { value: layer },
-    uTint: { value: new Color(spec.tint ?? '#ffffff') },
-    uGlow: { value: new Color(spec.glow ?? '#000000') },
-    uMode: { value: spec.mode ?? 0 },
-    uTexScale: { value: spec.texScale ?? 0.9 },
-  };
-  const m = new MeshStandardMaterial({ roughness: 1, metalness: spec.metal ?? 0, side: spec.double ? DoubleSide : FrontSide });
-  m.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, u);
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>
-        attribute float aPoint; attribute float aSeed;
-        uniform float uTime; uniform int uMode;
-        varying vec3 vTexPos; varying vec3 vTexN; varying vec3 vR0; varying vec3 vR1; varying vec3 vR2;
-        varying float vPoint; varying float vSeed; varying vec3 vLocal;`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-        mat3 imx = mat3(instanceMatrix);
-        vec3 sc = vec3(length(imx[0]), length(imx[1]), length(imx[2]));
-        vR0 = imx[0] / sc.x; vR1 = imx[1] / sc.y; vR2 = imx[2] / sc.z;
-        vTexPos = position * sc + aSeed * 13.7;
-        vTexN = normalize(normal / sc);
-        vLocal = position; vPoint = aPoint; vSeed = aSeed;
-        if (uMode == 6) {
-          float sway = sin(uTime * 1.7 + aSeed * 6.0 + position.x * 1.5) * 0.035 + sin(uTime * 3.1 + aSeed * 3.0) * 0.015;
-          transformed.x += sway * (position.y + 1.0);
-          transformed.z += sway * 0.7 * (position.y + 1.0);
-        }
-        if (uMode == 8) {
-          float flap = sin(uTime * 9.0 + aSeed * 5.0) * 0.6;
-          float k = clamp(position.x + 0.5, 0.0, 1.0);
-          transformed.y += sin(flap) * k * 0.9;
-        }`);
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>
-        precision highp sampler2DArray;
-        uniform sampler2DArray uAlbedo; uniform sampler2DArray uNormal;
-        uniform float uTime, uLayer, uTexScale; uniform vec3 uTint, uGlow; uniform int uMode;
-        varying vec3 vTexPos; varying vec3 vTexN; varying vec3 vR0; varying vec3 vR1; varying vec3 vR2;
-        varying float vPoint; varying float vSeed; varying vec3 vLocal;
-        ${NOISE}
-        ${TRIPLANAR}
-        ${SURFACE_STATE}
-        vec3 gEmissive; float gRough; vec3 gN;`)
-      .replace('#include <map_fragment>', `
-        Surf s = triplanar(uAlbedo, uNormal, uLayer, vTexPos, normalize(vTexN), uTexScale, 4.0);
-        vec3 alb = s.albedo * uTint;
-        float rough = s.rough;
-        vec3 tn = s.n;
-        gEmissive = vec3(0.0);
-        vec4 sa, sb; readState(vPoint, sa, sb);
-        float var = fract(vSeed * 7.31);
-        if (uMode == 1) {
-          // 木桶：两道铁箍、上下桶口
-          float y = abs(vLocal.y);
-          float band = smoothstep(0.02, 0.0, abs(y - 0.33)) + smoothstep(0.03, 0.0, abs(y - 0.46));
-          alb = mix(alb, vec3(0.16, 0.15, 0.15), clamp(band, 0.0, 1.0));
-          rough = mix(rough, 0.35, band);
-          float lid = smoothstep(0.48, 0.5, y);
-          alb = mix(alb, uTint * 0.4, lid * 0.6);
-        } else if (uMode == 2) {
-          float c = sb.g;
-          gEmissive += uGlow * (0.25 + c * 3.5) * (0.8 + 0.2 * sin(uTime * 30.0));
-          rough = 0.3;
-        } else if (uMode == 3) {
-          float n = vnoise3(vTexPos * 3.0 + vec3(0.0, uTime * 0.8, 0.0));
-          float hot = smoothstep(0.3, 0.9, s.glow + n * 0.6);
-          alb = mix(vec3(0.05, 0.03, 0.02), alb, 0.4);
-          gEmissive += uGlow * (0.45 + 1.5 * hot) * (0.75 + 0.25 * sin(uTime * 11.0 + vSeed * 9.0));
-          rough = 0.8;
-        } else if (uMode == 4) {
-          vec3 vd = normalize(vViewPosition);
-          float rim = pow(1.0 - abs(dot(normalize(vNormal), -vd)), 2.0);
-          alb = mix(alb, uTint, 0.5);
-          gEmissive += uGlow * (0.35 + rim * 1.6 + s.glow * 1.2) * (0.85 + 0.15 * sin(uTime * 2.0 + vSeed * 4.0));
-          gEmissive += uGlow * sb.g * 2.5;
-          rough = 0.12;
-        } else if (uMode == 5) {
-          vec3 vd = normalize(vViewPosition);
-          float rim = pow(1.0 - abs(dot(normalize(vNormal), -vd)), 3.0);
-          alb = uTint * 0.35;
-          gEmissive += vec3(0.6, 0.9, 1.0) * rim * 0.8;
-          rough = 0.05;
-        } else if (uMode == 6) {
-          alb *= 0.85 + var * 0.3;
-          vec3 vd = normalize(vViewPosition);
-          float rim = pow(1.0 - abs(dot(normalize(vNormal), -vd)), 3.0);
-          gEmissive += uGlow * (0.4 + rim);
-          rough = 0.75;
-        } else if (uMode == 7) {
-          float rune = smoothstep(0.6, 0.85, s.glow + vnoise3(vTexPos * 4.0) * 0.4);
-          float alive = 1.0 - sa.b;
-          gEmissive += uGlow * rune * 2.2 * (0.6 + 0.4 * sin(uTime * 3.0 + vSeed * 5.0));
-        } else if (uMode == 8) {
-          alb = uTint * (0.6 + s.height * 0.5);
-          rough = 0.7;
-        }
-        // 状态：焦黑、潮湿、霜冻、燃烧、高温、带电、受击
-        alb = mix(alb, vec3(0.04, 0.035, 0.03), sa.b * 0.9);
-        alb *= 1.0 - sa.a * 0.32;
-        rough = mix(rough, 0.2, sa.a * 0.7);
-        alb = mix(alb, vec3(0.8, 0.9, 1.0), sb.r * 0.75);
-        rough = mix(rough, 0.25, sb.r * 0.8);
-        // 燃烧：表面随火势熏黑，只有斑驳的余烬发光，大件木构不会整块过曝成白色
-        float flick = 0.55 + 0.45 * vnoise3(vTexPos * 4.0 + vec3(uTime * 2.7, uTime * 3.3, 0.0));
-        float embers = smoothstep(0.45, 0.8, vnoise3(vTexPos * 7.0 + vec3(0.0, uTime * 0.7, 0.0)));
-        alb *= 1.0 - sa.g * 0.6;
-        gEmissive += vec3(1.0, 0.34, 0.06) * sa.g * flick * (0.22 + embers * 1.5);
-        gEmissive += vec3(1.0, 0.3, 0.06) * pow(sa.r, 1.4) * 1.1;
-        gEmissive += vec3(0.5, 0.8, 1.0) * sb.g * (0.5 + 0.5 * sin(uTime * 37.0 + vSeed * 20.0)) * 1.6;
-        gEmissive += vec3(1.0) * sb.b * 1.2;
-        gRough = clamp(rough, 0.04, 1.0);
-        diffuseColor.rgb = alb;
-        gN = normalize(mat3(vR0, vR1, vR2) * tn);`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;')
-      .replace('#include <normal_fragment_maps>', `normal = normalize((viewMatrix * vec4(gN, 0.0)).xyz);
-        #ifdef DOUBLE_SIDED
-          normal *= faceDirection;
-        #endif`)
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += gEmissive;');
-  };
-  return m;
+const effects = {
+  vertex: /* glsl */ `
+  if (uMode == 6) {
+    float sway = sin(uTime * 1.7 + aSeed * 6.0 + position.x * 1.5) * 0.035 + sin(uTime * 3.1 + aSeed * 3.0) * 0.015;
+    transformed.x += sway * (position.y + 1.0);
+    transformed.z += sway * 0.7 * (position.y + 1.0);
+  }
+  if (uMode == 8) {
+    float flap = sin(uTime * 9.0 + aSeed * 5.0) * 0.6;
+    float k = clamp(position.x + 0.5, 0.0, 1.0);
+    transformed.y += sin(flap) * k * 0.9;
+  }`,
+  fragment: /* glsl */ `
+  float var = fract(vSeed * 7.31);
+  if (uMode == 1) {
+    // 木桶：两道铁箍、上下桶口
+    float y = abs(vLocal.y);
+    float band = smoothstep(0.02, 0.0, abs(y - 0.33)) + smoothstep(0.03, 0.0, abs(y - 0.46));
+    alb = mix(alb, vec3(0.16, 0.15, 0.15), clamp(band, 0.0, 1.0));
+    rough = mix(rough, 0.35, band);
+    float lid = smoothstep(0.48, 0.5, y);
+    alb = mix(alb, uTint * 0.4, lid * 0.6);
+  } else if (uMode == 2) {
+    float c = sb.g;
+    gEmissive += uGlow * (0.25 + c * 3.5) * (0.8 + 0.2 * sin(uTime * 30.0));
+    rough = 0.3;
+  } else if (uMode == 3) {
+    float n = vnoise3(vTexPos * 3.0 + vec3(0.0, uTime * 0.8, 0.0));
+    float hot = smoothstep(0.3, 0.9, s.glow + n * 0.6);
+    alb = mix(vec3(0.05, 0.03, 0.02), alb, 0.4);
+    gEmissive += uGlow * (0.45 + 1.5 * hot) * (0.75 + 0.25 * sin(uTime * 11.0 + vSeed * 9.0));
+    rough = 0.8;
+  } else if (uMode == 4) {
+    vec3 vd = normalize(vViewPosition);
+    float rim = pow(1.0 - abs(dot(normalize(vNormal), -vd)), 2.0);
+    alb = mix(alb, uTint, 0.5);
+    gEmissive += uGlow * (0.35 + rim * 1.6 + s.glow * 1.2) * (0.85 + 0.15 * sin(uTime * 2.0 + vSeed * 4.0));
+    gEmissive += uGlow * sb.g * 2.5;
+    rough = 0.12;
+  } else if (uMode == 5) {
+    vec3 vd = normalize(vViewPosition);
+    float rim = pow(1.0 - abs(dot(normalize(vNormal), -vd)), 3.0);
+    alb = uTint * 0.35;
+    gEmissive += vec3(0.6, 0.9, 1.0) * rim * 0.8;
+    rough = 0.05;
+  } else if (uMode == 6) {
+    alb *= 0.85 + var * 0.3;
+    vec3 vd = normalize(vViewPosition);
+    float rim = pow(1.0 - abs(dot(normalize(vNormal), -vd)), 3.0);
+    gEmissive += uGlow * (0.4 + rim);
+    rough = 0.75;
+  } else if (uMode == 7) {
+    float rune = smoothstep(0.6, 0.85, s.glow + vnoise3(vTexPos * 4.0) * 0.4);
+    gEmissive += uGlow * rune * 2.2 * (0.6 + 0.4 * sin(uTime * 3.0 + vSeed * 5.0));
+  } else if (uMode == 8) {
+    alb = uTint * (0.6 + s.height * 0.5);
+    rough = 0.7;
+  }`,
 };
 
-class Batch extends PointBatch {
-  constructor(scene: Scene, geometry: BufferGeometry, private surface: MeshStandardMaterial, readonly spec: KindSpec) {
-    super(scene, geometry, surface, { attribute: 'aSeed', size: 1, castShadow: spec.shadow });
-  }
-
-  override dispose(): void { super.dispose(); this.surface.dispose(); }
-}
-
-export class Things {
-  private kinds = new Map<string, Batch>();
-  private specs: Record<string, KindSpec>;
-  private kindOf: (Batch | null | undefined)[] = [];
-  private localOf: (Matrix4 | undefined)[] = [];
+export class Things extends PartMeshes {
   private terrainPoints: Uint8Array;
-  private m = new Matrix4();
-  private o = new Matrix4();
-  private q = new Quaternion();
-  private v = new Vector3();
-  private s = new Vector3();
-  private local = new Float32Array(TRANSFORM_STRIDE);
-  /** 会转向目标的部位：点 → 朝向（绕竖轴），只用于画面 */
-  readonly aim = new Map<number, number>();
-  private aimQ = new Quaternion();
-  private aimUp = new Vector3(0, 1, 0);
-  private aimS = new Vector3();
-  private aimP = [0, 0, 0];
 
-  constructor(private scene: Scene, private level: BuiltLevel, theme: Theme, private textures: TextureSet, private shared: AtlasUniforms) {
-    this.specs = specs(theme);
+  constructor(scene: Scene, private level: BuiltLevel, theme: Theme, textures: TextureSet, shared: AtlasUniforms) {
+    const models = specs(theme);
+    super(scene, shared, name => {
+      const spec = Object.hasOwn(models, name) ? models[name]! : {
+        geometry: geo('rbox5', () => S.roundedBox(0.05)), layer: name, metal: name === 'Metal' ? 0.8 : 0, texScale: 0.6,
+      };
+      const layer = textures.index.get(spec.layer) ?? textures.index.get('Stone') ?? 0;
+      return { ...spec, layer };
+    }, effects);
     this.terrainPoints = new Uint8Array(level.pointCount + 1);
     for (const c of level.columns) {
       if (!c) continue;
@@ -243,7 +145,7 @@ export class Things {
     for (const l of level.liquids) this.terrainPoints[l.point] = 1;
   }
 
-  private kindName(session: Session, point: number, shape: ShapeDesc): string | null {
+  private kindName(session: Session, point: number): string | null {
     if (session.isFoeCore(point)) return null;
     const mat = session.materialAt(point);
     const hint = point < this.level.pointCount ? this.level.hints.get(point) : undefined;
@@ -252,80 +154,17 @@ export class Things {
       case 'Millstone': return 'Granite';
       case 'FanBase': return 'Masonry';
       case 'SpringWater': return 'WaterOrb';
-      case 'TeslaCoil': return shape.kind === 'sphere' && shape.radius < 0.1 ? null : mat;
+      case 'TeslaCoil': {
+        const shape = session.view.pointShape(point);
+        return shape.kind === 'sphere' && shape.radius < 0.1 ? null : mat;
+      }
       case 'Leaves': return hint === 'pine' ? 'Leaves:pine' : mat;
       case 'Stone': return hint === 'lantern' ? 'Stone:lantern' : mat;
       default: return mat;
     }
   }
 
-  private batch(name: string): Batch {
-    let b = this.kinds.get(name);
-    if (b) return b;
-    const spec = Object.hasOwn(this.specs, name) ? this.specs[name]! : {
-      geometry: geo('rbox5', () => S.roundedBox(0.05)), layer: name, metal: name === 'Metal' ? 0.8 : 0, texScale: 0.6,
-    };
-    const idx = this.textures.index;
-    const layer = idx.get(spec.layer) ?? idx.get('Stone') ?? 0;
-    b = new Batch(this.scene, spec.geometry(), material(this.shared, spec, layer), spec);
-    this.kinds.set(name, b);
-    return b;
-  }
-
   update(session: Session): void {
-    const view = session.view;
-    for (const o of session.driver.liveObjects) {
-      const pts = view.objectPoints(o);
-      if (!pts.length) continue;
-      const p0 = pts[0]!;
-      if (p0 < this.terrainPoints.length && this.terrainPoints[p0]) continue;
-      interpolate(session.driver, session.alpha, o, this.v, this.q);
-      this.o.compose(this.v, this.q, this.s.set(1, 1, 1));
-      for (const p of pts) {
-        let batch = this.kindOf[p];
-        if (batch === undefined) {
-          const name = this.kindName(session, p, view.pointShape(p));
-          batch = name ? this.batch(name) : null;
-          this.kindOf[p] = batch;
-        }
-        if (!batch) continue;
-        let L = this.localOf[p];
-        if (!L) {
-          const shape = view.pointShape(p);
-          view.pointLocalTransform(p, this.local);
-          const e = batch.spec.extra ?? [1, 1, 1];
-          const sc = shape.kind === 'box' ? [shape.hx * 2, shape.hy * 2, shape.hz * 2] : [shape.radius, shape.radius, shape.radius];
-          L = new Matrix4().compose(
-            new Vector3(this.local[0], this.local[1], this.local[2]),
-            new Quaternion(this.local[3], this.local[4], this.local[5], this.local[6]),
-            new Vector3(sc[0]! * e[0], sc[1]! * e[1], sc[2]! * e[2]),
-          );
-          this.localOf[p] = L;
-        }
-        const yaw = this.aim.get(p);
-        if (yaw !== undefined) {
-          // 炮塔类：位置照旧，朝向换成瞄准方向
-          view.pointPosition(p, this.aimP);
-          this.aimS.setFromMatrixScale(L);
-          this.m.compose(this.v.set(this.aimP[0]!, this.aimP[1]!, this.aimP[2]!), this.aimQ.setFromAxisAngle(this.aimUp, yaw), this.aimS);
-        } else {
-          this.m.multiplyMatrices(this.o, L);
-        }
-        batch.add(this.m, p, (p * 0.6180339) % 1);
-      }
-    }
-    for (const b of this.kinds.values()) b.finish();
-  }
-
-  /** 换成另一局的点表：各点的外观缓存作废，批次与材质沿用 */
-  rebind(): void {
-    this.kindOf = [];
-    this.localOf = [];
-    this.aim.clear();
-  }
-
-  dispose(): void {
-    for (const b of this.kinds.values()) b.dispose();
-    this.kinds.clear();
+    this.sync(session.driver, session.alpha, p => this.kindName(session, p), p => !!this.terrainPoints[p]);
   }
 }

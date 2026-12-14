@@ -50,7 +50,6 @@ export class GameView {
   private v2 = new Vector3();
   private sunDir: Vector3;
   private weatherAcc = 0;
-  private aimShown = new Map<number, number>();
   private previewList?: FoePreview[];
 
   /** 布置阶段：每个裂隙旁边站着从那里出来的几种敌人（数量最多的排在前面） */
@@ -141,7 +140,6 @@ export class GameView {
     this.state.bind(session.driver, this.defs);
     this.terrain.bind(session.view);
     this.lastTick = -1;
-    this.aimShown.clear();
     this.off = session.on(e => this.event(e));
   }
 
@@ -456,13 +454,12 @@ export class GameView {
     }
     // 炮塔类部位平滑地转向目标
     for (const d of s.devices) {
-      if (d.head === d.point && d.tool !== 'gust') continue;
-      const cur = this.aimShown.get(d.head) ?? d.yaw;
+      if (d.head === d.point || d.tool === 'gust') continue;
+      const cur = this.things.aim.get(d.head) ?? d.yaw;
       let delta = d.aim - cur;
       delta = Math.atan2(Math.sin(delta), Math.cos(delta));
       const next = cur + delta * Math.min(1, dt * 9);
-      this.aimShown.set(d.head, next);
-      if (d.tool !== 'gust') this.things.aim.set(d.head, next);
+      this.things.aim.set(d.head, next);
     }
     this.things.update(s);
     if (s.planning) this.creatures.preview(s, this.foePreview(), time, s.level.heart.pedestal);

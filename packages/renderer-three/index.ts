@@ -12,3 +12,4 @@ export { SURFACE_STATE, type SurfaceUniforms, type AtlasUniforms } from './surfa
 export { ColumnTerrain, type TerrainCell, type TerrainUniforms } from './terrain';
 export { GrassField, type GrassPatch } from './grass';
 export { FluidLayers, type FluidCell } from './fluids';
+export { PartMeshes, type PartModel } from './parts';
