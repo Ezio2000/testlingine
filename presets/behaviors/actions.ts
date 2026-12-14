@@ -78,11 +78,11 @@ export function action<C, D extends ActionSpec, S extends Actuator>(perform: Tas
     perform(world, entity, state, tick);
   }
   return {
-    requires: options.requires, columns: [actionClock, ...options.columns ?? []],
+    requires: options.requires, columns: [actionClock, ...(options.columns ?? [])],
     validate(plan) {
       const { data, project } = plan;
       if (data.head) project.part(data.prefab, data.head);
-      for (const attr of ['TriggerRadius', ...options.attributes ?? []]) {
+      for (const attr of ['TriggerRadius', ...(options.attributes ?? [])]) {
         if (plan.initialValue(attr) == null) throw new Error('缺少属性 ' + attr);
       }
       options.validate?.(plan);
@@ -102,7 +102,10 @@ export function sensors<T extends Mobile, D extends ActionSpec, S extends Actuat
   function sensor(fn: (world: Targets<T>, entity: Entity<D>, device: S, scan: Scan) => void, attributes?: string[]) {
     return action<Targets<T>, D, S>((world, entity, device, tick) => {
       const scan = entity.get(scans);
-      scan.tick = tick;
+      if (scan.tick !== tick) {
+        scan.target = scan.center = undefined;
+        scan.tick = tick;
+      }
       fn(world, entity, device, scan);
     }, {
       columns: [scans], attributes,
@@ -124,7 +127,8 @@ export function sensors<T extends Mobile, D extends ActionSpec, S extends Actuat
     }),
     cluster: sensor((world, e, d, scan) => {
       const { x, y, z } = origin(e, d, true), sense = e.plan.data.sense!;
-      const candidates = [...world.targets.values()].filter(f => !sense.ground || !world.airborne(f));
+      const candidates: T[] = [];
+      for (const f of world.targets.values()) if (!sense.ground || !world.airborne(f)) candidates.push(f);
       scan.target = undefined;
       let best = 0;
       for (const f of candidates) {

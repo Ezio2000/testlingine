@@ -143,6 +143,8 @@ export class Game {
     for (const list of Object.values(this.phases)) list.length = 0;
     for (const watch of this.watches) watch.dispose();
     this.previous = undefined;
+    this.live.clear();
+    this.dynamic.clear();
     destroySim(this.sim);
     if (errors.length) throw new AggregateError(errors, '释放游戏系统失败');
   }

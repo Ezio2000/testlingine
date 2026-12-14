@@ -111,9 +111,9 @@ function move(gait: Gait): Step {
       if (foe.pose.speed <= 0.02 || path.kickTick === tick) return;
       const period = intervalTicks(driver.attribute(foe.core, 'MoveInterval')!);
       if (gait === 'fly') {
-        if (isDue(tick, period, foe.pose.phase) && foe.wings.every(w => driver.view.pointAlive[w] === 1)) {
-          fly(world, foe, path, data, tick, period / PHYSICS_HZ);
-        }
+        if (!isDue(tick, period, foe.pose.phase)) return;
+        for (const wing of foe.wings) if (!driver.view.pointAlive[wing]) return;
+        fly(world, foe, path, data, tick, period / PHYSICS_HZ);
       } else if (tick - foe.pose.lastHop >= period) ground(world, foe, path, data, gait, tick);
     },
   };

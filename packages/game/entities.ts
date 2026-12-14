@@ -83,9 +83,10 @@ export interface EntityInstances<S> extends ReadonlyMap<number, S> {
 function compile<C, D extends EntityDefinition, S>(plan: EntityPlan<D>,
   common: readonly ComponentData<unknown>[], components: Component<C, D, S>[], controller?: Controller<C, D, S>) {
   const systems = controller ? [...components, controller] : components;
-  const columns = [...new Set([...common, ...systems.flatMap(s => s.columns ?? [])])];
+  const columns = new Set(common);
+  for (const system of systems) for (const key of system.columns ?? []) columns.add(key);
   return {
-    plan, columns, systems, controller,
+    plan, columns: [...columns], systems, controller,
     update: components.flatMap(c => c.update ?? []),
     sync: systems.flatMap(c => c.sync ?? []),
     replay: systems.flatMap(c => c.replay ?? []),
@@ -103,7 +104,7 @@ export class EntityCatalog<C, D extends EntityDefinition, S> {
   constructor(private readonly project: Project, definitions: Readonly<Record<string, D>>,
     registry: Registry<C, D, S>, extra?: Partial<Registry<C, D, S>>) {
     const available = { ...registry.components, ...extra?.components };
-    const common = [...registry.columns ?? [], ...extra?.columns ?? []];
+    const common = [...(registry.columns ?? []), ...(extra?.columns ?? [])];
     const controllers = { ...registry.controllers, ...extra?.controllers };
     for (const [id, data] of Object.entries(definitions)) {
       let stage = 'prefab';
@@ -131,6 +132,7 @@ export class EntityCatalog<C, D extends EntityDefinition, S> {
           stage = name;
           if (!table || !Object.hasOwn(table, name)) throw new Error('未注册组件或控制器');
           const item = table[name]!;
+          if ('mount' in item) throw new Error('请把 mount 迁移为共享方法和 columns');
           for (const dep of item.requires ?? []) if (!seen.has(dep)) throw new Error('缺少前置组件 ' + dep);
           item.validate?.(plan);
           return item;
@@ -143,6 +145,7 @@ export class EntityCatalog<C, D extends EntityDefinition, S> {
           return item;
         });
         const controller = data.controller === undefined ? undefined : resolve(data.controller, controllers);
+        if (controller && typeof controller.update !== 'function') throw new Error('控制器缺少 update');
         this.plans.set(id, compile(plan, common, components, controller));
       } catch (cause) {
         throw new Error(`实体 ${id} / ${stage}：${String(cause)}`, { cause });
@@ -252,16 +255,18 @@ export class EntityWorld {
         });
       }
     }
+    // 没有订阅某阶段的整组实体无需遍历。会发命令的阶段必须保持锚点加入顺序。
+    const programs = [...plans.values()];
     game.use({
-      before(tick) {
+      before: programs.some(p => p.controller || p.update.length) ? tick => {
         if (binding.active && !binding.active(context)) return;
         for (const [point, state] of states) {
           const row = find(point)!;
           const { controller, update } = row.program;
-          if (controller && !controller.update(context, row, state, tick)) continue;
+          if (controller && controller.update(context, row, state, tick) !== true) continue;
           for (const run of update) run(context, row, state, tick);
         }
-      },
+      } : undefined,
       event(e) {
         if (e.kind === OBJECT_SPAWNED) return spawn(e);
         if (e.kind !== POINT_REMOVED && e.kind !== OBJECT_SPLIT) return;
@@ -285,19 +290,19 @@ export class EntityWorld {
         release(row, state, program.systems.length, errors);
         if (errors.length) throw new AggregateError(errors, '移除实体失败');
       },
-      after(tick, rule) {
+      after: programs.some(p => p.sync.length) ? (tick, rule) => {
         for (const [point, state] of states) {
           const row = find(point)!;
           for (const sync of row.program.sync) sync(context, row, state, tick, rule);
         }
-      },
-      replay(tick) {
+      } : undefined,
+      replay: programs.some(p => p.replay.length) ? tick => {
         if (binding.active && !binding.active(context)) return;
         for (const [point, state] of states) {
           const row = find(point)!;
           for (const replay of row.program.replay) replay(context, row, state, tick);
         }
-      },
+      } : undefined,
       dispose() {
         const errors: unknown[] = [];
         for (const point of [...states.keys()].reverse()) {
