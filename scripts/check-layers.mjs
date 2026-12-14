@@ -131,7 +131,7 @@ const myriad = join(root, 'demos/myriad/src');
 function side(path) {
   if (/^contracts(\.ts)?$/.test(path)) return 'shared';
   if (/^catalog(\.ts)?$/.test(path)) return 'catalog';
-  if (/^(core|game|levels)(\/|$)|^headless(\.ts)?$|^content\/(tools|chapters|enemies)\.json$/.test(path)) return 'logic';
+  if (/^(core|game|levels)(\/|$)|^headless(\.ts)?$|^content\/(tools|chapters|enemies|layouts)\.json$/.test(path)) return 'logic';
   if (/^(render|ui|content)\//.test(path)) return 'display';
   if (/^picture(\.ts)?$/.test(path)) return 'picture';
   if (/^present(\.ts)?$/.test(path)) return 'adapter';
@@ -160,7 +160,7 @@ for (const file of files) {
         : target === '@ningine/presets/behaviors' || /^@ningine\/(core|game|navigation)$/.test(target) ? 'logic'
         : /^(three(\/|$)|@ningine\/(presets\/|renderer-three$|browser\/))/.test(target) ? 'display' : undefined;
       if (from === 'catalog' && typeOnly && (target === '@ningine/presets/behaviors' || /^content\/(discoveries|actors|badges)\.json$/.test(target))) continue;
-      if (from === 'catalog' && /^content\/(tools|chapters|enemies)\.json$/.test(target)) continue;
+      if (from === 'catalog' && /^content\/(tools|chapters|enemies|layouts)\.json$/.test(target)) continue;
       if (from === 'picture' && typeOnly && target === '@ningine/renderer-three') continue;
       if (!edges[from]?.includes(to) || (['shared', 'picture', 'display'].includes(from) && to === 'catalog' && !typeOnly)) {
         report(line, 'Myriad 依赖越界 ' + specifier);

@@ -28,13 +28,10 @@ export function swamp(b: LevelBuilder): void {
   for (const [x0, z0, x1] of [[12, 13, 15], [19, 7, 22], [20, 20, 23]] as const) {
     b.box('Metal', (x0 + x1) / 2 + 0.5, 0.35, z0 + 0.5, (x1 - x0 + 1) / 2, 0.14, 0.18);
   }
-  // 腐朽的木栈道（湿透了，点不着）
-  b.bridge(3, 11, 7, 11, 0.62);
-  b.bridge(24, 12, 26, 12, 0.62);
+  b.landmarks();
   // 枯树
   for (let z = 0; z < D; z++) for (let x = 3; x < W - 4; x++) {
     const c = b.column(x, z);
     if (c && b.rng.chance(0.08)) b.tree(x, z);
   }
-  b.defend([29, 12], [0, 5], [0, 18], [3, 1, 4]);
 }

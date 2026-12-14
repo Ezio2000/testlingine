@@ -1,4 +1,4 @@
-import { sceneBounds, type ObjectDesc, type PointDesc, type Quat, type SceneData, type Vec3 } from '@ningine/core';
+import { worldHalfExtents, worldPosition, sceneBounds, type ObjectDesc, type PointDesc, type Quat, type SceneData, type Vec3 } from '@ningine/core';
 import type { PrefabOptions, Project } from './project';
 
 export function quatY(angle: number): Quat {
@@ -69,4 +69,38 @@ export class SceneBuilder {
   build(name: string, bounds = sceneBounds(this.objects)): SceneData {
     return { name, bounds, objects: this.objects.slice() };
   }
+}
+
+/** 多个长方体组成的独立刚体。显式保留格子顺序与连接，便于绑定可破坏部位。 */
+export function blockGrid(cells: readonly Vec3[], half: Vec3,
+  create: (shape: PointDesc['shape'], local: Vec3) => PointDesc, connections = gridConnections(cells)) {
+  if (!cells.length || !half.every(v => Number.isFinite(v) && v > 0)) throw new RangeError('无效格子或半尺寸');
+  const [ox, oy, oz] = cells[0]!;
+  const [hx, hy, hz] = half;
+  const points = cells.map(([x, y, z]) => create({ kind: 'box', hx, hy, hz }, [x - ox, y - oy, z - oz]));
+  return { points, connections };
+}
+
+/** 行优先铺设 XZ 矩形，每格先连接左侧、再连接上一行。 */
+export function panel(columns: number, rows: number, half: Vec3, create: Parameters<typeof blockGrid>[2]) {
+  if (![columns, rows].every(v => Number.isSafeInteger(v) && v > 0)) throw new RangeError('无效行列数');
+  const cells: Vec3[] = [], connections: [number, number][] = [];
+  for (let z = 0; z < rows; z++) for (let x = 0; x < columns; x++) {
+    const i = cells.length;
+    cells.push([x, 0, z]);
+    if (x) connections.push([i - 1, i]);
+    if (z) connections.push([i - columns, i]);
+  }
+  return blockGrid(cells, half, create, connections);
+}
+
+/** 在登记支撑面与障碍时复用部位的世界空间包围盒。 */
+export function eachPartBounds(desc: ObjectDesc, visit: (part: number, bounds: {
+  minX: number; maxX: number; minZ: number; maxZ: number; bottom: number; top: number;
+}) => void): void {
+  desc.points.forEach((p, i) => {
+    const [x, y, z] = worldPosition(desc, p);
+    const [hx, hy, hz] = worldHalfExtents(desc, p);
+    visit(i, { minX: x - hx, maxX: x + hx, minZ: z - hz, maxZ: z + hz, top: y + hy, bottom: y - hy });
+  });
 }

@@ -33,4 +33,4 @@ export type * from './definitions';
 export { SimulationError } from './errors';
 export { matches } from './expressions';
 export { StrictMath, STRICT_MATH_VERSION } from './strictMath';
-export { worldPosition, halfExtents, sceneBounds } from './geometry';
+export { worldPosition, worldHalfExtents, halfExtents, sceneBounds } from './geometry';

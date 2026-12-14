@@ -1,11 +1,27 @@
 // 关卡构建器：地形柱、液面、结构和装饰 → ningine 场景数据 + 导航表面 + 渲染元数据。
 // 先构造地形，再向 SceneBuilder 追加结构，按返回的编号登记元数据。
-import { halfExtents, worldPosition, type ObjectDesc, type PointDesc, type ShapeDesc, type Vec3 } from '@ningine/core';
+import type { ObjectDesc, PointDesc, Vec3 } from '@ningine/core';
 import type { Defs, Overrides } from '../core/defs';
-import { Rng, fbm2, gridConnections, quatY, SceneBuilder } from '@ningine/game';
+import { Rng, fbm2, blockGrid, panel, eachPartBounds, quatY, SceneBuilder } from '@ningine/game';
 import type {
   BaseMaterial, Blocker, BuiltLevel, CapMaterial, Column, Decor, LevelSpec, LiquidTile, Surface,
 } from './types';
+
+import layouts from '../content/layouts.json';
+type Cell = [x: number, z: number];
+type Span = [x0: number, z0: number, x1: number, z1: number];
+type Site = { prefab: string; locations: [...Cell, number?][]; ground?: Cell } | { trees: Cell[] }
+  | { arch: [...Cell, number, number] } | { pagoda: [...Cell, number] } | { bridge: [...Span, number] }
+  | { slab: [...Span, number, string, number] } | { pillars: [...Cell, number, number, number][] }
+  | { platform: [...Span, number, number] } | { floater: [...Span, number] };
+export interface Layout {
+  heart: Cell;
+  rifts: [...Cell, number?][];
+  structures?: Site[];
+  props?: Site[];
+  killY?: number;
+  sky?: [number, number, number, number, number, number][];
+}
 
 const CAP = 0.12;
 
@@ -26,10 +42,11 @@ export class LevelBuilder {
   private readonly structures: { desc: ObjectDesc; opts: AddOptions }[] = [];
   readonly rifts: BuiltLevel['rifts'] = [];
   private heartDesc?: ObjectDesc;
-  killY = -6;
+  private readonly layout: Layout;
   private bounds = { minY: 0, maxY: 2 };
 
   constructor(readonly defs: Defs, readonly spec: LevelSpec, readonly width: number, readonly depth: number) {
+    this.layout = layouts[spec.id] as unknown as Layout;
     this.rng = new Rng(spec.seed);
     this.cols = new Array(width * depth).fill(null);
   }
@@ -72,28 +89,23 @@ export class LevelBuilder {
   }
 
   private register(desc: ObjectDesc, opts: AddOptions, first: number): void {
-    desc.points.forEach((p, i) => {
-      const id = first + i;
-      if (opts.hint) this.hints.set(id, opts.hint);
-      const [wx, wy, wz] = worldPosition(desc, p);
-      const half = halfExtents(p.shape, p.rotation);
-      this.bounds.maxY = Math.max(this.bounds.maxY, wy + half[1]);
-      if (opts.surfaces) {
-        // 一块板可能横跨多个格子：每个被覆盖的格子都登记一个表面
-        for (let gx = Math.floor(wx - half[0] + 0.3); gx <= Math.floor(wx + half[0] - 0.3); gx++) {
-          for (let gz = Math.floor(wz - half[2] + 0.3); gz <= Math.floor(wz + half[2] - 0.3); gz++) {
-            this.surfaces.push({ x: gx, z: gz, y: wy + half[1], support: id, dynamic: !desc.fixed });
-          }
+    eachPartBounds(desc, (index, bounds) => {
+      const support = first + index;
+      if (opts.hint) this.hints.set(support, opts.hint);
+      this.bounds.maxY = Math.max(this.bounds.maxY, bounds.top);
+      if (opts.block) this.blockers.push(bounds);
+      if (!opts.surfaces) return;
+      const { minX, minZ, maxX, maxZ, top } = bounds;
+      for (let x = Math.floor(minX + 0.3); x <= Math.floor(maxX - 0.3); x++) {
+        for (let z = Math.floor(minZ + 0.3); z <= Math.floor(maxZ - 0.3); z++) {
+          this.surfaces.push({ x, z, y: top, support, dynamic: !desc.fixed });
         }
-      }
-      if (opts.block) {
-        this.blockers.push({ minX: wx - half[0], maxX: wx + half[0], minZ: wz - half[2], maxZ: wz + half[2], top: wy + half[1], bottom: wy - half[1] });
       }
     });
   }
 
-  private point(material: string, shape: ShapeDesc, position: Vec3): PointDesc {
-    return this.defs.point(material, shape, position, { climate: this.climate });
+  private part(material: string) {
+    return (shape: PointDesc['shape'], local: Vec3) => this.defs.point(material, shape, local, { climate: this.climate });
   }
 
   prefab(name: string, x: number, y: number, z: number, rot = 0, over?: Overrides) {
@@ -103,7 +115,7 @@ export class LevelBuilder {
   }
 
   box(material: string, x: number, y: number, z: number, hx: number, hy: number, hz: number, block = false) {
-    const point = this.point(material, { kind: 'box', hx, hy, hz }, [0, 0, 0]);
+    const point = this.part(material)({ kind: 'box', hx, hy, hz }, [0, 0, 0]);
     this.add({ position: [x, y, z], fixed: true, points: [point] }, { block });
   }
 
@@ -130,51 +142,24 @@ export class LevelBuilder {
       if (this.height(x, z) === -Infinity) this.col(x, z, y - 0.16, 'Cobble', 'Bedrock', { bottom: y - 1.4 });
     }
     const [hx, hz] = z0 === z1 ? [0.49, 0.48] : [0.48, 0.49];
-    this.deck(x0, z0, x1, z1, y, material, { kind: 'box', hx, hy: 0.08, hz });
+    this.slab(x0, z0, x1, z1, y, material, 0.08, null, hx, hz);
   }
 
-  slab(x0: number, z0: number, x1: number, z1: number, y: number, material: string, t = 0.15, fixed = true) {
-    this.deck(x0, z0, x1, z1, y, material, { kind: 'box', hx: 0.5, hy: t, hz: 0.5 }, fixed);
+  /** 桥面与平台共享格子拓扑。桥板沿纵横方向采用不同的留缝。 */
+  slab(x0: number, z0: number, x1: number, z1: number, y: number, material: string,
+    t = 0.15, fixed: boolean | null = true, hx = 0.5, hz = 0.5) {
+    const board = panel(x1 - x0 + 1, z1 - z0 + 1, [hx, t, hz], this.part(material));
+    this.add({ position: [this.cx(x0), y - t, this.cx(z0)], ...(fixed === null ? {} : { fixed }), ...board }, { surfaces: true });
   }
 
-  /** 桥面与平台按相同的行优先顺序连接格子，动态板可在受损时断开。 */
-  private deck(x0: number, z0: number, x1: number, z1: number, y: number, material: string,
-    shape: Extract<ShapeDesc, { kind: 'box' }>, fixed?: boolean) {
-    const points: PointDesc[] = [], connections: [number, number][] = [];
-    const nx = x1 - x0 + 1;
-    for (let j = 0; j <= z1 - z0; j++) {
-      for (let i = 0; i < nx; i++) {
-        const k = points.length;
-        points.push(this.point(material, { ...shape }, [i, 0, j]));
-        if (i) connections.push([k - 1, k]);
-        if (j) connections.push([k - nx, k]);
-      }
+  /** 石拱的立柱和横梁是同一个可破坏刚体。 */
+  arch(x: number, z: number, span: number, height: number): void {
+    const cells: Vec3[] = [];
+    for (let i = 0; i < span; i++) {
+      for (let j = i === 0 || i === span - 1 ? 0 : height - 1; j < height; j++) cells.push([0, j, i]);
     }
-    this.add({ position: [this.cx(x0), y - shape.hy, this.cx(z0)], ...(fixed === undefined ? {} : { fixed }), points, connections }, { surfaces: true });
-  }
-
-  /** 竖直的柱子（固定），用于托住楼面、桥墩等 */
-  pillar(x: number, z: number, y0: number, y1: number, material = 'Stone', r = 0.28) {
-    const h = (y1 - y0) / 2;
-    return this.box(material, x, y0 + h, z, r, h, r, true);
-  }
-
-  /** 石拱：两根柱子和一条横梁连成一个动态物体，横跨在 (x0,z0)-(x1,z1) 之间（沿 x 或 z）。 */
-  arch(x0: number, z0: number, x1: number, z1: number, base: number, height: number, material = 'Sandrock'): void {
-    const cells: [number, number, number][] = [];
-    const alongX = z0 === z1;
-    const n = alongX ? x1 - x0 : z1 - z0;
-    const y0 = Math.round(base);
-    for (let i = 0; i <= n; i++) {
-      const x = alongX ? x0 + i : x0, z = alongX ? z0 : z0 + i;
-      const pillar = i === 0 || i === n;
-      for (let y = pillar ? y0 : y0 + height - 1; y < y0 + height; y++) cells.push([x, y, z]);
-    }
-    // 先放柱脚，保证第一个点在地上
-    const [ox, oy, oz] = cells[0]!;
-    const points = cells.map(([x, y, z]) => this.point(material,
-      { kind: 'box', hx: 0.495, hy: 0.495, hz: 0.495 }, [x - ox, y - oy, z - oz]));
-    this.add({ position: [ox + 0.5, oy + 0.5, oz + 0.5], fixed: false, points, connections: gridConnections(cells) });
+    const body = blockGrid(cells, [0.495, 0.495, 0.495], this.part('Sandrock'));
+    this.add({ position: [x + 0.5, 0.5, z + 0.5], fixed: false, ...body });
   }
 
   /** 浮空平台：一块动态石板压在一两块浮空石上。浮空石碎了，平台连同上面的东西一起坠落。 */
@@ -208,12 +193,12 @@ export class LevelBuilder {
       const posts: number[] = [];
       for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
         posts.push(points.length);
-        points.push(this.point('Beam', { kind: 'box', hx: 0.09, hy: h / 2, hz: 0.09 }, [sx * (w - 0.2), y + h / 2, sz * (w - 0.2)]));
+        points.push(this.part('Beam')({ kind: 'box', hx: 0.09, hy: h / 2, hz: 0.09 }, [sx * (w - 0.2), y + h / 2, sz * (w - 0.2)]));
       }
       const floor = points.length;
-      points.push(this.point('Plank', { kind: 'box', hx: w, hy: 0.08, hz: w }, [0, y + h + 0.08, 0]));
+      points.push(this.part('Plank')({ kind: 'box', hx: w, hy: 0.08, hz: w }, [0, y + h + 0.08, 0]));
       const roof = points.length;
-      points.push(this.point('Roof', { kind: 'box', hx: w + 0.32, hy: 0.1, hz: w + 0.32 }, [0, y + h + 0.26, 0]));
+      points.push(this.part('Roof')({ kind: 'box', hx: w + 0.32, hy: 0.1, hz: w + 0.32 }, [0, y + h + 0.26, 0]));
       for (const p of posts) conn.push([p, floor]);
       conn.push([floor, roof]);
       if (below !== undefined) for (const p of posts) conn.push([p, below]);
@@ -221,13 +206,36 @@ export class LevelBuilder {
       y += h + 0.36;
     }
     const spire = points.length;
-    points.push(this.point('Roof', { kind: 'box', hx: 0.08, hy: 0.4, hz: 0.08 }, [0, y + 0.3, 0]));
+    points.push(this.part('Roof')({ kind: 'box', hx: 0.08, hy: 0.4, hz: 0.08 }, [0, y + 0.3, 0]));
     conn.push([spire, below!]);
     this.add({ position: [this.cx(x), ground, this.cx(z)], points, connections: conn });
   }
 
-  /** 地面入口贴合格子高度。空中入口的第三个坐标为距地高度。 */
-  defend([x, z]: [number, number], ...rifts: [number, number, number?][]): void {
+  /** 结构先于程序化植被生成。静态物件在地形完成后，按声明顺序装配。 */
+  landmarks(sites = this.layout.structures ?? []): void {
+    for (const site of sites) {
+      if ('trees' in site) for (const pos of site.trees) this.tree(...pos);
+      else if ('arch' in site) this.arch(...site.arch);
+      else if ('bridge' in site) this.bridge(...site.bridge);
+      else if ('pagoda' in site) this.pagoda(...site.pagoda);
+      else if ('slab' in site) this.slab(...site.slab);
+      else if ('floater' in site) this.floater(...site.floater);
+      else if ('platform' in site) this.mezzanine(...site.platform);
+      else if ('pillars' in site) for (const [x,z,lo,hi,r] of site.pillars) this.box('Stone', x, lo + (hi - lo) / 2, z, r, (hi - lo) / 2, r, true);
+      else for (const [x, z, y] of site.locations) {
+        const top = y ?? this.column(...(site.ground ?? [Math.floor(x), Math.floor(z)] as Cell))?.top;
+        if (top !== undefined) this.prefab(site.prefab, x, top, z);
+      }
+    }
+  }
+
+  private populate(): void {
+    const { heart: [x, z], rifts, props, sky } = this.layout;
+    if (props) this.landmarks(props);
+    if (sky) sky.forEach(([count, pad, lo, hi, min, max], i) => {
+      for (let j = 0; j < count; j++) this.deco(i ? 'rock' : 'cloud', this.rng.range(-pad, this.width + pad),
+        this.rng.range(lo, hi), this.rng.range(-pad, this.depth + pad), this.rng.range(min, max));
+    });
     this.heartDesc = this.prefab('Heart', this.cx(x), this.column(x, z)?.top ?? 0, this.cx(z));
     for (const [rx, rz, altitude] of rifts) {
       const ground = this.height(rx, rz);
@@ -243,6 +251,7 @@ export class LevelBuilder {
   // ---------------------------------------------------------------- 输出
 
   finish(): BuiltLevel {
+    this.populate();
     // 地形柱和液面排在最前面：编号稳定、按行优先
     const builder = new SceneBuilder(this.defs);
     const climate = this.climate;
@@ -304,7 +313,7 @@ export class LevelBuilder {
     return {
       spec: this.spec, scene, minY, maxY, width: this.width, depth: this.depth,
       columns: this.cols, liquids: [...this.liquidGrid.values()], liquidGrid: this.liquidGrid, surfaces: this.surfaces, blockers: this.blockers,
-      hints: this.hints, heart, rifts: this.rifts, killY: Math.min(this.killY, this.bounds.minY - 4),
+      hints: this.hints, heart, rifts: this.rifts, killY: Math.min(this.layout.killY ?? -6, this.bounds.minY - 4),
       objectCount: scene.objects.length, terrainEnd, decor: this.decor,
     };
   }

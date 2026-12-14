@@ -41,8 +41,7 @@ export function caverns(b: LevelBuilder): void {
     const c = b.column(x, z);
     if (c && c.top < 2) b.liquid(x, z, 'deep', 0.3, -1.6);
   }
-  b.bridge(14, 4, 17, 4, 0.66);
-  b.slab(14, 21, 17, 22, 0.62, 'Stone', 0.12);
+  b.landmarks();
   // 晶簇与孢子菇
   for (let z = 1; z < D - 1; z++) for (let x = 1; x < W - 1; x++) {
     const c = b.column(x, z);
@@ -53,5 +52,4 @@ export function caverns(b: LevelBuilder): void {
     if (r < 0.1) b.prefab('CrystalCluster', x + 0.5, c.top, z + 0.5, b.rng.range(0, 6));
     else if (r < 0.15) b.prefab('SporeCap', x + 0.5, c.top, z + 0.5);
   }
-  b.defend([28, 13], [0, 4], [0, 12], [0, 21], [2, 24, 3]);
 }

@@ -5,7 +5,6 @@ import type { LevelBuilder } from '../builder';
 const CX = 18, CZ = 15;
 
 export function summit(b: LevelBuilder): void {
-  const { width: W, depth: D } = b;
   const disk = (cx: number, cz: number, r: number, top: number, cap: 'Snow' | 'Cobble' = 'Snow') => {
     for (let z = Math.floor(cz - r - 1); z <= Math.ceil(cz + r + 1); z++) for (let x = Math.floor(cx - r - 1); x <= Math.ceil(cx + r + 1); x++) {
       const d = Math.hypot(x + 0.5 - cx, z + 0.5 - cz);
@@ -42,13 +41,6 @@ export function summit(b: LevelBuilder): void {
   const [lx, lz, lh] = isles[5]!;
   steps(lx, lz, lh, CX, CZ, 5.5);
   // 捷径：第二座岛到中央——一座木桥加两块浮空平台（拆掉它们，泰坦就得绕远路）
-  b.floater(22, 13, 23, 14, 3.5);
-  b.floater(20, 13, 21, 14, 4.25);
+  b.landmarks();
   for (let x = 24; x <= 25; x++) for (const z of [13, 14]) if (!b.column(x, z)) b.col(x, z, 2.75, 'Cobble', 'Bedrock', { bottom: 2 });
-  for (const [x, z] of [[18, 3], [27, 9], [26, 21], [10, 20], [9, 10]] as const) b.tree(x, z);
-  for (let i = 0; i < 10; i++) b.deco('cloud', b.rng.range(-10, W + 10), b.rng.range(-12, -8), b.rng.range(-10, D + 10), b.rng.range(2, 3.5));
-  for (let i = 0; i < 16; i++) b.deco('rock', b.rng.range(-5, W + 5), b.rng.range(-2, 9), b.rng.range(-5, D + 5), b.rng.range(0.4, 1.3));
-  const [sx, sz] = isles[0]!;
-  b.killY = -9;
-  b.defend([CX, CZ], [Math.floor(sx), Math.floor(sz) - 1], [1, 1, 7], [34, 28, 7]);
 }

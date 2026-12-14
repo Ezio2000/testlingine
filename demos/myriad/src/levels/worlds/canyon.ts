@@ -31,19 +31,4 @@ export function canyon(b: LevelBuilder): void {
   for (const [x0, z0, z1] of [[21, 7, 9], [14, 14, 16]] as const) {
     for (let z = z0; z <= z1; z++) for (let x = x0; x <= x0 + 1; x++) b.col(x, z, 2.5, null, 'Sandstone');
   }
-  // 石拱：横跨北峡谷和南峡谷
-  b.arch(16, 2, 16, 6, 0, 4);
-  b.arch(8, 17, 8, 21, 0, 4);
-  b.arch(25, 10, 25, 13, 0, 3);
-  // 火药桶营地
-  for (const [x, z] of [[15.2, 5.2], [15.8, 5.7], [15.1, 6.3], [9.3, 16.9], [9.9, 17.4], [24.2, 13.3], [24.7, 13.6], [12.5, 11.6], [13.1, 11.2]] as const) {
-    b.prefab('Barrel', x, 0, z);
-  }
-  for (const [x, z] of [[12, 10.6], [13.2, 10.4]] as const) b.prefab('Crate', x, 0, z);
-  // 木哨塔：四根柱子、一层平台、平台上两只火药桶
-  b.mezzanine(18, 11, 19, 12, 0, 2.6);
-  b.prefab('Barrel', 18.7, 2.6, 11.7);
-  // 零星的枯树
-  for (const [x, z] of [[4, 3], [6, 12], [3, 20], [19, 19], [27, 4]] as const) b.tree(x, z);
-  b.defend([30, 12], [0, 4], [0, 11], [0, 19]);
 }

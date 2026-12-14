@@ -30,9 +30,7 @@ export function vale(b: LevelBuilder): void {
     b.col(13, z, 0.5, 'Sand');
     b.col(17, z, 0.5, 'Sand');
   }
-  // 两座木桥：两端搭在河岸上
-  b.bridge(13, 5, 17, 5, 0.5 + 0.16);
-  b.bridge(13, 15, 17, 15, 0.5 + 0.16);
+  b.landmarks();
   // 东岸森林
   for (let z = 0; z < D; z++) {
     for (let x = 19; x < W; x++) {
@@ -41,11 +39,4 @@ export function vale(b: LevelBuilder): void {
       if (f > 0.56 && b.rng.chance(0.62)) b.tree(x, z);
     }
   }
-  // 西岸零星的树与磨坊旁的火药桶
-  for (const [x, z] of [[4, 2], [7, 19], [10, 9], [3, 13]] as const) b.tree(x, z);
-  const c = b.column(11, 4)!;
-  b.prefab('Barrel', 11.3, c.top, 4.4);
-  b.prefab('Barrel', 11.9, c.top, 3.7);
-  b.prefab('Crate', 10.6, c.top, 3.6);
-  b.defend([27, 10], [0, 5], [0, 16]);
 }

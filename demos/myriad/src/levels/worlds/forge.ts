@@ -36,9 +36,4 @@ export function forge(b: LevelBuilder): void {
     const c = b.column(x, z)!;
     b.box('Metal', x + 0.5, c.top + 0.6, z + 0.5, 0.45, 0.6, 0.45, true);
   }
-  for (const [x, z] of [[7.3, 9.4], [7.8, 10.1], [18.4, 12.2], [18.9, 12.8], [28.2, 7.3]] as const) {
-    const c = b.column(Math.floor(x), Math.floor(z))!;
-    b.prefab('Barrel', x, c.top, z);
-  }
-  b.defend([30, 12], [0, 6], [0, 17]);
 }

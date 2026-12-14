@@ -16,6 +16,7 @@ try {
     writeFileSync(join(dir, name + '.ts'), `export const data: ${contract} = ${json};`);
   };
   const chapters = `import('~/catalog').ChapterId`;
+  check('layouts', `Record<${chapters}, import('~/levels/builder').Layout>`);
   check('chapters', `Record<${chapters}, Omit<import('~/levels/types').LevelSpec, 'id'>>`);
   check('cards', `Record<${chapters}, { top: string; bottom: string; art: string }>`);
   check('discoveries', 'Record<string, { title: string; hint: string }>');

@@ -3,7 +3,6 @@
 import type { LevelBuilder } from '../builder';
 
 export function sky(b: LevelBuilder): void {
-  const { width: W, depth: D } = b;
   /** 矩形浮岛：四角被侵蚀，底部向内收成倒锥 */
   const isle = (x0: number, z0: number, x1: number, z1: number, top: number) => {
     for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
@@ -21,17 +20,7 @@ export function sky(b: LevelBuilder): void {
   isle(26, 15, 33, 23, 3);
   // 中央岛东侧的台阶
   for (let z = 14; z <= 17; z++) { b.col(20, z, 2.5, 'Cobble', 'Bedrock', { bottom: -1 }); b.col(21, z, 3, 'Cobble', 'Bedrock', { bottom: -0.5 }); }
-  b.bridge(7, 10, 13, 10, 2.16);
-  b.bridge(8, 17, 13, 17, 2.16);
-  b.bridge(21, 16, 26, 16, 3.16);
-  b.bridge(28, 8, 28, 15, 3.16);
+  b.landmarks();
   // 中央岛到东北岛：两块压在浮空石上的平台（两端补上桥台）
   for (const [x, z, h] of [[21, 9, 2], [21, 10, 2], [25, 8, 3], [25, 9, 3]] as const) if (!b.column(x, z)) b.col(x, z, h, 'Cobble', 'Bedrock', { bottom: h - 1.4 });
-  b.floater(22, 9, 23, 10, 2.5);
-  b.floater(24, 8, 24, 9, 3);
-  for (const [x, z] of [[3, 6], [5, 9], [15, 11], [18, 16], [27, 3], [31, 21], [16, 15], [4, 20]] as const) b.tree(x, z);
-  for (let i = 0; i < 11; i++) b.deco('cloud', b.rng.range(-10, W + 10), b.rng.range(-11, -7), b.rng.range(-10, D + 10), b.rng.range(2, 3.6));
-  for (let i = 0; i < 12; i++) b.deco('rock', b.rng.range(-4, W + 4), b.rng.range(-2, 6), b.rng.range(-4, D + 4), b.rng.range(0.4, 1.2));
-  b.killY = -10;
-  b.defend([30, 19], [3, 7], [4, 20], [1, 1, 5], [34, 1, 5]);
 }

@@ -26,26 +26,12 @@ export function sakura(b: LevelBuilder): void {
   };
   pond(9, 21, 4, 2.4, 0.5);
   pond(24, 12, 3.4, 2.2, 1.75);
-  b.bridge(9, 18, 9, 23, 0.5 + 0.16);
-  b.bridge(21, 12, 27, 12, 1.75 + 0.16);
-  // 木塔
-  b.pagoda(10, 12, 3);
-  b.pagoda(23, 4, 4);
-  // 竹林
-  for (let z = 10; z <= 15; z++) for (let x = 27; x <= 30; x++) if (b.rng.chance(0.45)) {
-    const c = b.column(x, z);
-    if (c && c.top > 1) b.prefab('Bamboo', x + 0.5, c.top, z + 0.5, b.rng.range(0, 6));
+  b.landmarks();
+  // 两片竹林使用相同的采样顺序。
+  for (const [x0,z0,z1,chance,min] of [[27,10,15,0.45,1], [25,18,24,0.3,0]] as const) {
+    for (let z = z0; z <= z1; z++) for (let x = x0; x <= 30; x++) if (b.rng.chance(chance)) {
+      const c = b.column(x, z);
+      if (c && c.top > min) b.prefab('Bamboo', x + 0.5, c.top, z + 0.5, b.rng.range(0, 6));
+    }
   }
-  for (let z = 18; z <= 24; z++) for (let x = 25; x <= 30; x++) if (b.rng.chance(0.3)) {
-    const c = b.column(x, z);
-    if (c) b.prefab('Bamboo', x + 0.5, c.top, z + 0.5, b.rng.range(0, 6));
-  }
-  // 樱花树
-  for (const [x, z] of [[3, 3], [7, 5], [12, 2], [28, 2], [2, 11], [17, 11], [3, 19], [14, 24], [20, 20], [21, 6], [30, 7]] as const) b.tree(x, z);
-  // 沿路的石灯笼（离树和木塔都有两格以上）
-  for (const [x, z] of [[14.5, 5.5], [18.5, 2.5], [14.5, 10.5], [19.5, 14.5], [16.5, 21.5], [22.5, 23.5]] as const) {
-    const c = b.column(Math.floor(x), Math.floor(z));
-    if (c) b.prefab('Lantern', x, c.top, z);
-  }
-  b.defend([16, 3], [4, 25], [16, 25], [27, 25], [1, 24, 4]);
 }

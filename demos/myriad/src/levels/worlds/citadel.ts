@@ -30,17 +30,4 @@ export function citadel(b: LevelBuilder): void {
   }
   // 高架桥：比二层还高一点，从一层街道上方跨过（桥下净空两格，魔像也钻得过去），西端有两级台座
   for (const z of [17, 18]) { b.col(8, z, 3, 'Cobble', 'Bedrock'); b.col(9, z, 3.75, 'Cobble', 'Bedrock'); }
-  b.slab(10, 17, 14, 18, 4.4, 'Stone', 0.15);
-  for (const x of [11, 13]) b.pillar(x + 0.5, 16.75, 2, 4.1, 'Stone', 0.18);
-  // 木楼板（会塌的）
-  b.mezzanine(12, 9, 13, 10, 2, 3.2);
-  b.mezzanine(4, 8, 5, 9, 0.5, 1.7);
-  // 台阶旁的石灯笼（推倒会点着草）
-  for (const [x, z] of [[5.5, 13.7], [7.5, 6.5], [16.3, 5.4], [19.7, 5.4], [12.6, 21.4], [23.4, 12.4]] as const) {
-    const c = b.column(Math.floor(x), Math.floor(z))!;
-    b.prefab('Lantern', x, c.top, z);
-  }
-  for (const [x, z] of [[4, 5], [6, 21], [13, 5], [26, 10], [20, 20], [3, 26], [12, 27]] as const) b.tree(x, z);
-  for (const [x, z] of [[18.6, 12.3], [19.2, 12.9], [11.3, 25.8]] as const) b.prefab('Barrel', x, b.column(Math.floor(x), Math.floor(z))!.top, z);
-  b.defend([26, 26], [0, 0], [0, 14], [14, 0], [1, 28, 6]);
 }

@@ -41,14 +41,19 @@ function compose(a: Quat, b: Quat): Quat {
     w * k + x * j - y * i + z * r, w * r - x * i - y * j - z * k];
 }
 
+/** 物体与部位的旋转都计入世界空间半尺寸。 */
+export function worldHalfExtents(object: ObjectDesc, p: PointDesc) {
+  const rotation = object.rotation && p.rotation ? compose(object.rotation, p.rotation) : object.rotation ?? p.rotation;
+  return halfExtents(p.shape, rotation);
+}
+
 /** 场景初始包围盒，计入物体和部位各自的旋转。 */
 export function sceneBounds(objects: readonly ObjectDesc[]): SceneBounds {
   const min: [number, number, number] = [Infinity, Infinity, Infinity];
   const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
   for (const object of objects) for (const p of object.points) {
     const center = worldPosition(object, p);
-    const rotation = object.rotation && p.rotation ? compose(object.rotation, p.rotation) : object.rotation ?? p.rotation;
-    const half = halfExtents(p.shape, rotation);
+    const half = worldHalfExtents(object, p);
     for (let i = 0; i < 3; i++) {
       min[i] = Math.min(min[i]!, center[i]! - half[i]!);
       max[i] = Math.max(max[i]!, center[i]! + half[i]!);
