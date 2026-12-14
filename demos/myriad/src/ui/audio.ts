@@ -1,4 +1,5 @@
 // 合成音效与环境音乐（WebAudio，不需要任何音频文件）。
+import { AmbientSynth } from '@ningine/browser/audio';
 import type { Theme } from '../levels/themes';
 
 const SCALES: Record<Theme['music']['mode'], number[]> = {
@@ -9,122 +10,9 @@ const SCALES: Record<Theme['music']['mode'], number[]> = {
   phrygian: [0, 1, 3, 7, 8, 12, 13, 15],
 };
 
-export class Sound {
-  private ctx?: AudioContext;
-  private master?: GainNode;
-  private sfx?: GainNode;
-  private musicBus?: GainNode;
-  private verb?: ConvolverNode;
-  private noise?: AudioBuffer;
-  private beds: { fire?: GainNode; rain?: GainNode; wind?: GainNode } = {};
-  private musicNodes: AudioNode[] = [];
-  private musicTimer = 0;
-  private theme?: Theme;
-  private last = new Map<string, number>();
-  volume = 0.7;
-
-  start(): void {
-    if (this.ctx) { void this.ctx.resume(); return; }
-    try {
-      const ctx = new AudioContext();
-      this.ctx = ctx;
-      const comp = ctx.createDynamicsCompressor();
-      comp.threshold.value = -16; comp.ratio.value = 4;
-      comp.connect(ctx.destination);
-      this.master = ctx.createGain(); this.master.gain.value = this.volume; this.master.connect(comp);
-      this.sfx = ctx.createGain(); this.sfx.gain.value = 0.9; this.sfx.connect(this.master);
-      this.musicBus = ctx.createGain(); this.musicBus.gain.value = 0.32; this.musicBus.connect(this.master);
-      const len = ctx.sampleRate * 2;
-      this.noise = ctx.createBuffer(1, len, ctx.sampleRate);
-      const d = this.noise.getChannelData(0);
-      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-      // 简单混响：指数衰减的噪声脉冲
-      this.verb = ctx.createConvolver();
-      const ir = ctx.createBuffer(2, ctx.sampleRate * 2.4, ctx.sampleRate);
-      for (let c = 0; c < 2; c++) {
-        const ch = ir.getChannelData(c);
-        for (let i = 0; i < ch.length; i++) ch[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / ch.length, 3.2);
-      }
-      this.verb.buffer = ir;
-      const wet = ctx.createGain(); wet.gain.value = 0.35;
-      this.verb.connect(wet); wet.connect(this.master);
-      for (const k of ['fire', 'rain', 'wind'] as const) this.beds[k] = this.bed(k);
-      if (this.theme) this.music(this.theme);
-    } catch { this.ctx = undefined; }
-  }
-
-  setVolume(v: number): void {
-    this.volume = v;
-    if (this.master && this.ctx) this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.05);
-  }
-
-  private bed(kind: 'fire' | 'rain' | 'wind'): GainNode {
-    const ctx = this.ctx!;
-    const src = ctx.createBufferSource();
-    src.buffer = this.noise!; src.loop = true;
-    const f = ctx.createBiquadFilter();
-    f.type = kind === 'rain' ? 'highpass' : kind === 'fire' ? 'bandpass' : 'lowpass';
-    f.frequency.value = kind === 'rain' ? 2500 : kind === 'fire' ? 900 : 380;
-    f.Q.value = kind === 'fire' ? 0.6 : 0.4;
-    const g = ctx.createGain(); g.gain.value = 0;
-    src.connect(f); f.connect(g); g.connect(this.sfx!);
-    if (kind === 'fire') {
-      // 噼啪声：快速的随机增益调制
-      const mod = ctx.createGain(); mod.gain.value = 0.5;
-      const lfo = ctx.createBufferSource(); lfo.buffer = this.noise!; lfo.loop = true; lfo.playbackRate.value = 0.02;
-      lfo.connect(mod); mod.connect(g.gain); lfo.start();
-    }
-    if (kind === 'wind') {
-      const lfo = ctx.createOscillator(); lfo.frequency.value = 0.13;
-      const amt = ctx.createGain(); amt.gain.value = 180;
-      lfo.connect(amt); amt.connect(f.frequency); lfo.start();
-    }
-    src.start();
-    return g;
-  }
-
-  /** 持续环境：火势、雨、风（0..1） */
-  ambience(fire: number, rain: number, wind: number): void {
-    const t = this.ctx?.currentTime ?? 0;
-    this.beds.fire?.gain.setTargetAtTime(Math.min(0.5, fire * 0.5), t, 0.3);
-    this.beds.rain?.gain.setTargetAtTime(rain * 0.12, t, 0.5);
-    this.beds.wind?.gain.setTargetAtTime(wind * 0.18, t, 0.8);
-  }
-
-  private throttle(key: string, gap: number): boolean {
-    const now = this.ctx?.currentTime ?? 0;
-    if ((this.last.get(key) ?? -9) > now - gap) return false;
-    this.last.set(key, now);
-    return true;
-  }
-
-  private env(g: GainNode, t: number, peak: number, attack: number, decay: number): void {
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(peak, t + attack);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay);
-  }
-
-  private noiseHit(t: number, type: BiquadFilterType, f0: number, f1: number, peak: number, attack: number, decay: number, verb = 0): void {
-    const ctx = this.ctx!;
-    const src = ctx.createBufferSource(); src.buffer = this.noise!;
-    src.playbackRate.value = 0.8 + Math.random() * 0.4;
-    const f = ctx.createBiquadFilter(); f.type = type; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + attack + decay);
-    const g = ctx.createGain();
-    this.env(g, t, peak, attack, decay);
-    src.connect(f); f.connect(g); g.connect(this.sfx!);
-    if (verb) { const s = ctx.createGain(); s.gain.value = verb; g.connect(s); s.connect(this.verb!); }
-    src.start(t, Math.random() * 1.5); src.stop(t + attack + decay + 0.1);
-  }
-
-  private tone(t: number, type: OscillatorType, f0: number, f1: number, peak: number, attack: number, decay: number, verb = 0.3, bus?: AudioNode): void {
-    const ctx = this.ctx!;
-    const o = ctx.createOscillator(); o.type = type;
-    o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + attack + decay);
-    const g = ctx.createGain();
-    this.env(g, t, peak, attack, decay);
-    o.connect(g); g.connect(bus ?? this.sfx!);
-    if (verb) { const s = ctx.createGain(); s.gain.value = verb; g.connect(s); s.connect(this.verb!); }
-    o.start(t); o.stop(t + attack + decay + 0.1);
+export class Sound extends AmbientSynth {
+  music({ music, night }: Theme): void {
+    this.setMusic({ root: music.root, pace: music.pace, scale: SCALES[music.mode], cutoff: night ? 520 : 760 });
   }
 
   play(name: string, power = 1): void {
@@ -162,8 +50,8 @@ export class Sound {
         break;
       case 'kill': {
         if (!this.throttle('kill', 0.05)) return;
-        const base = this.theme ? this.theme.music.root * 2 : 392;
-        const scale = SCALES[this.theme?.music.mode ?? 'major'];
+        const base = (this.track?.root ?? 196) * 2;
+        const scale = this.track?.scale ?? SCALES.major;
         const n = scale[Math.floor(Math.random() * 5)]!;
         this.tone(t, 'triangle', base * Math.pow(2, n / 12), base * Math.pow(2, n / 12) * 0.99, 0.16, 0.005, 0.35, 0.5);
         break;
@@ -174,7 +62,7 @@ export class Sound {
         this.tone(t, 'sawtooth', 247, 233, 0.1, 0.01, 0.5, 0.4);
         break;
       case 'wave': {
-        const r = this.theme?.music.root ?? 196;
+        const r = this.track?.root ?? 196;
         for (const [k, m] of [[0, 1], [1, 1.5], [2, 2]] as const) this.tone(t + k * 0.02, 'sawtooth', r * m, r * m, 0.09, 0.25, 1.4, 0.6);
         break;
       }
@@ -184,19 +72,21 @@ export class Sound {
       case 'meteor': this.tone(t, 'sine', 1900, 300, 0.12, 0.05, 1.3, 0.4); this.noiseHit(t, 'bandpass', 3000, 500, 0.18, 0.2, 1.1); break;
       case 'crack': if (!this.throttle('crk', 0.1)) return; this.noiseHit(t, 'highpass', 1200, 400, 0.22, 0.003, 0.12); this.tone(t, 'square', 140, 80, 0.06, 0.003, 0.08, 0); break;
       case 'spawn': if (!this.throttle('spn', 0.15)) return; this.tone(t, 'sine', 140, 260, 0.1, 0.25, 0.3, 0.5); break;
-      case 'discovery': {
-        const r = (this.theme?.music.root ?? 220) * 2;
-        [0, 4, 7, 12].forEach((s, i) => this.tone(t + i * 0.09, 'triangle', r * Math.pow(2, s / 12), r * Math.pow(2, s / 12), 0.12, 0.01, 0.7, 0.7));
-        break;
-      }
-      case 'win': {
-        const r = this.theme?.music.root ?? 220;
-        [0, 4, 7, 12, 16, 19, 24].forEach((s, i) => this.tone(t + i * 0.11, 'triangle', r * Math.pow(2, s / 12), r * Math.pow(2, s / 12), 0.14, 0.01, 1.2, 0.8));
-        break;
-      }
+      case 'discovery':
+      case 'win':
       case 'lose': {
-        const r = this.theme?.music.root ?? 220;
-        [12, 10, 7, 3, 0].forEach((s, i) => this.tone(t + i * 0.18, 'sawtooth', r * Math.pow(2, s / 12), r * Math.pow(2, s / 12) * 0.98, 0.08, 0.02, 1.0, 0.8));
+        const notes = {
+          discovery: { intervals: [0, 4, 7, 12], gap: 0.09, peak: 0.12, decay: 0.7, verb: 0.7 },
+          win: { intervals: [0, 4, 7, 12, 16, 19, 24], gap: 0.11, peak: 0.14, decay: 1.2, verb: 0.8 },
+          lose: { intervals: [12, 10, 7, 3, 0], gap: 0.18, peak: 0.08, decay: 1, verb: 0.8 },
+        }[name];
+        const root = (this.track?.root ?? 220) * (name === 'discovery' ? 2 : 1);
+        const lost = name === 'lose';
+        notes.intervals.forEach((n, i) => {
+          const f = root * Math.pow(2, n / 12);
+          this.tone(t + i * notes.gap, lost ? 'sawtooth' : 'triangle', f, lost ? f * 0.98 : f,
+            notes.peak, lost ? 0.02 : 0.01, notes.decay, notes.verb);
+        });
         break;
       }
       case 'ui': this.tone(t, 'sine', 880, 1100, 0.05, 0.003, 0.08, 0.1); break;
@@ -207,51 +97,5 @@ export class Sound {
       case 'spring': if (!this.throttle('spr', 0.1)) return; this.tone(t, 'sine', 220, 880, 0.16, 0.004, 0.22, 0.15); break;
       case 'hum': if (!this.throttle('hum', 0.3)) return; this.tone(t, 'sine', 70, 140, 0.18, 0.12, 0.5, 0.4); this.tone(t, 'sine', 210, 105, 0.06, 0.08, 0.5, 0.4); break;
     }
-  }
-
-  /** 每个世界的环境音乐：持续的和声铺底 + 稀疏的音盒旋律 */
-  music(theme: Theme): void {
-    this.theme = theme;
-    const ctx = this.ctx;
-    if (!ctx || !this.musicBus) return;
-    for (const n of this.musicNodes) { try { (n as OscillatorNode).stop?.(); } catch { /* 已停止 */ } n.disconnect(); }
-    this.musicNodes = [];
-    const t = ctx.currentTime;
-    const root = theme.music.root / 2;
-    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = theme.night ? 520 : 760; f.Q.value = 0.7;
-    const g = ctx.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.5, t + 4);
-    f.connect(g); g.connect(this.musicBus);
-    const sv = ctx.createGain(); sv.gain.value = 0.6; g.connect(sv); sv.connect(this.verb!);
-    const scale = SCALES[theme.music.mode];
-    for (const [i, semis] of [0, scale[2]!, 7, 12].entries()) {
-      for (const det of [-6, 6]) {
-        const o = ctx.createOscillator(); o.type = i === 3 ? 'triangle' : 'sawtooth';
-        o.frequency.value = root * Math.pow(2, semis / 12); o.detune.value = det;
-        const og = ctx.createGain(); og.gain.value = i === 3 ? 0.05 : 0.035;
-        o.connect(og); og.connect(f); o.start();
-        this.musicNodes.push(o, og);
-      }
-    }
-    const lfo = ctx.createOscillator(); lfo.frequency.value = 0.07;
-    const la = ctx.createGain(); la.gain.value = 260;
-    lfo.connect(la); la.connect(f.frequency); lfo.start();
-    this.musicNodes.push(lfo, la, f, g, sv);
-    this.musicTimer = 0;
-  }
-
-  /** 每帧调用：按节奏播放音盒音符 */
-  tick(dt: number): void {
-    const ctx = this.ctx, theme = this.theme;
-    if (!ctx || !theme || ctx.state !== 'running' || !this.musicBus) return;
-    this.musicTimer -= dt;
-    if (this.musicTimer > 0) return;
-    this.musicTimer = (1.6 + Math.random() * 1.8) / theme.music.pace;
-    const scale = SCALES[theme.music.mode];
-    const t = ctx.currentTime + 0.01;
-    const base = theme.music.root * 2;
-    const n = scale[Math.floor(Math.random() * scale.length)]!;
-    const fr = base * Math.pow(2, n / 12);
-    this.tone(t, 'sine', fr, fr, 0.05, 0.01, 1.6, 0.9, this.musicBus);
-    if (Math.random() < 0.35) this.tone(t + 0.18, 'triangle', fr * 1.5, fr * 1.5, 0.025, 0.01, 1.2, 0.9, this.musicBus);
   }
 }

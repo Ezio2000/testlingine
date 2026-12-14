@@ -1,5 +1,6 @@
 // 万象守望：ningine 引擎的塔防演示。先布置，再观战。
 // 模拟（物理、燃烧、冰冻、导电、爆炸、坍塌）全部在 ningine 里；这里是宿主：载入、画面、界面、输入、声音。
+import { fetchBuffer } from '@ningine/browser/assets';
 import { initPhysics, PHYSICS_HZ, RAPIER_WASM_FILE, type CompiledProject } from '@ningine/core';
 import type { Recording } from '@ningine/game';
 import { Vector3 } from 'three';
@@ -484,33 +485,12 @@ class App {
   }
 }
 
-async function fetchWithProgress(url: string, onProgress: (n: number) => void): Promise<ArrayBuffer> {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`载入 ${url} 失败：HTTP ${res.status}`);
-  const total = Number(res.headers.get('content-length')) || 3_200_000;
-  if (!res.body) return res.arrayBuffer();
-  const reader = res.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let got = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value);
-    got += value.length;
-    onProgress(Math.min(1, got / total));
-  }
-  const out = new Uint8Array(got);
-  let o = 0;
-  for (const c of chunks) { out.set(c, o); o += c.length; }
-  return out.buffer;
-}
-
 async function boot(): Promise<void> {
   const bar = $('loadBar'), text = $('loadText');
 
   const [project, wasm] = await Promise.all([
     fetch('./project.json').then(r => r.json() as Promise<CompiledProject>),
-    fetchWithProgress(new URL(RAPIER_WASM_FILE, document.baseURI).href, n => { bar.style.width = `${n * 70}%`; text.textContent = `正在唤醒物理引擎 ${Math.round(n * 100)}%`; }),
+    fetchBuffer(new URL(RAPIER_WASM_FILE, document.baseURI).href, n => { bar.style.width = `${n * 70}%`; text.textContent = `正在唤醒物理引擎 ${Math.round(n * 100)}%`; }, 3_200_000),
   ]);
   text.textContent = '正在编排规律';
   bar.style.width = '80%';
