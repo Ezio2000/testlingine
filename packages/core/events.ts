@@ -48,17 +48,3 @@ export interface SimEvent {
   /** 附带的数值，含义由事件种类决定 */
   readonly value: number;
 }
-
-export type EventList = SimEvent[];
-
-export function createEventList(): EventList {
-  return [];
-}
-
-export function pushEvent(list: EventList, event: SimEvent): void {
-  list.push(event);
-}
-
-export function clearEventList(list: EventList): void {
-  list.length = 0;
-}

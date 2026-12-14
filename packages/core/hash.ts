@@ -15,8 +15,7 @@ export function hashInt(h: number, word: number): number {
 /** 把 values 前 count 个 float32 的二进制位混进哈希 h，返回新的哈希。 */
 export function hashFloat32(h: number, values: Float32Array, count: number): number {
   const bits = new Uint32Array(values.buffer, values.byteOffset, count);
-  for (let i = 0; i < count; i++) h = hashInt(h, bits[i]!);
-  return h;
+  return hashInts(h, bits, count);
 }
 
 /** 把 values 前 count 个整数（每个按 32 位）混进哈希 h，返回新的哈希。 */

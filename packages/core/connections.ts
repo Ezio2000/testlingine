@@ -4,6 +4,7 @@
 // 不能单独断开，也不会新增（除了生成物体的时候）。
 // 连接编号按创建顺序分配，不回收。
 
+import { growBuffer } from './buffers';
 import { hashInt, hashInts } from './hash';
 
 export interface ConnectionStore {
@@ -45,16 +46,9 @@ function connectionsOf(store: ConnectionStore, point: number): number[] {
 /** 新增一条连接。两端的顺序无所谓。返回连接编号。 */
 export function addConnection(store: ConnectionStore, p: number, q: number): number {
   if (store.count === store.a.length) {
-    const capacity = store.a.length * 2;
-    const a = new Int32Array(capacity);
-    a.set(store.a);
-    store.a = a;
-    const b = new Int32Array(capacity);
-    b.set(store.b);
-    store.b = b;
-    const alive = new Uint8Array(capacity);
-    alive.set(store.alive);
-    store.alive = alive;
+    store.a = growBuffer(store.a);
+    store.b = growBuffer(store.b);
+    store.alive = growBuffer(store.alive);
   }
   const id = store.count++;
   store.a[id] = p < q ? p : q;

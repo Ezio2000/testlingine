@@ -12,9 +12,10 @@
 // 整个过程的顺序是固定的：点按编号升序移除，物体按编号升序处理。
 // 结果只取决于“移除了哪些点”，和申请的先后无关。
 
+import { growBuffer } from './buffers';
 import { deactivate } from './active';
 import { connectedGroups, removeConnectionsOf } from './connections';
-import { OBJECT_REMOVED, OBJECT_SPLIT, POINT_REMOVED, pushEvent } from './events';
+import { OBJECT_REMOVED, OBJECT_SPLIT, POINT_REMOVED } from './events';
 import { MOTION_STRIDE, TRANSFORM_STRIDE } from './physics';
 import type { Sim } from './world';
 
@@ -26,12 +27,8 @@ export function registerObject(sim: Sim, body: number): number {
   sim.objectCount = body + 1;
   sim.liveObjectCount++;
   if (sim.objectCount > sim.objectAlive.length) {
-    const alive = new Uint8Array(sim.objectAlive.length * 2);
-    alive.set(sim.objectAlive);
-    sim.objectAlive = alive;
-    const transforms = new Float32Array(sim.transforms.length * 2);
-    transforms.set(sim.transforms);
-    sim.transforms = transforms;
+    sim.objectAlive = growBuffer(sim.objectAlive);
+    sim.transforms = growBuffer(sim.transforms);
   }
   sim.objectAlive[body] = 1;
   sim.objectPoints.push([]);
@@ -48,29 +45,25 @@ export function removePoints(sim: Sim, requests: readonly number[]): void {
   // 升序、去重、去掉已经不在的
   const sorted = requests.slice().sort((a, b) => a - b);
   const doomed: number[] = [];
-  for (let i = 0; i < sorted.length; i++) {
-    const point = sorted[i]!;
+  for (const point of sorted) {
     if (point === doomed[doomed.length - 1]) continue;
     if (Number.isInteger(point) && point >= 0 && point < points.count && points.alive[point] === 1) doomed.push(point);
   }
   if (doomed.length === 0) return;
 
   // 受影响的物体，以及它们在任何改动之前的运动
-  const affected: number[] = [];
   const motions = new Map<number, number[]>();
-  for (let i = 0; i < doomed.length; i++) {
-    const object = points.object[doomed[i]!]!;
+  for (const point of doomed) {
+    const object = points.object[point]!;
     if (motions.has(object)) continue;
     const motion = new Array<number>(MOTION_STRIDE).fill(0);
     physics.readMotion(object, motion);
     motions.set(object, motion);
-    affected.push(object);
   }
-  affected.sort((a, b) => a - b);
+  const affected = [...motions.keys()].sort((a, b) => a - b);
 
   // 1. 移除点
-  for (let i = 0; i < doomed.length; i++) {
-    const point = doomed[i]!;
+  for (const point of doomed) {
     const object = points.object[point]!;
     const position: [number, number, number] = [0, 0, 0];
     sim.ruleContext.position(point, position);
@@ -80,25 +73,23 @@ export function removePoints(sim: Sim, requests: readonly number[]): void {
     deactivate(sim.active, point);
     const list = sim.objectPoints[object]!;
     list.splice(list.indexOf(point), 1);
-    pushEvent(sim.events, { tick: sim.tick, kind: POINT_REMOVED, position, object, point, other: -1, value: 0 });
+    sim.events.push({ tick: sim.tick, kind: POINT_REMOVED, position, object, point, other: -1, value: 0 });
   }
 
   // 2. 点删光了的物体消失
-  for (let i = 0; i < affected.length; i++) {
-    const object = affected[i]!;
+  for (const object of affected) {
     if (sim.objectPoints[object]!.length > 0) continue;
     const i0 = object * TRANSFORM_STRIDE, t = sim.transforms;
     const position: [number, number, number] = [t[i0]!, t[i0 + 1]!, t[i0 + 2]!];
     physics.removeBody(object);
     sim.objectAlive[object] = 0;
     sim.liveObjectCount--;
-    sim.transforms.fill(0, object * TRANSFORM_STRIDE, (object + 1) * TRANSFORM_STRIDE);
-    pushEvent(sim.events, { tick: sim.tick, kind: OBJECT_REMOVED, position, object, point: -1, other: -1, value: 0 });
+    t.fill(0, i0, i0 + TRANSFORM_STRIDE);
+    sim.events.push({ tick: sim.tick, kind: OBJECT_REMOVED, position, object, point: -1, other: -1, value: 0 });
   }
 
   // 3. 还有点的物体：检查连通性，断开了就拆
-  for (let i = 0; i < affected.length; i++) {
-    const object = affected[i]!;
+  for (const object of affected) {
     const remaining = sim.objectPoints[object]!;
     if (remaining.length === 0) continue;
     const motion = motions.get(object)!;
@@ -110,8 +101,7 @@ export function removePoints(sim: Sim, requests: readonly number[]): void {
     for (let g = 1; g < groups.length; g++) {
       const group = groups[g]!;
       const created = registerObject(sim, physics.addBodyLike(object));
-      for (let k = 0; k < group.length; k++) {
-        const point = group[k]!;
+      for (const point of group) {
         physics.moveShape(point, created);
         points.object[point] = created;
         if (sim.onShapeReady) {
@@ -125,7 +115,7 @@ export function removePoints(sim: Sim, requests: readonly number[]): void {
       }
       sim.objectPoints[created] = group;
       physics.inheritMotion(created, motion);
-      pushEvent(sim.events, { tick: sim.tick, kind: OBJECT_SPLIT, object: created, point: group[0]!, other: object, value: 0 });
+      sim.events.push({ tick: sim.tick, kind: OBJECT_SPLIT, object: created, point: group[0]!, other: object, value: 0 });
     }
     // 原物体要等别的块都搬走之后再算：这时它身上才只剩自己那一块的形状
     physics.inheritMotion(object, motion);

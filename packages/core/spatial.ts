@@ -11,6 +11,8 @@
 //   - 桶只负责给出候选。候选范围在半径外又多留了一圈余量（远大于浮点误差），
 //     所以凡是能通过 within 的点一定在候选里。
 
+import { growBuffer, nextCapacity } from './buffers';
+
 export interface SpatialIndex {
   /** 桶的边长 */
   readonly cellSize: number;
@@ -37,11 +39,8 @@ export interface SpatialIndex {
   found: Int32Array;
 }
 
-export function createSpatialIndex(cellSize: number, capacity = 256): SpatialIndex {
-  if (!(cellSize > 0)) throw new Error('spatial: 桶的边长必须大于 0');
+function pointBuffers(capacity: number) {
   return {
-    cellSize,
-    count: 0,
     x: new Float64Array(capacity),
     y: new Float64Array(capacity),
     z: new Float64Array(capacity),
@@ -49,8 +48,17 @@ export function createSpatialIndex(cellSize: number, capacity = 256): SpatialInd
     cellX: new Int32Array(capacity),
     cellY: new Int32Array(capacity),
     cellZ: new Int32Array(capacity),
-    slotStart: new Int32Array(2),
     items: new Int32Array(capacity),
+  };
+}
+
+export function createSpatialIndex(cellSize: number, capacity = 256): SpatialIndex {
+  if (!(cellSize > 0)) throw new Error('spatial: 桶的边长必须大于 0');
+  return {
+    cellSize,
+    count: 0,
+    ...pointBuffers(capacity),
+    slotStart: new Int32Array(2),
     mask: 0,
     found: new Int32Array(64),
   };
@@ -59,16 +67,8 @@ export function createSpatialIndex(cellSize: number, capacity = 256): SpatialInd
 /** 保证能放下 count 个点。在填坐标之前调用。 */
 export function reserve(index: SpatialIndex, count: number): void {
   if (count <= index.x.length) return;
-  let capacity = index.x.length;
-  while (capacity < count) capacity *= 2;
-  index.x = new Float64Array(capacity);
-  index.y = new Float64Array(capacity);
-  index.z = new Float64Array(capacity);
-  index.included = new Uint8Array(capacity);
-  index.cellX = new Int32Array(capacity);
-  index.cellY = new Int32Array(capacity);
-  index.cellZ = new Int32Array(capacity);
-  index.items = new Int32Array(capacity);
+  // 调用方随后会重填坐标并重建桶，无需复制旧数据。
+  Object.assign(index, pointBuffers(nextCapacity(index.x.length, count)));
 }
 
 function slotOf(cx: number, cy: number, cz: number, mask: number): number {
@@ -119,11 +119,7 @@ function within(index: SpatialIndex, point: number, cx: number, cy: number, cz: 
 }
 
 function push(index: SpatialIndex, n: number, point: number): number {
-  if (n === index.found.length) {
-    const grown = new Int32Array(n * 2);
-    grown.set(index.found);
-    index.found = grown;
-  }
+  if (n === index.found.length) index.found = growBuffer(index.found);
   index.found[n] = point;
   return n + 1;
 }

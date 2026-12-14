@@ -24,8 +24,7 @@ import type { Command, CommandLog } from './commands';
 import type { ConnectionStore } from './connections';
 import { addConnection, createConnectionStore, hashConnections } from './connections';
 import { PHYSICS_STEPS_PER_RULE_STEP, RULE_DT } from './constants';
-import type { EventList, SimEvent } from './events';
-import { OBJECT_SPAWNED, clearEventList, createEventList, pushEvent } from './events';
+import { OBJECT_SPAWNED, type SimEvent } from './events';
 import { HASH_SEED, hashInt, hashInts, hashToHex } from './hash';
 import type { Physics, RayHit } from './physics';
 import { createPhysics, physicsVersion, TRANSFORM_STRIDE } from './physics';
@@ -81,7 +80,7 @@ export interface Sim {
   /** 点和点之间的连接 */
   connections: ConnectionStore;
   active: ActiveList;
-  events: EventList;
+  events: SimEvent[];
   rules: Rule[];
   /** 还没执行的输入命令 */
   commands: Command[];
@@ -127,7 +126,7 @@ export function createSim(definitions: Definitions, options: SimOptions = {}): S
     points: createPointStore(definitions),
     connections: createConnectionStore(),
     active: createActiveList(),
-    events: createEventList(),
+    events: [],
     rules: [],
     commands: [],
     commandLog: { scene: '', sceneHash: '', contentHash: hashToHex(fingerprint), rapier: physicsVersion(), commands: [] },
@@ -249,7 +248,7 @@ export function enqueueCommand(sim: Sim, command: Command): void {
 
 /** 读完事件后由驱动方调用。 */
 export function clearEvents(sim: Sim): void {
-  clearEventList(sim.events);
+  sim.events.length = 0;
 }
 
 function execute(sim: Sim, command: Command): void {
@@ -270,7 +269,7 @@ function execute(sim: Sim, command: Command): void {
       }
       const object = spawnObject(sim, command.desc);
       if (velocity) sim.physics.setVelocity(object, velocity);
-      pushEvent(sim.events, { tick: sim.tick, kind: OBJECT_SPAWNED, object, requestId, ...(label !== undefined && { label }),
+      sim.events.push({ tick: sim.tick, kind: OBJECT_SPAWNED, object, requestId, ...(label !== undefined && { label }),
         points: sim.objectPoints[object]!.slice(), point: -1, other: -1, value: 0 });
       break;
     }
@@ -498,7 +497,7 @@ function createRuleContext(sim: Sim): RuleContext {
     },
 
     emit(kind, point, other, value) {
-      pushEvent(sim.events, { tick: sim.tick, kind, object: -1, point, other, value });
+      sim.events.push({ tick: sim.tick, kind, object: -1, point, other, value });
     },
   };
 }

@@ -4,6 +4,7 @@
 // 这里只有字段，没有任何变化规则。每个字段一个数组、下标是点编号，
 // 这样遍历活跃点时内存连续，对手机友好。
 
+import { growBuffer } from './buffers';
 import type { Binding, Definitions } from './definitions';
 import type { Sim } from './world';
 import type { ShapeDesc } from './sceneTypes';
@@ -72,24 +73,17 @@ export function initializePoint(store: PointStore, id: number, binding: Binding)
   for (const tag of binding.tags) store.tags[tag >>> 5]![id]! |= 1 << (tag & 31);
 }
 
-function grown<T extends Int32Array | Uint32Array | Uint8Array | Float32Array>(old: T, capacity: number): T {
-  const next = new (old.constructor as new (n: number) => T)(capacity);
-  next.set(old);
-  return next;
-}
-
 function grow(store: PointStore): void {
-  const capacity = store.object.length * 2;
   for (const key of ['localX', 'localY', 'localZ', 'localQx', 'localQy', 'localQz', 'localQw'] as const) {
-    store[key] = grown(store[key], capacity);
+    store[key] = growBuffer(store[key]);
   }
-  store.object = grown(store.object, capacity);
-  store.alive = grown(store.alive, capacity);
-  store.material = grown(store.material, capacity);
-  store.attributes = store.attributes.map(column => grown(column, capacity));
-  store.present = store.present.map(column => grown(column, capacity));
-  store.effective = store.effective.map(column => grown(column, capacity));
-  store.tags = store.tags.map(column => grown(column, capacity));
+  store.object = growBuffer(store.object);
+  store.alive = growBuffer(store.alive);
+  store.material = growBuffer(store.material);
+  store.attributes = store.attributes.map(column => growBuffer(column));
+  store.present = store.present.map(column => growBuffer(column));
+  store.effective = store.effective.map(column => growBuffer(column));
+  store.tags = store.tags.map(column => growBuffer(column));
 }
 
 export function addPoint(
