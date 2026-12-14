@@ -4,7 +4,7 @@
 import type { CompiledProject } from '@ningine/core';
 import { initPhysics, PHYSICS_HZ } from '@ningine/core';
 import { Defs } from './core/defs';
-import { Rng } from './core/rng';
+import { Rng } from '@ningine/game';
 import { KINDS } from './game/kinds';
 import type { NavNode } from './game/navigation';
 import { type Placement, snapshotPlan } from './game/placement';

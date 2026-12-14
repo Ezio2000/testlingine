@@ -10,7 +10,7 @@ import {
 import { Defs } from '../core/defs';
 import type { Overrides } from '../core/defs';
 import { Driver } from '../core/driver';
-import { Rng } from '../core/rng';
+import { Rng } from '@ningine/game';
 import type { BuiltLevel, EnemyKind, ToolId } from '../levels/types';
 import { KINDS } from './kinds';
 import { Nav } from './navigation';

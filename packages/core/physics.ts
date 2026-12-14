@@ -99,6 +99,8 @@ export interface Physics {
 
   /** 前进一个物理步（PHYSICS_DT） */
   step(): void;
+  /** 写入新物体的初始变换，不扫描已有物体。 */
+  writeTransform(id: number, out: Float32Array): void;
   /** 把所有还在的刚体的变换写进 out（每个刚体 TRANSFORM_STRIDE 个数，位置由编号决定） */
   readTransforms(out: Float32Array): void;
   /** 按刚体编号校验姿态、运动、固定和休眠标记。复用 readTransforms 写出的当前姿态。 */
@@ -305,6 +307,7 @@ export function createPhysics(): Physics {
       world.step();
     },
 
+    writeTransform,
     readTransforms(out) {
       if (liveDirty) {
         // filter 保持原有顺序，所以仍然是升序

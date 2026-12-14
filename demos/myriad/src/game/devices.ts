@@ -1,10 +1,10 @@
 import type { GameEvent, Session } from './session';
-import { PHYSICS_HZ, PHYSICS_STEPS_PER_RULE_STEP, TRANSFORM_STRIDE, type Quat } from '@ningine/core';
+import { GRAVITY_Y, PHYSICS_HZ, PHYSICS_STEPS_PER_RULE_STEP, TRANSFORM_STRIDE, type Quat } from '@ningine/core';
 import type { ToolId } from '../levels/types';
 import type { Foe } from './enemies';
 import { BIG_KINDS, TOOLS } from './kinds';
 
-const G = 9.81;
+const G = -GRAVITY_Y;
 
 /** 开战后的装置状态（火药桶、滚石、鼓风机、信标由宿主驱动，其余全靠规律） */
 export interface Device {

@@ -1,6 +1,6 @@
 // sim 层对外的导出。上层一律从这里 import，不直接伸手进内部文件。
 
-export { PHYSICS_DT, PHYSICS_HZ, PHYSICS_STEPS_PER_RULE_STEP, RULE_DT, RULE_HZ } from './constants';
+export { GRAVITY_Y, PHYSICS_DT, PHYSICS_HZ, PHYSICS_STEPS_PER_RULE_STEP, RULE_DT, RULE_HZ } from './constants';
 
 export { initPhysics, physicsVersion, RAPIER_WASM_FILE, TRANSFORM_STRIDE } from './physics';
 export type { RayHit, WasmImports, WasmInstantiate } from './physics';

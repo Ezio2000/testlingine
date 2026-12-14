@@ -209,7 +209,7 @@ function spawnObject(sim: Sim, desc: ObjectDesc): number {
   }
   for (const [a, b] of desc.connections ?? []) addConnection(sim.connections, first + a, first + b);
 
-  sim.physics.readTransforms(sim.transforms);
+  sim.physics.writeTransform(id, sim.transforms);
   // 点多了，空间索引过期
   sim.spatialTick = -1;
   return id;

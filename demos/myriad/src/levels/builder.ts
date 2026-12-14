@@ -2,7 +2,7 @@
 // loadScene 按数组顺序生成物体、按顺序给部位点编号，所以构建时就能算出每个点的编号。
 import type { ObjectDesc, PointDesc, Quat, SceneData, ShapeDesc, Vec3 } from '@ningine/core';
 import type { Defs, Overrides } from '../core/defs';
-import { Rng, fbm2 } from '../core/rng';
+import { Rng, fbm2 } from '@ningine/game';
 import type {
   BaseMaterial, Blocker, BuiltLevel, CapMaterial, Column, Decor, LevelSpec, LiquidTile, Surface,
 } from './types';

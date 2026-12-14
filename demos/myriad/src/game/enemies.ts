@@ -1,9 +1,9 @@
 import type { Session } from './session';
-import { PHYSICS_HZ, TRANSFORM_STRIDE } from '@ningine/core';
+import { GRAVITY_Y, PHYSICS_HZ, TRANSFORM_STRIDE } from '@ningine/core';
 import type { EnemyKind } from '../levels/types';
 import { KINDS, type KindInfo } from './kinds';
 
-const G = 9.81;
+const G = -GRAVITY_Y;
 
 export interface Foe {
   kind: EnemyKind;
