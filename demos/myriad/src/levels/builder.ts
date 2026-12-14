@@ -10,12 +10,17 @@ import type {
 import layouts from '../content/layouts.json';
 type Cell = [x: number, z: number];
 type Span = [x0: number, z0: number, x1: number, z1: number];
-type Site = { prefab: string; locations: [...Cell, number?][]; ground?: Cell } | { trees: Cell[] }
+type Plateau = [...Span, number];
+type Site = { pave: Plateau[]; depth?: number; cap?: CapMaterial; base?: BaseMaterial; empty?: boolean; relative?: boolean }
+  | { ponds: [number, number, number, number, number][] }
+  | { prefab: string; locations: [...Cell, number?][]; ground?: Cell } | { trees: Cell[] }
   | { bridge: [...Span, number] }
   | { slab: [...Span, number, string, number] } | { pillars: [...Cell, number, number, number][] }
   | { platform: [...Span, number, number] } | { floater: [...Span, number] };
 export interface Layout {
   heart: Cell;
+  paths?: Cell[][];
+  islands?: Plateau[];
   rifts: [...Cell, number?][];
   structures?: Site[];
   props?: Site[];
@@ -42,7 +47,7 @@ export class LevelBuilder {
   private readonly structures: { desc: ObjectDesc; opts: AddOptions }[] = [];
   readonly rifts: BuiltLevel['rifts'] = [];
   private heartDesc?: ObjectDesc;
-  private readonly layout: Layout;
+  readonly layout: Layout;
   private bounds = { minY: 0, maxY: 2 };
 
   constructor(readonly defs: Defs, readonly spec: LevelSpec, readonly width: number, readonly depth: number) {
@@ -54,7 +59,11 @@ export class LevelBuilder {
   get climate(): Overrides['climate'] { return this.spec.climate; }
 
   grid(cell: (x: number, z: number) => void): void {
-    for (let z = 0; z < this.depth; z++) for (let x = 0; x < this.width; x++) cell(x, z);
+    this.area(0, 0, this.width - 1, this.depth - 1, cell);
+  }
+
+  area(x0: number, z0: number, x1: number, z1: number, cell: (x: number, z: number) => void): void {
+    for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) cell(x, z);
   }
 
   inside(x: number, z: number): boolean { return x >= 0 && z >= 0 && x < this.width && z < this.depth; }
@@ -178,7 +187,19 @@ export class LevelBuilder {
   /** 结构先于程序化植被生成。静态物件在地形完成后，按声明顺序装配。 */
   landmarks(sites = this.layout.structures ?? []): void {
     for (const site of sites) {
-      if ('trees' in site) for (const pos of site.trees) this.tree(...pos);
+      if ('pave' in site) {
+        const { cap = 'Cobble', base, depth, relative, empty } = site;
+        for (const [x0, z0, x1, z1, y] of site.pave) this.area(x0, z0, x1, z1, (x, z) => {
+          if (empty && this.column(x, z)) return;
+          const top = relative ? this.height(x, z) + y : y;
+          this.col(x, z, top, cap, base, { bottom: depth === undefined ? undefined : top - depth });
+        });
+      } else if ('ponds' in site) {
+        for (const [cx, cz, rx, rz, y] of site.ponds) this.grid((x, z) => {
+          const dx = (x + 0.5 - cx) / rx, dz = (z + 0.5 - cz) / rz;
+          if (dx * dx + dz * dz < 1) this.liquid(x, z, 'shallow', y, y - 0.55);
+        });
+      } else if ('trees' in site) for (const pos of site.trees) this.tree(...pos);
       else if ('bridge' in site) this.bridge(...site.bridge);
       else if ('slab' in site) this.slab(...site.slab);
       else if ('floater' in site) this.floater(...site.floater);
