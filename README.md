@@ -40,6 +40,8 @@ npm run build -- --project demos/elements
 npm run build:core
 npm run build:player
 npm run build:renderer-webgl
+npm run build:navigation
+npm run build:renderer-three
 ```
 
 前三个项目命令（dev、validate、build）省略项目参数时默认加载 demos/elements。网页输出到 dist/web/，可部署到静态 HTTP 服务器。独立核心和播放器分别输出到 `dist/core/`、`dist/player/`，各自包含 ESM 和 Rapier WASM。可用 `build:renderer-webgl` 单独生成 `dist/web/renderer-webgl.js`。网页通过 import map 加载这个模块，部署时请一并更新 HTML 和脚本。
@@ -152,7 +154,9 @@ npm run build:renderer-webgl
 | @ningine/core | 无 DOM 的模拟内核、属性列、标签位集、命令、事件和回放。只有 physics.ts 接触 Rapier。 |
 | @ningine/compiler | Node 端通过 jsonc-parser 和 Ajv 校验并解析引用，生成可序列化的 CompiledProject。 |
 | @ningine/game | 按名称读取源定义和运行状态、生成预制体、逐步推进、消费事件和回放。依赖 core 和编译器的纯数据 runtime。 |
-| @ningine/player | 固定步长驱动、性能统计、呈现条件和点选响应。仅依赖 core，无 DOM 或图形依赖。 |
+| @ningine/player | 帧调度、性能统计、呈现条件和点选响应。依赖 core 和 game/clock，无 DOM 或图形依赖。 |
+| @ningine/navigation | 独立的多层格网与加权流场，无物理、画面或游戏数据依赖。 |
+| @ningine/renderer-three | 可选的 Three.js 舞台、相机、插值、实例批次、纹理、区块和粒子工具。 |
 | @ningine/renderer-webgl | 拥有画布、OGL 资源、相机、尺寸适配和点选。仅从 player 和 core 导入类型。 |
 | @ningine/browser | 浏览器入口、WASM 加载、帧调度、错误展示及渲染器装配。 |
 | @ningine/elements | 独立演示项目，只有包元数据与 JSONC。 |
@@ -173,6 +177,56 @@ npm run build:renderer-webgl
 - 同批点按编号排序去重移除，再按物体编号处理消失与拆分。保留最小点编号的一块沿用原物体，其余按最小点编号分配新物体，角速度不变，线速度按新重心换算。点和物体编号不回收。事件顺序为 POINT_REMOVED、OBJECT_REMOVED、OBJECT_SPLIT。
 - 命令日志可 JSON 往返。replay 在第一步之前检查场景名、初始状态、模拟定义及执行版本指纹、Rapier 版本。颜色和取景框不参与校验。使用原生规律时需自行按同一顺序注册。执行指纹包含 StrictMath 版本，0.1 日志不能直接回放。
 - 构建时 esbuild 用转发模块替换 Rapier 的 WASM 导入，运行平台提供 performance.now 和 WebAssembly。升级 Rapier 时要复核胶水模块与确定性结果。
+
+### 用 Game 开发游戏
+
+下面的例子沿用 [火炬示例](examples/torches.mjs) 的 WASM 初始化和已编译的 `data`，可在同一个进程里构建场景、模拟和回放。
+
+```ts
+import { Game, Project, SceneBuilder, runSteps } from '@ningine/game';
+
+const project = new Project(data);
+const builder = new SceneBuilder(project);
+builder.box('Stone', { position: [0, -0.5, 0], halfExtents: [4, 0.5, 4], fixed: true });
+const torch = builder.prefab('Torch', { position: [0, 0, 0] });
+const scene = builder.build('Garden');
+const game = new Game(project, { scene, trackPoints: true });
+try {
+  const heat = game.watchPoints({ attributes: ['Temperature'], tags: [], writes: true });
+  game.setAttribute(torch.part('head'), 'Temperature', 500);
+  runSteps(game, 60, {
+    afterStep() {
+      for (const p of heat.pending) {
+        if (game.view.pointAlive[p]) console.log(p, game.attribute(p, 'Temperature'));
+      }
+      heat.pending.clear();
+    },
+  });
+  heat.dispose();
+
+  const record = game.captureReplay();
+  const copy = new Game(project, { scene, replay: record.log });
+  try {
+    runSteps(copy, record.tick);
+    if (!copy.verifyReplay(record)) throw new Error('回放不一致');
+  } finally { copy.destroy(); }
+} finally { game.destroy(); }
+```
+
+- [场景](packages/game/scene.ts) 按追加顺序分配初始编号。可用 `project.createPoint` 和 `gridConnections` 组合物体，或直接调用 `add`、`box`、`sphere`、`prefab`。盒子使用半边长。默认根据旋转后的形状计算包围盒，空场景需显式给出边界。构建后将物体描述当作只读数据使用。
+- [预制体实例](packages/game/instance.ts) 用 `game.instance(spawnEvent, prefabName)` 或生成时的点列表绑定。调用者提供匹配的预制体名。`part(name)` 保留原点编号，`objectOf(name)` 跟随拆分，移除后返回 null。
+- [变化订阅](packages/game/changes.ts) 需要 `trackPoints: true`。每个订阅单独收集存活点初值、生成、拆分、移除及规律步净变化。省略属性或标签过滤器表示全选，空数组表示忽略。显示层可选 `writes: true`，外部命令写入后和本轮规律结算时都会提示重读。`pending` 只表示需要刷新，消费后调用 `clear()`。用 `new PointSet(game, predicate, filter).points` 按需维护匹配集合，过滤器须覆盖判断所需的全部字段。换局时调用订阅的 `dispose()`。
+- [查询](packages/game/query.ts) 支持 `game.query.nearby(pointOrXYZ, radius)`、`box(center, halfExtents)`、`cylinder(center, radius, halfHeight)`、`nearest(center, radius, accept?)`。按形状中心判断，包含边界，点编号升序，传入来源点时排除自身。迭代中不要步进。`dynamicWithin` 按动态刚体原点筛选，`groundAt(x, z, from, depth)` 返回射线命中高度或 null。`changeVelocity` 按当前质量把速度增量换成普通冲量命令。
+- [时间](packages/game/clock.ts) 由宿主提供。默认以秒调用 `clock.advance(dt * speed, step, maxSteps, remaining)`，回放时传入剩余步数。追帧超过上限后按构造时指定的余量比例保留时间，抵达末尾时 `clock.alpha` 为 1。渲染器挂载时用 `game.setInterpolation(true)` 开启变换历史，卸载时关闭。无头运行默认不复制。`ticks` 按秒四舍五入，`intervalTicks` 至少为一步，`TickQueue` 同步数按加入顺序取出。游戏自己选择定时任务和种子，`Rng` 的玩法和表现序列可分别创建。
+- [无头运行](packages/game/headless.ts) 也可传入自定义的 `Session`。每次步进前检查 `until`，步进后立即调用 `afterStep`，可选 `now` 只测量步进耗时。宿主负责释放资源。回放记录包含命令日志、终止步和模拟哈希，另存玩法所需的初始布置等数据。跳过规律的 `settle()` 沙盘不支持导出回放。
+
+### 可选导航和 Three.js 渲染
+
+[Navigation](packages/navigation/index.ts) 接受宽度、深度、表面数组、可选静态障碍、爬升与下落限制和净空高度。同一个 x/z 格可以有多层。用 `setGoals` 选终点，调用 `solve((node, bottom, top, weight) => cost)` 计算流场，代价为非负数，null 表示禁行。动态障碍先 `resetObstacles()` 再 `addObstacle(...)`。改变目标或障碍后需重新求解。读取 `next`、`dist` 或 `route`。参考 [Myriad 的通行策略](demos/myriad/src/game/navigation.ts)。
+
+[renderer-three](packages/renderer-three/index.ts) 提供组件，由宿主创建 `Stage`、设置主题、调用 `resize` 和 `render`。相机和粒子使用 `CameraRig`、`ParticlePool`。`PointBatch` 每帧 `add` 后 `finish`，管理几何体副本，原始几何体和材质归调用者。`PointTexture` 的子类负责按点编码颜色。`ChunkMeshes` 将多次 `invalidate` 合并到一次 `flush` 中，只释放区块几何体。资源用完调用各组件的 `dispose()`。参考 [Myriad 画面装配](demos/myriad/src/render/view.ts)。
+
+独立 ESM 输出为 `dist/navigation/index.mjs` 和 `dist/renderer-three/index.mjs`。后者保留外部依赖，宿主提供 Three.js 0.187.0（含 `three/examples/jsm/`）和同一份 `@ningine/game`。浏览器可用 import map 依次映射 `three`、`three/`、`@ningine/game`。Myriad 由 esbuild 装配，Three.js 运行时使用独立的 vendor 安装。
 
 ### 播放器与可拆卸渲染器
 
@@ -203,7 +257,7 @@ app.destroy();         // 停止调度并释放当前渲染器和模拟
 
 | 命令 | 检查 |
 | --- | --- |
-| npm test | 类型、包边界、模拟行为、回放、数据编译、演示与网页构建 |
+| npm test | 类型、包边界、模拟行为、回放、数据编译、导航、演示与网页构建 |
 | npm run test:core | 独立构建核心，运行 43 项行为测试和 600 步 Node、Bun 确定性对照，无需演示、播放器或编译器 |
 | npm run test:game | 名称校验、命令、规律事件、标签通知、逐步回放和无头场景基准 |
 | npm run test:myriad | 独立检查 Myriad 类型、业务回归与网页构建，首次运行先安装 [渲染依赖](demos/myriad/README.md) |
