@@ -332,19 +332,6 @@ export class GameView {
     }
   }
 
-  /** 观战镜头跟随画面里靠近心核的敌群。 */
-  follow(dt: number): void {
-    const h = this.source.level.heart;
-    let wx = 0, wz = 0, w = 0;
-    this.source.actors((_, point) => {
-      this.source.view.pointPosition(point, this.pos);
-      const x = this.pos[0]!, z = this.pos[2]!;
-      const near = 1 / (1 + Math.hypot(x - h.x, z - h.z) * 0.08);
-      wx += x * near; wz += z * near; w += near;
-    });
-    this.rig.drift(dt, w ? wx / w : h.x, w ? wz / w : h.z, Math.min(1, w / 6));
-  }
-
   frame(dt: number, time: number): void {
     const s = this.source;
     this.shared.uTime.value = time;

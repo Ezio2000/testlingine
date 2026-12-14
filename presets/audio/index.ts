@@ -12,10 +12,14 @@ export type MusicalCue = AudioCue | {
   spacing?: number; peak: number; attack: number; decay: number; reverb: number; bend?: number;
 } & ({ intervals: number[] } | { ratios: number[] } | { sample: number });
 
+// 音阶级数，负值为休止。
+const melody = [0, 2, 4, -1, 5, 4, 2, -1, 1, 2, 4, 6, 5, 2, 0, -1];
+
 export class AmbientSynth extends AudioSynth {
   private beds: { fire?: GainNode; rain?: GainNode; wind?: GainNode } = {};
   private musicNodes: AudioNode[] = [];
   private musicTimer = 0;
+  private beat = 0;
   protected track?: Music;
 
   protected override onStart(): void {
@@ -32,13 +36,16 @@ export class AmbientSynth extends AudioSynth {
     f.frequency.value = kind === 'rain' ? 2500 : kind === 'fire' ? 900 : 380;
     f.Q.value = kind === 'fire' ? 0.6 : 0.4;
     const g = ctx.createGain(); g.gain.value = 0;
-    src.connect(f); f.connect(g); g.connect(this.sfx!);
+    src.connect(f); g.connect(this.sfx!);
     if (kind === 'fire') {
       // 噼啪声：快速的随机增益调制
       const mod = ctx.createGain(); mod.gain.value = 0.5;
       const lfo = ctx.createBufferSource(); lfo.buffer = this.noise!; lfo.loop = true; lfo.playbackRate.value = 0.02;
-      lfo.connect(mod); mod.connect(g.gain); lfo.start();
-    }
+      // 调制独立于火势音量，火势为零时噪声也必须归零。
+      const crackle = ctx.createGain();
+      lfo.connect(mod); mod.connect(crackle.gain); lfo.start();
+      f.connect(crackle); crackle.connect(g);
+    } else f.connect(g);
     if (kind === 'wind') {
       const lfo = ctx.createOscillator(); lfo.frequency.value = 0.13;
       const amt = ctx.createGain(); amt.gain.value = 180;
@@ -51,7 +58,7 @@ export class AmbientSynth extends AudioSynth {
   /** 持续环境：火势、雨、风（0..1） */
   ambience(fire: number, rain: number, wind: number): void {
     const t = this.currentTime;
-    this.beds.fire?.gain.setTargetAtTime(Math.min(0.5, fire * 0.5), t, 0.3);
+    this.beds.fire?.gain.setTargetAtTime(Math.min(0.14, fire * 0.14), t, 0.3);
     this.beds.rain?.gain.setTargetAtTime(rain * 0.12, t, 0.5);
     this.beds.wind?.gain.setTargetAtTime(wind * 0.18, t, 0.8);
   }
@@ -73,7 +80,7 @@ export class AmbientSynth extends AudioSynth {
     const scale = track.scale;
     for (const [i, semis] of [0, scale[2]!, 7, 12].entries()) {
       for (const det of [-6, 6]) {
-        const o = ctx.createOscillator(); o.type = i === 3 ? 'triangle' : 'sawtooth';
+        const o = ctx.createOscillator(); o.type = i === 3 ? 'triangle' : 'sine';
         o.frequency.value = root * Math.pow(2, semis / 12); o.detune.value = det;
         const og = ctx.createGain(); og.gain.value = i === 3 ? 0.05 : 0.035;
         o.connect(og); og.connect(f); o.start();
@@ -85,6 +92,7 @@ export class AmbientSynth extends AudioSynth {
     lfo.connect(la); la.connect(f.frequency); lfo.start();
     this.musicNodes.push(lfo, la, f, g, sv);
     this.musicTimer = 0;
+    this.beat = 0;
   }
 
   /** 每帧调用：按节奏播放音盒音符 */
@@ -93,13 +101,15 @@ export class AmbientSynth extends AudioSynth {
     if (!ctx || !track || ctx.state !== 'running' || !this.musicBus) return;
     this.musicTimer -= dt;
     if (this.musicTimer > 0) return;
-    this.musicTimer = (1.6 + Math.random() * 1.8) / track.pace;
+    const step = melody[this.beat++ % melody.length]!;
+    this.musicTimer += (step < 0 ? 0.9 : 0.6) / track.pace;
+    if (step < 0) return;
     const scale = track.scale;
     const t = ctx.currentTime + 0.01;
     const base = track.root * 2;
-    const n = scale[Math.floor(Math.random() * scale.length)]!;
+    const n = scale[step % scale.length]!;
     const fr = base * Math.pow(2, n / 12);
-    this.tone(t, 'sine', fr, fr, 0.05, 0.01, 1.6, 0.9, this.musicBus);
+    this.tone(t, 'sine', fr, fr, 0.085, 0.035, 2.2, 0.45, this.musicBus);
     if (Math.random() < 0.35) this.tone(t + 0.18, 'triangle', fr * 1.5, fr * 1.5, 0.025, 0.01, 1.2, 0.9, this.musicBus);
   }
 

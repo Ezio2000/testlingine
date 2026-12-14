@@ -361,10 +361,7 @@ class App {
       if (s.state !== 'playing' || s.tick > PHYSICS_HZ * 180) this.showTitle();
     }
     const v = this.view;
-    if (inGame) {
-      if (!s.planning && performance.now() - this.input.lastCamera >= 8000) v.follow(dt);
-      this.hud.update(v.source, dt);
-    }
+    if (inGame) this.hud.update(v.source, dt);
     this.input.update(dt);
     const { tool, hover, from } = this.input;
     v.overlay.preview(inGame && s.planning && tool && hover ? this.preview(tool, hover, from) : null);

@@ -33,7 +33,9 @@ export class MapControls<T extends string> extends CanvasInput {
   protected wheel(e: WheelEvent): void {
     e.preventDefault();
     this.lastCamera = performance.now();
-    this.cb.camera()?.zoom(Math.exp(e.deltaY * 0.0011));
+    const rig = this.cb.camera();
+    if (!e.ctrlKey && Math.abs(e.deltaX) > Math.abs(e.deltaY)) rig?.rotate(-e.deltaX * 0.005);
+    else rig?.zoom(Math.exp(e.deltaY * 0.0011));
   }
 
   select(tool: T | null): void {
@@ -52,7 +54,7 @@ export class MapControls<T extends string> extends CanvasInput {
   protected cancel(): void { this.mode = 'none'; this.from = null; }
 
   protected down(e: PointerEvent): void {
-    if (e.button === 2) { this.mode = 'rotate'; return; }
+    if (e.button === 2 || (e.button === 0 && e.shiftKey)) { this.mode = 'rotate'; return; }
     if (e.button === 1) { this.mode = 'pan'; return; }
     if (this.tool !== null && this.cb.draggable(this.tool)) {
       const h = this.pick(e.clientX, e.clientY);
@@ -84,7 +86,11 @@ export class MapControls<T extends string> extends CanvasInput {
     if (!rig) return;
     const touch = e.pointerType === 'touch';
     if (this.mode === 'rotate' || this.mode === 'pan') this.lastCamera = performance.now();
-    if (this.mode === 'rotate') { rig.rotate(-dx * 0.008); return; }
+    if (this.mode === 'rotate') {
+      rig.rotate(-dx * 0.008);
+      rig.tilt(dy * 0.004);
+      return;
+    }
     if (this.mode === 'tap' && distance > (touch ? 12 : 6)) this.mode = 'pan';
     if (this.mode === 'pan') { rig.pan(dx, dy, this.canvas.clientHeight || 1); return; }
     if (this.mode === 'drag') this.hover = this.pick(e.clientX, e.clientY)?.at ?? this.hover;

@@ -21,6 +21,10 @@ export class CameraRig extends OrbitCamera {
     this.renderPose();
   }
 
+  tilt(delta: number): void {
+    this.goal.pitch = MathUtils.clamp(this.goal.pitch + delta, 0.45, 1.45);
+  }
+
   shake(amount: number): void {
     this.shakeAmp = Math.min(1.2, this.shakeAmp + amount);
   }

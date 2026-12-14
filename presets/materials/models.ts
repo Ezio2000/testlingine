@@ -53,7 +53,8 @@ const material = (shared: AtlasUniforms, spec: SurfaceModel, effects: PartEffect
         // 状态：焦黑、潮湿、霜冻、燃烧、高温、带电、受击
         alb = mix(alb, vec3(0.04, 0.035, 0.03), sa.b * 0.9);
         alb *= 1.0 - sa.a * 0.32;
-        rough = mix(rough, 0.2, sa.a * 0.7);
+        // 湿润保留材质原有的粗糙度差异，避免粗木表面出现大片镜面高光。
+        rough *= 1.0 - sa.a * 0.12;
         alb = mix(alb, vec3(0.8, 0.9, 1.0), sb.r * 0.75);
         rough = mix(rough, 0.25, sb.r * 0.8);
         // 燃烧：表面随火势熏黑，只有斑驳的余烬发光，大件木构不会整块过曝成白色

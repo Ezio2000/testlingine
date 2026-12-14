@@ -70,6 +70,10 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 #chapter { position: absolute; left: 50%; top: 12vh; transform: translateX(-50%); text-align: center; pointer-events: none; transition: opacity 1.2s; text-shadow: 0 2px 18px rgba(0,0,0,.55); width: min(92vw, 640px); }
 #chapter .no { font: 600 14px var(--serif); letter-spacing: .4em; opacity: .9; }
 #chapter .name { font: 900 clamp(40px, 7vw, 72px)/1.1 var(--serif); letter-spacing: .14em; }
+#cameraHint { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  #cameraHint { display: block; font-size: 14px; margin-top: 10px; }
+}
 #chapter .hint { font-size: 15px; opacity: .92; margin-top: 8px; }
 #toasts { position: absolute; left: 50%; top: max(78px, calc(env(safe-area-inset-top) + 64px)); transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; align-items: center; pointer-events: none; }
 .toast { padding: 9px 18px; border-radius: 999px; font: 600 15px var(--serif); letter-spacing: .08em; animation: toast 3.6s forwards; white-space: nowrap; }
@@ -153,7 +157,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
     <button id="speed" class="round glass" aria-label="速度"><span id="speedLabel">1×</span></button>
     <button id="pause" class="round glass" aria-label="暂停"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></button>
   </div>
-  <div id="chapter"><div class="no" id="chapterNo"></div><div class="name" id="chapterName"></div><div class="hint" id="chapterHint"></div></div>
+  <div id="chapter"><div class="no" id="chapterNo"></div><div class="name" id="chapterName"></div><div class="hint" id="chapterHint"></div><div id="cameraHint">右键或 Shift + 左键拖动调整视角 · Q / E 旋转 · R 复位</div></div>
   <div id="toasts"></div>
   <button id="go"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="rgba(42,20,8,.16)"/><path d="M13 9.5l10 6.5-10 6.5z" fill="#2a1408"/></svg><span>开战</span></button>
   <div id="bottom">

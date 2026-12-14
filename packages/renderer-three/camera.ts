@@ -11,8 +11,8 @@ export class OrbitCamera {
   maxDist = Infinity;
 
   constructor(readonly camera: PerspectiveCamera, public pitch: number, public dist: number) {
-    this.goal = { target: new Vector3(), yaw: 0, dist };
-    this.home = { target: new Vector3(), yaw: 0, dist };
+    this.goal = { target: new Vector3(), yaw: 0, pitch, dist };
+    this.home = { target: new Vector3(), yaw: 0, pitch, dist };
   }
 
   /** 以包围盒为初始构图。先计算视锥所需距离，再应用缩放，调用 apply 提交镜头。 */
@@ -30,7 +30,7 @@ export class OrbitCamera {
       const ar = p.dot(right), au = p.dot(up), ab = p.dot(back);
       dist = Math.max(dist, ab + Math.abs(ar) / tanH, ab + Math.abs(au) / tanV);
     }
-    this.pitch = pitch;
+    this.home.pitch = this.pitch = pitch;
     this.home.yaw = this.yaw = yaw;
     this.home.dist = this.dist = dist * zoom;
     this.target.copy(c);
@@ -40,6 +40,7 @@ export class OrbitCamera {
   reset(): void {
     this.goal.target.copy(this.home.target);
     this.goal.yaw = this.home.yaw;
+    this.goal.pitch = this.home.pitch;
     this.goal.dist = this.home.dist;
   }
 
@@ -77,6 +78,7 @@ export class OrbitCamera {
   advance(k = 1): void {
     this.target.lerp(this.goal.target, k);
     this.yaw += (this.goal.yaw - this.yaw) * k;
+    this.pitch += (this.goal.pitch - this.pitch) * k;
     this.dist += (this.goal.dist - this.dist) * k;
   }
 
