@@ -115,7 +115,7 @@ node demos/myriad/scripts/simulate.mjs [章节id...] --search 8   # 随机生成
 
 ## 引擎与游戏的分工
 
-[宿主](src/main.ts) 管理关卡、会话、输入命令和资源生命周期。游戏逻辑可单独运行。输入经过预览求解后提交给 [Session](src/game/session.ts)，命令和回放交给 `@ningine/game` 的 Game。
+[宿主](src/main.ts) 管理关卡、会话、输入命令和资源生命周期。[Session](src/game/session.ts) 继承 `GameSession`，在每局的 `Game` 上依次注册事件处理、出兵、装置、环境、敌人和结算。游戏逻辑可独立无头运行。
 
 - [公共数据契约](src/contracts.ts) 定义关卡外观、工具布置、HUD 和事件。渲染与界面只消费契约，不能导入游戏实现或表现适配器，包括类型导入。
 - [表现适配器](src/present.ts) 从会话生成 [Picture](src/picture.ts)。每局创建一次，变换数组随用随读，角色和装置通过回调提供绘制参数。路线只在导航版本变化时转换。宿主负责开启插值，独立无头模拟不保存历史变换。
@@ -130,12 +130,37 @@ node demos/myriad/scripts/simulate.mjs [章节id...] --search 8   # 随机生成
 - [导航](src/game/navigation.ts) 提供心核目标、支撑面有效性、落脚层选择，以及爬坡、障碍和危险代价，由 `@ningine/navigation` 计算多层格网和流场。[敌人](src/game/enemies.ts) 使用当前质量、速度和重心施加冲量，停滞后尝试侧跳和重新选择落脚点。提示箭头沿流场显示地面路线，碰撞、冲量和地形变化会影响实际轨迹。
 - 修改 [属性](data/attributes.jsonc)、材料或预制体可调整 Avoidance、TriggerRadius、TriggerCount、Cooldown、JumpHeight、MoveInterval 和各类环境代价。距离用米，时间用秒。执行 `node demos/myriad/scripts/build.mjs --data` 同步编译产物和名称类型。修改模拟定义后，旧日志会因内容指纹不匹配而拒绝回放。
 
+## 实体装配
+
+15 种装置与 11 种敌人分别在[工具表](src/content/tools.json)和[敌人表](src/content/enemies.json)定义。表的键是游戏身份。`prefab` 引用[物理结构](data/prefabs)，`anchor` 指定维持实体生命期的部位，`components` 依次选择行为，`badge` 或 `actor` 选择表现资源。多个实体可以共享同一套模型和行为。
+
+[Defs](src/core/defs.ts) 为两张表分别建立 [EntityCatalog](../../packages/game/entities.ts)，载入时核对部位、覆盖、组件依赖和控制器。开局后装置按布置序号绑定，敌人按生成标签绑定。每个实例的各组件使用同一份状态。修改时按需求选择扩展方式。
+
+1. **调整参数或重组已有行为**。例如给工具表增加以下条目，在[章节](src/content/chapters.json)的 `kit` 中加入 `"breeze": 1` 即可试用。这个变体沿用鼓风机的外观和部位，修改作用半径，按规律步依次执行推开和吸引。敌人变体可复用 `actor`、修改速度或 `body.Health`，再把新 ID 用在 `waves` 中。
+
+   ```json
+   {
+     "breeze": {
+       "prefab": "Fan", "anchor": "base", "head": "horn",
+       "mode": "aim", "size": 0.5, "badge": "gust",
+       "components": ["push", "attract"], "cadence": "rule",
+       "halfWidth": 0.7, "spread": 0.32,
+       "overrides": { "base.TriggerRadius": 5.75 }
+     }
+   }
+   ```
+
+2. **增加可复用行为**。在[装置注册表](src/game/devices.ts)或[敌人注册表](src/game/enemies.ts)注册组件，在定义的 `components` 中按依赖顺序引用。通用的移动、脱困、感知和动作来自[行为预设](../../presets/behaviors)。游戏负责目标、导航代价、胜负和事件语义。
+3. **接管单个实体的更新**。需要多阶段控制时，给定义加 `"controller": "phases"`，在对应注册表的 `controllers` 中实现 `phases`。控制器可只在某个阶段调用 `run()` 复用现有组件。也可以用 `new Defs(project, { enemies: { controllers: { phases } } })` 在宿主注入实现。阶段状态放在各实例的 `mount` 闭包里，回放通过同步或回放回调恢复派生状态。
+
+实体 ID、[图标](src/content/badges.json)和[角色外观](src/content/actors.json)独立命名。[模型](src/content/models.json)分别选择造型、表面效果和运动方式。[事件反馈](src/content/cues.json)引用声音、粒子和光效。定向预览与作用逻辑共用各自的扇形参数，弹射板通过 `guide` 复用鼓风机的扇形。画面只从 [Picture](src/picture.ts) 读取动态数据。
+
 ## 调整内容和验证
 
-- [章节表](src/content/chapters.json) 的声明顺序决定关卡顺序，键同时标识地形和主题。它定义库存、气候、难度与波次。[波次](src/game/waves.ts) 共用一个出兵序列生成器，预览按基础数量排序，开战按 swarm 调节数量和间隔。
+- [章节表](src/content/chapters.json) 的声明顺序决定关卡顺序，键同时标识地形和主题。它定义库存、气候、难度与波次。[布局](src/content/layouts.json)引用地标预制体，[寺庙和宝塔](data/prefabs/landmarks.jsonc)通过 `extends` 共用前三层。[波次](src/game/waves.ts) 共用一个出兵序列生成器，预览按基础数量排序，开战按 swarm 调节数量和间隔。
 - [工具表](src/content/tools.json) 决定工具栏顺序，按预制体名称和部位名绑定主体与转向部位。调整碰撞尺寸时修改 `data/prefabs/` 的 JSONC，布置预览自动读取尺寸和位置。[敌人参数](src/content/enemies.json) 指定步态、速度、奖励与大型目标标记，生命和移动间隔等模拟属性仍由 JSONC 提供。
 - [主题](src/content/themes.json) 按材料覆盖[共享调色板](src/content/palette.json)。[角色](src/content/actors.json)、[器物](src/content/models.json)和[组合形状](src/content/forms.json)复用基础几何体。贴图、动画和受击闪光由渲染层生成。碰撞体和导航数据由游戏维护。
-- 运行 `npm run test:myriad` 检查内容表的字面量类型、无 DOM 的玩法编译、行为回归和构建。独立画面测试在初始化物理之前验证插值、增量写入和订阅释放。运行 `npm run check:layers` 与 `npm run test:bundles` 检查源码和实际打包依赖。
+- 运行 `npm run test:myriad` 检查内容表类型、跨表资源引用、无 DOM 的玩法编译、实体装配、行为回归和构建。独立画面测试在初始化物理之前验证插值、增量写入和订阅释放。运行 `npm run check:layers` 与 `npm run test:bundles` 检查源码和实际打包依赖。
 
 ## 目录
 

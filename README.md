@@ -59,7 +59,7 @@ npm run build:presets
 | modifiers | 全局声明每次规律步的条件、目标和效果。 |
 | traits | 组合属性默认值和标签。特性之间不嵌套。 |
 | materials | 组合特性、指定特性参数、设置材料自身的属性和标签。 |
-| prefabs | 定义命名部位点、材料、形状和无向连接。部位点也可以带特性。 |
+| prefabs | 定义命名部位点、材料、形状和无向连接。部位点可以带特性，预制体可用 `extends` 复用已有结构。 |
 | scenes | 用有序数组放置预制体实例，用 `overrides` 覆盖单个部位的属性。 |
 | defaultScene | 可选的首个场景名，省略时按名称排序。 |
 | presentation | 材料颜色和有序的条件样式，优先使用首个匹配的样式。 |
@@ -81,6 +81,8 @@ npm run build:presets
 属性名只能使用英文字母、数字和下划线，首字符不能是数字。属性名和标签名不能与 `self`、`target` 或下列公式函数重名，区分大小写。
 
 声明 `"Temperature": { "default": 20 }` 后，所有点都有温度。声明 `"IgnitionTemperature": {}` 后，仅显式赋值的点具有燃点。可用 `{ "attribute": "IgnitionTemperature", "exists": true }` 判断存在性。缺失值在编译产物和查询接口中为 `null`，数值比较（包括 `!=`）不匹配，依赖缺失值或写向缺失属性的数值效果跳过。零是有效值。
+
+预制体的 `extends` 指向另一个预制体名。子项默认沿用父项的 `fixed`，按名称补充部位，遇到同名部位时整体替换。子项的连接追加到父项之后。编译器展开继承链再校验连接，拒绝未知父项、循环引用、无效或重复连接。参见 [Temple 和 Pagoda 共用前三层](demos/myriad/data/prefabs/landmarks.jsonc)。
 
 ### Modifier 语义
 
@@ -154,13 +156,13 @@ npm run build:presets
 | --- | --- |
 | @ningine/core | 无 DOM 的模拟内核、属性列、标签位集、命令、事件和回放。只有 physics.ts 接触 Rapier。 |
 | @ningine/compiler | Node 端通过 jsonc-parser 和 Ajv 校验并解析引用，生成可序列化的 CompiledProject。 |
-| @ningine/game | 按名称读取源定义和运行状态、生成预制体、逐步推进、消费事件和回放。依赖 core 和编译器的纯数据 runtime。 |
+| @ningine/game | 按名称读取定义和状态，装配实体，调度系统，推进模拟和回放。依赖 core 和编译器的纯数据 runtime。 |
 | @ningine/player | 帧调度、性能统计、呈现条件和点选响应。依赖 core 和 game/clock，无 DOM 或图形依赖。 |
 | @ningine/navigation | 独立的多层格网与加权流场，无物理、画面或游戏数据依赖。 |
 | @ningine/renderer-three | 可选的 Three.js 舞台、相机、插值、实例批次、纹理、区块和粒子工具。 |
 | @ningine/renderer-webgl | 拥有画布、OGL 资源、相机、尺寸适配和点选。仅从 player 和 core 导入类型。 |
 | @ningine/browser | 浏览器入口、WASM 加载、帧调度、错误展示及渲染器装配。独立子路径提供资源下载和 Web Audio 合成。 |
-| @ningine/presets | 通过八个子路径分别导入材质、地形、植被、造型、特效、光照、控制和音频。 |
+| @ningine/presets | 通过九个子路径分别导入行为、材质、地形、植被、造型、特效、光照、控制和音频。 |
 | @ningine/elements | 独立演示项目，只有包元数据与 JSONC。 |
 
 `compileProject(readProject(directory))` 返回版本、模拟定义、预制体、场景和表现数据。宿主先用 `initPhysics(instantiate)` 注入 WASM 加载器，随后调用 `createSim(project.definitions)` 和 `loadScene(sim, project.scenes[0])`。使用 `stepSim(sim)` 推进一步，通过 `viewOf(sim)` 只读查询。读取事件后调用 `clearEvents(sim)`，结束时用 `destroySim(sim)` 释放 WASM 内存。编译产物在模拟期间按只读数据使用。
@@ -222,6 +224,39 @@ try {
 - [时间](packages/game/clock.ts) 由宿主提供。默认以秒调用 `clock.advance(dt * speed, step, maxSteps, remaining)`，回放时传入剩余步数。追帧超过上限后按构造时指定的余量比例保留时间，抵达末尾时 `clock.alpha` 为 1。渲染器挂载时用 `game.setInterpolation(true)` 开启变换历史，卸载时关闭。无头运行默认不复制。`ticks` 按秒四舍五入，`intervalTicks` 至少为一步，`TickQueue` 同步数按加入顺序取出。游戏自己选择定时任务和种子，`Rng` 的玩法和表现序列可分别创建。
 - [无头运行](packages/game/headless.ts) 也可传入自定义的 `Session`。每次步进前检查 `until`，步进后立即调用 `afterStep`，可选 `now` 只测量步进耗时。宿主负责释放资源。回放记录包含命令日志、终止步和模拟哈希，另存玩法所需的初始布置等数据。跳过规律的 `settle()` 沙盘不支持导出回放。
 
+### 装配实体与调度行为
+
+[EntityCatalog](packages/game/entities.ts) 将实体名解析为预制体、锚点、初值覆盖和有序组件。可以为同一个 `Project` 编一次目录，再给每局分别调用 `attach`。下面沿用火炬示例中的 `data` 和物理初始化。
+
+```ts
+import { EntityCatalog, Game, Project, type EntityDefinition } from '@ningine/game';
+
+const project = new Project(data);
+const lamps = new EntityCatalog<undefined, EntityDefinition, { body: number | null }>(project, {
+  lamp: { prefab: 'Torch', anchor: 'base', overrides: { 'head.Temperature': 500 }, components: ['watch'] },
+}, {
+  components: {
+    watch: {
+      mount(_context, { instance }, state) {
+        return { sync() { state.body = instance.objectOf('head'); } };
+      },
+    },
+  },
+});
+const game = new Game(project, { scene: 'Torches' });
+try {
+  const live = lamps.attach(game, undefined, { create: () => ({ body: null }) });
+  game.spawn(lamps.get('lamp').instantiate({ position: [1.1, 0, 0] }), { label: 'lamp' });
+  game.step();
+  for (const [base, state] of live) console.log(base, state.body);
+} finally { game.destroy(); }
+```
+
+- **载入**时按声明顺序解析 `components`。组件的 `requires` 必须排在前面。`validate(plan)` 可检查特有字段和部位。解析失败会报告实体名和失败环节。单次 `instantiate` 的覆盖优先于实体的 `overrides`。
+- **生成**时按回执的 `label` 找定义。多套目录可分别提供 `identify(event)`，返回 `undefined` 跳过无关回执。`create` 为每个实例建立一份状态，组件通过 `mount` 共享该状态。`attach` 返回以锚点编号为键的只读视图。拆分后用 `instance.objectOf` 查询部位归属。锚点移除或销毁游戏时逆序释放行为。
+- **实战**每步先按序执行组件的 `update`。需要独立调度时，在定义中指定注册过的 `controller`。控制器通过 `mount(context, entity, state, run)` 获得组合行为，按需在自己的 `update` 中调用 `run()`。组件仍能收到 `split`、`removed` 和步末 `sync`。
+- **系统**通过 [game.use](packages/game/index.ts) 按注册顺序接入 `before → 模拟 → event → after`。回放用录制命令代替 `before`，跳过实体的常规更新，在 `after` 后调用可选的 `replay` 恢复表现。沙盘 `settle` 只分发系统事件。销毁时逆序调用 `dispose`。`GameSession` 统一管理每局的时钟、步进和游戏事件订阅。
+
 ### 可选导航和 Three.js 渲染
 
 [Navigation](packages/navigation/index.ts) 接受宽度、深度、表面数组、可选静态障碍、爬升与下落限制和净空高度。同一个 x/z 格可以有多层。用 `setGoals` 选终点，调用 `solve((node, bottom, top, weight) => cost)` 计算流场，代价为非负数，null 表示禁行。动态障碍先 `resetObstacles()` 再 `addObstacle(...)`。改变目标或障碍后需重新求解。读取 `next`、`dist` 或 `route`。默认按平面距离计费，`locate` 选择距脚底最近的有效格心。`route(x, z, y)` 中的 y 是脚底高度。可以用 `edgeCost(distance, rise)` 自定义爬坡代价，用 `locateScore(horizontal, above, sameCell)` 自定义落脚层，返回 Infinity 排除候选。参考 [Myriad 的通行策略](demos/myriad/src/game/navigation.ts)。
@@ -245,10 +280,11 @@ npm run example:three
 
 ### 选择预设
 
-过去从渲染器或浏览器包导入的具体外观与交互已迁至下表。按 `@ningine/presets/子路径` 导入，包根没有统一入口。参考 [Myriad 的画面装配](demos/myriad/src/render/view.ts)。
+行为预设可在无头模拟中使用，与画面及音频预设相互独立。按 `@ningine/presets/子路径` 导入，包根没有统一入口。参考 [Myriad 的画面装配](demos/myriad/src/render/view.ts)。
 
 | 子路径 | 提供的实现 |
 | --- | --- |
+| [behaviors](presets/behaviors) | `pursuit` 提供移动、脱困与追踪，`sensors`、`action` 和 `actuator` 提供目标选择、动作和实例状态 |
 | [materials](presets/materials) | `surfaceBaker`、22 个具名配方、全集 `surfaces`、三平面采样和使用双像素状态的 `SurfaceMeshes` |
 | [terrain](presets/terrain) | `ColumnTerrain` 的分层表面与遮蔽，`FluidLayers` 的水、熔岩和冰 |
 | [vegetation](presets/vegetation) | `GrassField` 的草簇造型、风摆和状态响应 |
@@ -272,7 +308,7 @@ const atlas = bake(stage.renderer, [
 
 `ColumnTerrain` 的 `side`、`cap` 使用 `atlas.index` 中的层号。初次和换局调用 `bind(view)`，支撑点移除时调用 `removed(point)`，再按帧 `sync(view)`。地表、草丛、液面和 `SurfaceMeshes` 共用[双像素状态布局](presets/materials/state.ts)，[游戏](demos/myriad/src/render/state.ts)负责把属性写入通道。所有使用者释放后调用 `atlas.dispose()`。
 
-独立 ESM 输出到 `dist/navigation/index.mjs`、`dist/renderer-three/index.mjs` 和 `dist/presets/<子路径>.mjs`。部署预设时保留共享分块。浏览器可通过 import map 映射 `three`、`three/`（Three.js 0.187.0，含 examples/jsm）和 `@ningine/renderer-three`。音频预设可独立使用。
+独立 ESM 输出到 `dist/navigation/index.mjs`、`dist/renderer-three/index.mjs` 和 `dist/presets/<子路径>.mjs`。部署预设时保留共享分块。行为预设把 `@ningine/game` 留作外部依赖，使用独立 ESM 时将它解析到宿主使用的同一份 `dist/game/index.mjs`。浏览器可通过 import map 映射 `three`、`three/`（Three.js 0.187.0，含 examples/jsm）和 `@ningine/renderer-three`。音频预设可独立使用。
 
 ### 播放器与可拆卸渲染器
 
