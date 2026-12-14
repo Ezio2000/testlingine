@@ -1,3 +1,4 @@
+import { GameClock } from '@ningine/game/clock';
 import type { App, Platform, PlayerOptions, Renderer, RendererFactory } from './types';
 import type { CompiledProject } from '@ningine/core';
 import {
@@ -113,7 +114,7 @@ export async function run(platform: Platform, project: CompiledProject, options:
   const stats = createPerfStats();
   let last: number;
   let lastPerfRefresh: number;
-  let accumulator = 0;
+  const clock = new GameClock(STEP_MS);
 
   function frame(): void {
     if (destroyed) return;
@@ -127,27 +128,24 @@ export async function run(platform: Platform, project: CompiledProject, options:
     }
   }
 
+  function advanceStep(): void {
+    // 真实时间只在这里量，不进 sim
+    const t0 = platform.now();
+    stepPhysics(sim);
+    const t1 = platform.now();
+    recordPhysicsStep(stats, t1 - t0);
+    if (isRuleStepDue(sim)) {
+      stepRules(sim);
+      recordRuleStep(stats, platform.now() - t1);
+    }
+  }
+
   function advance(): void {
     const now = platform.now();
     const interval = now - last;
-    accumulator = app.paused ? 0 : accumulator + interval;
     last = now;
-
-    let steps = 0;
-    while (accumulator >= STEP_MS && steps < MAX_STEPS_PER_FRAME) {
-      // 真实时间只在这里量，不进 sim
-      const t0 = platform.now();
-      stepPhysics(sim);
-      const t1 = platform.now();
-      recordPhysicsStep(stats, t1 - t0);
-      if (isRuleStepDue(sim)) {
-        stepRules(sim);
-        recordRuleStep(stats, platform.now() - t1);
-      }
-      accumulator -= STEP_MS;
-      steps++;
-    }
-    if (accumulator > STEP_MS) accumulator = 0;
+    if (app.paused) clock.reset();
+    else clock.advance(interval, advanceStep, MAX_STEPS_PER_FRAME);
 
     if (showDebugText !== undefined && now - lastPerfRefresh >= PERF_REFRESH_MS) {
       lastPerfRefresh = now;

@@ -1,6 +1,6 @@
 // 宿主只需在进程启动时初始化一次物理。每局独立持有命令日志、事件和只读视图。
 import {
-  clearEvents, createSim, destroySim, enqueueCommand, hashState, hashToHex, isRuleStepDue, loadScene,
+  clearEvents, createSim, destroySim, enqueueCommand, enqueueReplayStep, hashState, hashToHex, isRuleStepDue, loadScene,
   OBJECT_REMOVED, OBJECT_SPAWNED, OBJECT_SPLIT, POINT_REMOVED, replay, stepPhysics, stepSim, viewOf,
   type Command, type CommandLog, type CompiledProject, type ObjectDesc, type SceneData,
   type Sim, type SimOptions, type SimView, type Vec3,
@@ -24,6 +24,12 @@ export interface GameOptions extends Omit<SimOptions, 'onTagChange' | 'onAttribu
   replay?: CommandLog;
   onTagChange?: (point: number, name: string, present: boolean) => void;
   onAttributeChange?: (point: number, name: string, value: number | null) => void;
+}
+
+export interface Recording {
+  readonly log: CommandLog;
+  readonly tick: number;
+  readonly hash: string;
 }
 
 interface SpawnOptions { requestId?: number; label?: string; velocity?: Vec3 }
@@ -77,6 +83,16 @@ export class Game {
   get liveObjects(): ReadonlySet<number> { return this.live; }
   get dynamicObjects(): ReadonlySet<number> { return this.dynamic; }
   hash(): string { return hashToHex(hashState(this.sim)); }
+
+  /** 导出独立的 JSON 快照，后续步进不会改写记录。 */
+  captureReplay(): Recording {
+    return { log: JSON.parse(JSON.stringify(this.log)), tick: this.view.tick, hash: this.hash() };
+  }
+
+  verifyReplay(record: Recording): boolean {
+    return this.view.tick === record.tick && this.hash() === record.hash;
+  }
+
   destroy(): void {
     for (const watch of this.watches) watch.dispose();
     this.previous = undefined;
@@ -150,12 +166,7 @@ export class Game {
   /** 前进一个物理步，返回是否执行了规律。view.events 保留到下一步开始。 */
   step(): boolean {
     clearEvents(this.sim);
-    if (this.recording) {
-      const list = this.recording.commands;
-      let i = this.log.commands.length;
-      while (list[i]?.tick === this.view.tick) enqueueCommand(this.sim, list[i++]!.command);
-      if (i < list.length && list[i]!.tick < this.view.tick) throw new Error('回放命令顺序错误');
-    }
+    if (this.recording) enqueueReplayStep(this.sim, this.recording, this.log.commands.length);
     this.snapshot();
     const start = this.log.commands.length;
     stepSim(this.sim);
@@ -196,3 +207,4 @@ export class Game {
   }
 }
 export { SceneBuilder, gridConnections, quatY } from './scene';
+export { GameClock, TickQueue, ticks, intervalTicks, isDue } from './clock';

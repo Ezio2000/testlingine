@@ -9,7 +9,7 @@ import {
 } from '@ningine/core';
 import { Defs } from '../core/defs';
 import type { Overrides } from '../core/defs';
-import { Game, Rng, type PointSubscription } from '@ningine/game';
+import { Game, GameClock, Rng, type PointSubscription } from '@ningine/game';
 import type { BuiltLevel, EnemyKind, ToolId } from '../levels/types';
 import { KINDS } from './kinds';
 import { Nav } from './navigation';
@@ -60,7 +60,7 @@ export class Session {
   /** 开战后的装置（画面读它们的瞄准方向） */
   readonly devices: Device[] = [];
   private listeners: ((e: GameEvent) => void)[] = [];
-  private acc = 0;
+  private readonly clock = new GameClock(PHYSICS_DT, 0.99);
   readonly visualRng: Rng;
   private found = new Set<string>();
   readonly cruise: number;
@@ -102,7 +102,7 @@ export class Session {
   get view() { return this.driver.view; }
   get tick() { return this.view.tick; }
   get time() { return this.view.tick * PHYSICS_DT; }
-  get alpha() { return this.acc / PHYSICS_DT; }
+  get alpha() { return this.clock.alpha; }
   get waves() { return this.level.spec.waves.length; }
   get lastWave() { return this.waveIndex >= this.waves - 1; }
   get betweenWaves() { return this.waveManager.empty && !this.lastWave; }
@@ -142,17 +142,7 @@ export class Session {
 
   /** 按真实时间推进，倍速回放的最后一帧精确停在记录步。 */
   update(dt: number, speed: number, stopTick = Infinity): number {
-    this.acc += Math.min(dt, 0.1) * speed;
-    let steps = 0;
-    const max = Math.ceil(5 * speed);
-    while (this.acc >= PHYSICS_DT && steps < max && this.tick < stopTick) {
-      this.step();
-      this.acc -= PHYSICS_DT;
-      steps++;
-    }
-    if (this.tick === stopTick) this.acc = PHYSICS_DT;
-    else if (this.acc > PHYSICS_DT) this.acc = PHYSICS_DT * 0.99;
-    return steps;
+    return this.clock.advance(Math.min(dt, 0.1) * speed, () => this.step(), Math.ceil(5 * speed), stopTick - this.tick);
   }
 
   step(): void {

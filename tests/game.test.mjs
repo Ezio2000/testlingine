@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { compileProject, readProject } from '@ningine/compiler';
 import {
-  Game, Project, PointSet, SceneBuilder, gridConnections, quatY, initPhysics, MODIFIER_APPLIED, OBJECT_SPAWNED, POINT_REMOVED, RAPIER_WASM_FILE,
+  Game, Project, GameClock, TickQueue, PointSet, SceneBuilder, gridConnections, quatY, initPhysics, MODIFIER_APPLIED, OBJECT_SPAWNED, POINT_REMOVED, RAPIER_WASM_FILE,
 } from '../dist/game/index.mjs';
 
 const project = compileProject(readProject('demos/elements'));
@@ -130,4 +130,28 @@ test('变化订阅独立消费，物理步写入可以先显示，规律步净�
     g.setInterpolation(false);
     assert.equal(g.previousTransforms, undefined);
   } finally { g.destroy(); }
+});
+
+test('同 tick 调度稳定，追帧不越过回放末尾，记录不受后续写入影响', () => {
+  const queue = new TickQueue();
+  queue.schedule(2, 'a');
+  queue.schedule(1, 'first');
+  queue.schedule(2, 'b');
+  assert.deepEqual([0, 1, 1, 2, 2].map(t => queue.take(t)), [undefined, 'first', undefined, 'a', 'b']);
+  const live = new Game(defs);
+  try {
+    live.step();
+    const record = live.captureReplay();
+    live.remove(0);
+    live.step();
+    assert.equal(record.log.commands.length, 0);
+    const copy = new Game(defs, { replay: record.log });
+    try {
+      const clock = new GameClock();
+      assert.equal(copy.verifyReplay(record), false);
+      assert.equal(clock.advance(0.1, () => copy.step(), 5, record.tick), 1);
+      assert.equal(clock.alpha, 1);
+      assert.equal(copy.verifyReplay(record), true);
+    } finally { copy.destroy(); }
+  } finally { live.destroy(); }
 });

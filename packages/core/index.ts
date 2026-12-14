@@ -22,7 +22,7 @@ export {
 } from './world';
 export type { ReadonlyNumbers, Sim, SimOptions, SimView } from './world';
 
-export { replay } from './replay';
+export { enqueueReplayStep, replay } from './replay';
 export type { Command, CommandLog, ImpulseCommand, LoggedCommand, RemoveCommand, SetAttributeCommand, SpawnCommand } from './commands';
 export { MODIFIER_APPLIED, OBJECT_REMOVED, OBJECT_SPAWNED, OBJECT_SPLIT, POINT_REMOVED } from './events';
 export type { SimEvent } from './events';

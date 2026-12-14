@@ -1,3 +1,4 @@
+import { intervalTicks, isDue } from '@ningine/game';
 import type { Session } from './session';
 import { GRAVITY_Y, PHYSICS_HZ, TRANSFORM_STRIDE } from '@ningine/core';
 import type { EnemyKind } from '../levels/types';
@@ -84,9 +85,9 @@ export class Enemies {
     // 脚下射线可能落在缝隙中。持续停滞且竖直速度很小时，尝试跳回附近流场。
     if (tick - foe.bestTick > 10 * PHYSICS_HZ && Math.abs(foe.vy) < 0.5 &&
         tick - (foe.kickTick ?? -999) > 2 * PHYSICS_HZ && this.recover(foe, tick)) return;
-    const interval = Math.max(1, Math.round(this.session.view.attribute(foe.core, this.session.defs.attr.MoveInterval)! * PHYSICS_HZ));
+    const interval = intervalTicks(this.session.view.attribute(foe.core, this.session.defs.attr.MoveInterval)!);
     if (info.gait === 'fly') {
-      if ((tick + foe.phase) % interval !== 0) return;
+      if (!isDue(tick, interval, foe.phase)) return;
       const wingsOk = foe.wings.every(w => this.session.view.pointAlive[w] === 1);
       if (!wingsOk) return; // 冻住、被电晕、翅膀烧掉：掉下去
       this.fly(foe, speed, interval / PHYSICS_HZ);

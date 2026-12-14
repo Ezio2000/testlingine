@@ -1,6 +1,7 @@
 // 万象守望：ningine 引擎的塔防演示。先布置，再观战。
 // 模拟（物理、燃烧、冰冻、导电、爆炸、坍塌）全部在 ningine 里；这里是宿主：载入、画面、界面、输入、声音。
-import { initPhysics, PHYSICS_HZ, RAPIER_WASM_FILE, type CommandLog, type CompiledProject } from '@ningine/core';
+import { initPhysics, PHYSICS_HZ, RAPIER_WASM_FILE, type CompiledProject } from '@ningine/core';
+import type { Recording } from '@ningine/game';
 import { Vector3 } from 'three';
 import { Defs } from './core/defs';
 import { TOOLS } from './game/kinds';
@@ -48,7 +49,7 @@ class App {
   private last = performance.now();
   private saved: Saved;
   private endShown = false;
-  private record?: { log: CommandLog; tick: number; hash: string; plan: Placement[]; won: boolean };
+  private record?: Recording & { plan: Placement[]; won: boolean };
   /** 撤销栈：每次改动前的整份布置 */
   private history: Placement[][] = [];
   /** 大爆炸后的慢镜头（真实秒数） */
@@ -402,7 +403,7 @@ class App {
     if (this.endShown) return;
     this.endShown = true;
     // 记录下这一刻：命令日志 + 步数 + 状态哈希，回放时逐位核对
-    this.record = { log: JSON.parse(JSON.stringify(s.driver.log)) as CommandLog, tick: s.tick, hash: s.driver.hash(), plan: snapshotPlan(s.placements), won };
+    this.record = { ...s.driver.captureReplay(), plan: snapshotPlan(s.placements), won };
     if (won && !this.saved.done.includes(s.level.spec.id)) { this.saved.done.push(s.level.spec.id); this.save(); }
     this.sound.play(won ? 'win' : 'lose');
     setTimeout(() => this.showEnd(won), 1800);

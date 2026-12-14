@@ -1,5 +1,6 @@
+import { intervalTicks, isDue } from '@ningine/game';
 import type { GameEvent, Session } from './session';
-import { GRAVITY_Y, PHYSICS_HZ, PHYSICS_STEPS_PER_RULE_STEP, TRANSFORM_STRIDE, type Quat } from '@ningine/core';
+import { GRAVITY_Y, PHYSICS_STEPS_PER_RULE_STEP, TRANSFORM_STRIDE, type Quat } from '@ningine/core';
 import type { ToolId } from '../levels/types';
 import type { Foe } from './enemies';
 import { BIG_KINDS, TOOLS } from './kinds';
@@ -43,7 +44,7 @@ export class Devices {
     if (this.session.planning) return;
     const point = points[mainPart(parts)]!;
     const head = points[parts.b_head ?? parts.b_barrel ?? parts.b_tank ?? parts.horn ?? -1] ?? point;
-    const cooldown = Math.max(1, Math.round((this.session.view.attribute(point, this.session.defs.attr.Cooldown) ?? 0) * PHYSICS_HZ));
+    const cooldown = intervalTicks(this.session.view.attribute(point, this.session.defs.attr.Cooldown) ?? 0);
     this.session.devices.push({ tool: p.tool, point, head, yaw: p.yaw, aim: p.yaw,
       phase: (i * 47) % cooldown, ready: 0, cooldown, spent: false });
   }
@@ -71,7 +72,7 @@ export class Devices {
     const scan = tick % PHYSICS_STEPS_PER_RULE_STEP === 0;
     for (const d of this.session.devices) {
       if (d.spent || tick < d.ready || !this.session.view.pointAlive[d.point]) continue;
-      const pulse = (tick + d.phase) % d.cooldown === 0;
+      const pulse = isDue(tick, d.cooldown, d.phase);
       switch (d.tool) {
         case 'ballista': this.ballista(d); break;
         case 'gust': if (pulse) this.fanGust(d); break;

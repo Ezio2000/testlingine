@@ -31,17 +31,22 @@ export function replay(sim: Sim, log: CommandLog, steps: number, onStep?: (sim: 
     throw new Error(`replay：场景内容不一致，日志是 ${log.sceneHash}，当前是 ${sceneHash}`);
   }
 
-  const commands = log.commands;
   let next = 0;
   while (sim.tick < steps) {
-    while (next < commands.length && commands[next]!.tick === sim.tick) {
-      enqueueCommand(sim, commands[next]!.command);
-      next++;
-    }
-    if (next < commands.length && commands[next]!.tick < sim.tick) {
-      throw new Error(`replay：日志没有按步数排好（第 ${next} 条）`);
-    }
+    next = enqueueReplayStep(sim, log, next);
     stepSim(sim);
     onStep?.(sim);
   }
+}
+
+/** 通过 replay(sim, log, 0) 校验初始状态后，按原顺序投递当前 tick 的命令。 */
+export function enqueueReplayStep(sim: Sim, log: CommandLog, next: number): number {
+  const commands = log.commands;
+  while (next < commands.length && commands[next]!.tick === sim.tick) {
+    enqueueCommand(sim, commands[next++]!.command);
+  }
+  if (next < commands.length && commands[next]!.tick < sim.tick) {
+    throw new Error(`replay：日志没有按步数排好（第 ${next} 条）`);
+  }
+  return next;
 }

@@ -1,9 +1,9 @@
 import type { Session } from './session';
-import { PHYSICS_DT, PHYSICS_HZ } from '@ningine/core';
+import { PHYSICS_DT, TickQueue, ticks } from '@ningine/game';
 import type { BuiltLevel, EnemyKind, WaveGroup } from '../levels/types';
 import { KINDS } from './kinds';
 
-interface Pending { at: number; kind: EnemyKind; rift: number }
+interface Pending { kind: EnemyKind; rift: number }
 
 // 每波共用一个轮转下标。指定裂隙的敌人不占用轮转顺序。
 export function waveRifts(rifts: BuiltLevel['rifts']) {
@@ -22,12 +22,12 @@ export function waveRifts(rifts: BuiltLevel['rifts']) {
 export class Waves {
   constructor(private readonly session: Session) {}
 
-  private pending: Pending[] = [];
-  get empty() { return this.pending.length === 0; }
+  private readonly pending = new TickQueue<Pending>();
+  get empty() { return this.pending.empty; }
 
   update(tick: number, t: number): void {
     if (this.session.betweenWaves && t >= this.session.nextWaveAt) this.startWave();
-    while (this.pending.length && this.pending[0]!.at <= tick) this.spawnFoe(this.pending.shift()!);
+    for (let p = this.pending.take(tick); p; p = this.pending.take(tick)) this.spawnFoe(p);
   }
 
   startWave(): void {
@@ -41,11 +41,10 @@ export class Waves {
     for (const g of wave.groups) {
       const count = Math.max(1, Math.round(g.count * swarm)), every = g.every / Math.sqrt(swarm);
       for (let k = 0; k < count; k++) {
-        this.pending.push({ at: now + Math.round(((g.delay ?? 0) + k * every) * PHYSICS_HZ), kind: g.kind, rift: nextRift(g) });
+        this.pending.schedule(now + ticks((g.delay ?? 0) + k * every), { kind: g.kind, rift: nextRift(g) });
       }
     }
-    this.pending.sort((a, b) => a.at - b.at);
-    const last = this.pending.at(-1)?.at ?? now;
+    const last = this.pending.lastTick ?? now;
     this.session.nextWaveAt = last * PHYSICS_DT + spec.pause;
     this.session.emit({ type: 'wave', index: this.session.waveIndex, total: this.session.waves });
   }

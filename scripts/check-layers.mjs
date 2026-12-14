@@ -8,7 +8,7 @@ const allowed = {
   core: ['@dimforge/rapier3d-deterministic'],
   compiler: ['node:fs', 'node:path', 'node:url', 'ajv', 'jsonc-parser', '@ningine/core'],
   game: ['@ningine/core', '@ningine/compiler/runtime'],
-  player: ['@ningine/core'],
+  player: ['@ningine/core', '@ningine/game/clock'],
   'renderer-webgl': ['@ningine/core', '@ningine/player', 'ogl'],
   browser: ['@ningine/player', '@ningine/renderer-webgl'],
 };
