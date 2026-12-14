@@ -115,26 +115,39 @@ node demos/myriad/scripts/simulate.mjs [章节id...] --search 8   # 随机生成
 
 ## 引擎与游戏的分工
 
-- [Session](src/game/session.ts) 直接使用 `@ningine/game` 的 Game。玩法和渲染分别订阅点变化，显示层可见规律步之间的命令写入。[GameView](src/render/view.ts) 挂载时开启插值，换局时重新绑定，独立无头模拟不保存历史变换。
+[宿主](src/main.ts) 管理关卡、会话、输入命令和资源生命周期。游戏逻辑可单独运行。输入经过预览求解后提交给 [Session](src/game/session.ts)，命令和回放交给 `@ningine/game` 的 Game。
+
+- [公共数据契约](src/contracts.ts) 定义关卡外观、工具布置、HUD 和事件。渲染与界面只消费契约，不能导入游戏实现或表现适配器，包括类型导入。
+- [表现适配器](src/present.ts) 从会话生成 [Picture](src/picture.ts)。每局创建一次，变换数组随用随读，角色和装置通过回调提供绘制参数。路线只在导航版本变化时转换。宿主负责开启插值，独立无头模拟不保存历史变换。
+- [GameView](src/render/view.ts) 通过 `event` 接收事件，通过 `frame` 绘制。同关重新布置或回放时用 `bind` 换绑数据并重置临时显示状态，跨关时先释放画面资源。点变化由每个观察者独立消费，命令在规律步之间的写入也能显示。
 - [关卡构建器](src/levels/builder.ts) 将地形和结构依次交给 SceneBuilder，按返回的点编号登记导航表面、心核和外观提示。气候、难度、关卡结构与素材配方由游戏决定。
 - [无头模拟](src/headless.ts) 使用 runSteps 推进，游戏提供胜负与终止条件。GameClock 负责追帧上限和插值进度，TickQueue 保持同一物理步的出兵顺序。
 - [事件处理](src/game/events.ts) 按变化更新生命、速度、燃烧、冻结和带电状态。按 `MODIFIER_APPLIED` 的来源和目标区分 Devour 吞噬与击杀、Arc 命中与 CoilVent 空放。点火提示与初始朝向使用独立的表现随机数。
-- [画面](src/render/view.ts) 使用引擎的柱形地形、液面和草丛组件。游戏决定哪些格子长草、冰层下的水面高度和环境配色。[物体](src/render/things.ts) 选择模型与特殊着色效果，引擎负责批次和变换缓存。
+- [画面](src/render/view.ts) 使用预设的柱形地形、液面和草丛组件。游戏决定哪些格子长草、冰层下的水面高度和环境配色。[物体](src/render/things.ts) 选择模型与特殊着色效果，引擎负责批次和变换缓存。
 - [状态纹理](src/render/state.ts) 换局时初始化，之后只重新计算有变化的部位和受击闪光。粒子与音效共用对局的燃烧和带电集合。地形基座移除后只重建受影响的区块。
 - [装置](src/game/devices.ts) 预览用 Project.radius 读取范围规律，或用 initialValue 读取 TriggerRadius。战斗用 nearby 筛选候选敌人，再检查水平射程和高度。臼炮按水平距离统计敌群密度。爆炸源点已移除，冲量从移除事件的世界坐标计算，只检查存活的动态物体。
 - [布置](src/game/placement.ts) 统一求解点放、拖墙、拖动定向和自动布置。预览和提交共享同一批有效落点，红色落点不会消耗库存。用 requestId 将装置与生成回执关联。投射物在生成时直接携带初速度。火药桶通过 setAttribute 加热，湿度和燃点继续由 Ignite 判断。
 - [导航](src/game/navigation.ts) 提供心核目标、支撑面有效性、落脚层选择，以及爬坡、障碍和危险代价，由 `@ningine/navigation` 计算多层格网和流场。[敌人](src/game/enemies.ts) 使用当前质量、速度和重心施加冲量，停滞后尝试侧跳和重新选择落脚点。提示箭头沿流场显示地面路线，碰撞、冲量和地形变化会影响实际轨迹。
 - 修改 [属性](data/attributes.jsonc)、材料或预制体可调整 Avoidance、TriggerRadius、TriggerCount、Cooldown、JumpHeight、MoveInterval 和各类环境代价。距离用米，时间用秒。执行 `node demos/myriad/scripts/build.mjs --data` 同步编译产物和名称类型。修改模拟定义后，旧日志会因内容指纹不匹配而拒绝回放。
 
+## 调整内容和验证
+
+- [章节表](src/content/chapters.json) 的声明顺序决定关卡顺序，键同时标识地形和主题。它定义库存、气候、难度与波次。[波次](src/game/waves.ts) 共用一个出兵序列生成器，预览按基础数量排序，开战按 swarm 调节数量和间隔。
+- [工具表](src/content/tools.json) 决定工具栏顺序，按预制体名称和部位名绑定主体与转向部位。调整碰撞尺寸时修改 `data/prefabs/` 的 JSONC，布置预览自动读取尺寸和位置。[敌人参数](src/content/enemies.json) 指定步态、速度、奖励与大型目标标记，生命和移动间隔等模拟属性仍由 JSONC 提供。
+- [主题](src/content/themes.json) 按材料覆盖[共享调色板](src/content/palette.json)。[角色](src/content/actors.json)、[器物](src/content/models.json)和[组合形状](src/content/forms.json)复用基础几何体。贴图、动画和受击闪光由渲染层生成。碰撞体和导航数据由游戏维护。
+- 运行 `npm run test:myriad` 检查内容表的字面量类型、无 DOM 的玩法编译、行为回归和构建。独立画面测试在初始化物理之前验证插值、增量写入和订阅释放。运行 `npm run check:layers` 与 `npm run test:bundles` 检查源码和实际打包依赖。
+
 ## 目录
 
 | 路径 | 内容 |
 | --- | --- |
 | `data/` | ningine 数据项目：属性、标签、材料、规律、预制体和实验室场景 |
-| `src/core/` | 项目名称类型、气候和生命值覆盖 |
+| `src/content/` | 章节、工具、敌人、模型、主题、图标和音效数据 |
+| `src/core/` | 项目名称类型、预制体部位解析、气候和生命值覆盖 |
+| `src/contracts.ts`、`src/picture.ts`、`src/present.ts` | 共享数据、只读画面接口与会话适配器 |
 | `src/game/` | 一局游戏：布置、多层导航与流场、敌人跳跃/滚动/飞行控制、装置逻辑、波次、灾害、爆炸冲量 |
-| `src/levels/` | 关卡构建器（地形柱、液面、桥、浮岛、石拱、宝塔……）、十个世界、参考布置、视觉主题 |
-| `src/render/` | 使用 @ningine/renderer-three 的渲染组件与 [可选预设](../../presets)，定义本作的材质配方、状态编码、模型、组合特效和布置叠加层 |
+| `src/levels/` | 关卡构建器（地形柱、液面、桥、浮岛、石拱、宝塔……）、十个世界的生成过程、参考布置 |
+| `src/render/` | 使用 @ningine/renderer-three 的渲染组件与 [可选预设](../../presets)，定义本作的材质配方、状态纹理、模型、组合特效和布置叠加层 |
 | `src/ui/` | 界面、图标、事件音效与调式。主入口通过 @ningine/presets/controls 的 MapControls 绑定工具操作 |
 | `scripts/` | 构建与无头模拟（含布置搜索） |
 | `vendor/` | three.js 依赖（独立的 npm 项目） |
