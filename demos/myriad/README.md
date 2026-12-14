@@ -123,7 +123,7 @@ node demos/myriad/scripts/simulate.mjs [章节id...] --search 8   # 随机生成
 - [状态纹理](src/render/state.ts) 换局时初始化，之后只重新计算有变化的部位和受击闪光。粒子与音效共用对局的燃烧和带电集合。地形基座移除后只重建受影响的区块。
 - [装置](src/game/devices.ts) 预览用 Project.radius 读取范围规律，或用 initialValue 读取 TriggerRadius。战斗用 nearby 筛选候选敌人，再检查水平射程和高度。臼炮按水平距离统计敌群密度。爆炸源点已移除，冲量从移除事件的世界坐标计算，只检查存活的动态物体。
 - [布置](src/game/placement.ts) 统一求解点放、拖墙、拖动定向和自动布置。预览和提交共享同一批有效落点，红色落点不会消耗库存。用 requestId 将装置与生成回执关联。投射物在生成时直接携带初速度。火药桶通过 setAttribute 加热，湿度和燃点继续由 Ignite 判断。
-- [导航](src/game/navigation.ts) 提供心核目标、支撑面有效性、障碍和危险代价，由 `@ningine/navigation` 计算多层格网和流场。[敌人](src/game/enemies.ts) 使用当前质量、速度和重心施加冲量，停滞后尝试侧跳和重新选择落脚点。提示箭头沿流场显示地面路线，碰撞、冲量和地形变化会影响实际轨迹。
+- [导航](src/game/navigation.ts) 提供心核目标、支撑面有效性、落脚层选择，以及爬坡、障碍和危险代价，由 `@ningine/navigation` 计算多层格网和流场。[敌人](src/game/enemies.ts) 使用当前质量、速度和重心施加冲量，停滞后尝试侧跳和重新选择落脚点。提示箭头沿流场显示地面路线，碰撞、冲量和地形变化会影响实际轨迹。
 - 修改 [属性](data/attributes.jsonc)、材料或预制体可调整 Avoidance、TriggerRadius、TriggerCount、Cooldown、JumpHeight、MoveInterval 和各类环境代价。距离用米，时间用秒。执行 `node demos/myriad/scripts/build.mjs --data` 同步编译产物和名称类型。修改模拟定义后，旧日志会因内容指纹不匹配而拒绝回放。
 
 ## 目录
@@ -134,8 +134,8 @@ node demos/myriad/scripts/simulate.mjs [章节id...] --search 8   # 随机生成
 | `src/core/` | 项目名称类型、气候和生命值覆盖 |
 | `src/game/` | 一局游戏：布置、多层导航与流场、敌人跳跃/滚动/飞行控制、装置逻辑、波次、灾害、爆炸冲量 |
 | `src/levels/` | 关卡构建器（地形柱、液面、桥、浮岛、石拱、宝塔……）、十个世界、参考布置、视觉主题 |
-| `src/render/` | 基于 @ningine/renderer-three 的材质、地形、模型、组合特效、液面、草丛和布置叠加层 |
-| `src/ui/` | 界面、图标、事件音效与调式。输入映射见主入口的 MapControls |
+| `src/render/` | 使用 @ningine/renderer-three 的渲染组件与 [可选预设](../../presets)，定义本作的材质配方、状态编码、模型、组合特效和布置叠加层 |
+| `src/ui/` | 界面、图标、事件音效与调式。主入口通过 @ningine/presets/controls 的 MapControls 绑定工具操作 |
 | `scripts/` | 构建与无头模拟（含布置搜索） |
 | `vendor/` | three.js 依赖（独立的 npm 项目） |
 

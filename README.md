@@ -42,6 +42,7 @@ npm run build:player
 npm run build:renderer-webgl
 npm run build:navigation
 npm run build:renderer-three
+npm run build:presets
 ```
 
 前三个项目命令（dev、validate、build）省略项目参数时默认加载 demos/elements。网页输出到 dist/web/，可部署到静态 HTTP 服务器。独立核心和播放器分别输出到 `dist/core/`、`dist/player/`，各自包含 ESM 和 Rapier WASM。可用 `build:renderer-webgl` 单独生成 `dist/web/renderer-webgl.js`。网页通过 import map 加载这个模块，部署时请一并更新 HTML 和脚本。
@@ -147,7 +148,7 @@ npm run build:renderer-three
 
 ## 包与接口
 
-采用 npm Workspaces。包之间使用公开入口，构建工具负责装配。
+采用 npm Workspaces。游戏可以直接调用 [引擎](packages)，也可以按需选择 [预设](presets)。预设只通过公开入口使用引擎。引擎包可以单独构建，源码与包清单均不得依赖预设或演示项目。
 
 | 包 | 职责 |
 | --- | --- |
@@ -158,7 +159,8 @@ npm run build:renderer-three
 | @ningine/navigation | 独立的多层格网与加权流场，无物理、画面或游戏数据依赖。 |
 | @ningine/renderer-three | 可选的 Three.js 舞台、相机、插值、实例批次、纹理、区块和粒子工具。 |
 | @ningine/renderer-webgl | 拥有画布、OGL 资源、相机、尺寸适配和点选。仅从 player 和 core 导入类型。 |
-| @ningine/browser | 浏览器入口、WASM 加载、帧调度、错误展示及渲染器装配。 |
+| @ningine/browser | 浏览器入口、WASM 加载、帧调度、错误展示及渲染器装配。独立子路径提供资源下载和 Web Audio 合成。 |
+| @ningine/presets | 通过八个子路径分别导入材质、地形、植被、造型、特效、光照、控制和音频。 |
 | @ningine/elements | 独立演示项目，只有包元数据与 JSONC。 |
 
 `compileProject(readProject(directory))` 返回版本、模拟定义、预制体、场景和表现数据。宿主先用 `initPhysics(instantiate)` 注入 WASM 加载器，随后调用 `createSim(project.definitions)` 和 `loadScene(sim, project.scenes[0])`。使用 `stepSim(sim)` 推进一步，通过 `viewOf(sim)` 只读查询。读取事件后调用 `clearEvents(sim)`，结束时用 `destroySim(sim)` 释放 WASM 内存。编译产物在模拟期间按只读数据使用。
@@ -222,29 +224,55 @@ try {
 
 ### 可选导航和 Three.js 渲染
 
-[Navigation](packages/navigation/index.ts) 接受宽度、深度、表面数组、可选静态障碍、爬升与下落限制和净空高度。同一个 x/z 格可以有多层。用 `setGoals` 选终点，调用 `solve((node, bottom, top, weight) => cost)` 计算流场，代价为非负数，null 表示禁行。动态障碍先 `resetObstacles()` 再 `addObstacle(...)`。改变目标或障碍后需重新求解。读取 `next`、`dist` 或 `route`。参考 [Myriad 的通行策略](demos/myriad/src/game/navigation.ts)。
+[Navigation](packages/navigation/index.ts) 接受宽度、深度、表面数组、可选静态障碍、爬升与下落限制和净空高度。同一个 x/z 格可以有多层。用 `setGoals` 选终点，调用 `solve((node, bottom, top, weight) => cost)` 计算流场，代价为非负数，null 表示禁行。动态障碍先 `resetObstacles()` 再 `addObstacle(...)`。改变目标或障碍后需重新求解。读取 `next`、`dist` 或 `route`。默认按平面距离计费，`locate` 选择距脚底最近的有效格心。`route(x, z, y)` 中的 y 是脚底高度。可以用 `edgeCost(distance, rise)` 自定义爬坡代价，用 `locateScore(horizontal, above, sameCell)` 自定义落脚层，返回 Infinity 排除候选。参考 [Myriad 的通行策略](demos/myriad/src/game/navigation.ts)。
 
-[renderer-three](packages/renderer-three/index.ts) 提供组件，由宿主创建 `Stage`、设置主题、调用 `resize` 和 `render`。相机和粒子使用 `CameraRig`、`ParticlePool`。`PointBatch` 每帧 `add` 后 `finish`，管理几何体副本，原始几何体和材质归调用者。`PointTexture` 的子类负责按点编码颜色。`ChunkMeshes` 将多次 `invalidate` 合并到一次 `flush` 中，只释放区块几何体。资源用完调用各组件的 `dispose()`。参考 [Myriad 画面装配](demos/myriad/src/render/view.ts)。
+**从最小示例开始。** 运行 `npm run example` 可单独验证无界面的模拟。要给同一场景加画面，参考 [自定义火炬渲染](examples/custom-renderer.ts)。示例直接用 `MeshBasicMaterial` 表示冷热，点击「推进 1 秒」可看到第二支火炬变色，60 步时哈希为 `54f00791`。仓库内可以复用 Myriad 的 Three.js 安装。
 
-**绘制地表和物体。** [surfaceBaker](packages/renderer-three/surfaces.ts) 从配方表生成 GLSL 分支，配方标识只需定义一次。`surfaces` 提供 22 种基础配方，可选择一部分或追加自己的着色代码。每层使用三色调色板和可选变体参数，输出反照率、粗糙度、法线、高度与发光遮罩。参考 [Myriad 的三个扩展配方](demos/myriad/src/render/texgen.ts)。
+```bash
+npm ci --prefix demos/myriad/vendor
+npm run example:three
+```
+
+[Three.js 组件](packages/renderer-three/index.ts) 只在类型层面引用 Game。渲染器通过 `view.transformStride` 读取每个物体在 `view.transforms` 中所占的长度。
+
+- `RenderStage` 创建场景、相机和渲染器。调用 `resize(width, height, pixelRatio)` 和 `draw(dt)` 即可直绘。按需用 `postprocess()` 添加后处理。舞台的 `dispose()` 释放渲染器、后处理和自建环境贴图，宿主负责自己加入场景的对象。
+- `OrbitCamera` 负责取景、平移、旋转、缩放和射线。`CanvasInput` 跟踪指针、双指变换和键盘，派生类映射动作。销毁时调用 `dispose()` 解绑事件。
+- `PartMeshes` 由调用方提供几何体和材质工厂。`sync(game, alpha, keyOf)` 缓存每个部位的外观键，返回 null 跳过，换局或改变映射后调用 `rebind()`。批次释放几何体副本及工厂创建的材质，原几何体由宿主释放。`PointBatch` 支持逐帧 `add` 和 `finish`，材质归调用者。
+- `bakeTextures` 接收片元着色器、颜色附件和逐层参数。`standardSurface` 把自定义采样接入标准材质的光照和阴影。`PointTexture` 的子类自行选择每点像素数和编码方式。
+- `ChunkMeshes` 把多次 `invalidate` 合并成一次 `flush`。`GridMeshes` 跟踪支撑点变化，`columnGeometry` 生成柱体的可见面，`tileGeometry` 生成水平格面，`scatter` 按密度和种子生成实例变换。
+- `ParticlePool` 管理粒子寿命、运动与批量绘制，类型编号由自定义片元着色器解释。`PointLights` 与 `RibbonBatch` 可独立使用。
+- 浏览器还可分别从 `@ningine/browser/assets` 导入 `fetchBuffer` 获取下载进度，从 `@ningine/browser/audio` 导入 `AudioSynth` 合成波形和噪声。
+
+### 选择预设
+
+过去从渲染器或浏览器包导入的具体外观与交互已迁至下表。按 `@ningine/presets/子路径` 导入，包根没有统一入口。参考 [Myriad 的画面装配](demos/myriad/src/render/view.ts)。
+
+| 子路径 | 提供的实现 |
+| --- | --- |
+| [materials](presets/materials) | `surfaceBaker`、22 个具名配方、全集 `surfaces`、三平面采样和使用双像素状态的 `SurfaceMeshes` |
+| [terrain](presets/terrain) | `ColumnTerrain` 的分层表面与遮蔽，`FluidLayers` 的水、熔岩和冰 |
+| [vegetation](presets/vegetation) | `GrassField` 的草簇造型、风摆和状态响应 |
+| [geometry](presets/geometry) | 石块、树干、树冠和晶簇 |
+| [lighting](presets/lighting) | `Stage`、`StageTheme`、`detectQuality`，提供天空、光雾、阴影、泛光和调色 |
+| [effects](presets/effects) | `ParticleEffects`、`ParticleKind`、闪电、冲击波和闪光 |
+| [controls](presets/controls) | `CameraRig` 的俯视、跟随和震屏，`MapControls` 的键鼠、触摸与工具手势 |
+| [audio](presets/audio) | `AmbientSynth` 的环境声与配乐。在用户操作中调用 `start()`，用 `setMusic` 选择调式，每帧 `tick(dt)`，结束时 `dispose()` |
+
+按需选择配方时，直接导入需要的名称。还可以追加自己的 GLSL 配方，参考 [Myriad 的三个扩展配方](demos/myriad/src/render/texgen.ts)。
 
 ```ts
-import { surfaceBaker, surfaces } from '@ningine/renderer-three';
+import { rock, snow, surfaceBaker } from '@ningine/presets/materials';
 
-const bake = surfaceBaker({ rock: surfaces.rock, snow: surfaces.snow });
+const bake = surfaceBaker({ rock, snow });
 const atlas = bake(stage.renderer, [
   ['Cliff', { recipe: 'rock', colors: ['#332e29', '#877764', '#b9a993'] }],
   ['Cap', { recipe: 'snow', colors: ['#bfd0dd', '#e6f0ff', '#ffffff'] }],
 ], 256);
 ```
 
-- `ColumnTerrain` 接收按行排列的地形格，`side`、`cap` 使用 `atlas.index` 中的层号。初次和换局调用 `bind(view)`，支撑点移除时调用 `removed(point)`，再按帧 `sync(view)`。地表、`GrassField`、`FluidLayers` 和 `PartMeshes` 共用 [双像素状态布局](packages/renderer-three/surface-state.ts)，应用自行定义物理属性到纹理通道的映射。
-- `PartMeshes.sync(game, alpha, keyOf)` 按部位首次返回的外观键缓存模型，返回 null 跳过该部位。改变映射或换局后调用 `rebind()`。部位可单独设置世界朝向 `aim`。批次释放时由宿主另行释放共享几何体和 `atlas`。
-- `MapControls` 处理双指、鼠标和键盘镜头操作，应用通过 `MapActions` 决定交互目标、可选物体和拖动方式。禁用放置时让 `target()` 返回 undefined，销毁时调用 `dispose()` 解绑事件。
+`ColumnTerrain` 的 `side`、`cap` 使用 `atlas.index` 中的层号。初次和换局调用 `bind(view)`，支撑点移除时调用 `removed(point)`，再按帧 `sync(view)`。地表、草丛、液面和 `SurfaceMeshes` 共用[双像素状态布局](presets/materials/state.ts)，[游戏](demos/myriad/src/render/state.ts)负责把属性写入通道。所有使用者释放后调用 `atlas.dispose()`。
 
-**浏览器工具。** 独立导入 `@ningine/browser/assets` 的 `fetchBuffer` 可获取资源下载进度。`@ningine/browser/audio` 的 `AmbientSynth` 提供 Web Audio 合成、混响和环境声。在用户操作中调用 `start()`，用 `setMusic` 指定音阶与节奏，每帧调用 `tick(dt)`，结束时调用 `dispose()`。游戏事件与声音的对应关系由应用定义，参考 [Myriad 音效](demos/myriad/src/ui/audio.ts)。
-
-独立 ESM 输出为 `dist/navigation/index.mjs` 和 `dist/renderer-three/index.mjs`。后者保留外部依赖，宿主提供 Three.js 0.187.0（含 `three/examples/jsm/`）和同一份 `@ningine/game`。浏览器可用 import map 依次映射 `three`、`three/`、`@ningine/game`。Myriad 由 esbuild 装配，Three.js 运行时使用独立的 vendor 安装。
+独立 ESM 输出到 `dist/navigation/index.mjs`、`dist/renderer-three/index.mjs` 和 `dist/presets/<子路径>.mjs`。部署预设时保留共享分块。浏览器可通过 import map 映射 `three`、`three/`（Three.js 0.187.0，含 examples/jsm）和 `@ningine/renderer-three`。音频预设可独立使用。
 
 ### 播放器与可拆卸渲染器
 
@@ -278,6 +306,7 @@ app.destroy();         // 停止调度并释放当前渲染器和模拟
 | npm test | 类型、包边界、模拟行为、回放、数据编译、导航、演示与网页构建 |
 | npm run test:core | 独立构建核心，运行 43 项行为测试和 600 步 Node、Bun 确定性对照，无需演示、播放器或编译器 |
 | npm run test:game | 名称校验、命令、规律事件、标签通知、逐步回放和无头场景基准 |
+| npm run test:bundles | 用 esbuild 检查独立模拟、独立渲染、预设、自定义示例和 Myriad 的实际依赖与输出 |
 | npm run test:myriad | 独立检查 Myriad 类型、业务回归与网页构建，首次运行先安装 [渲染依赖](demos/myriad/README.md) |
 | npm run test:player | Node 和 Bun 上独立验证无图形运行、帧调度、渲染器替换、点选及资源释放 |
 | npm run test:content | 数据错误、纯数据信号传播、冲突、动态生成、3 个演示的状态和事件 |
