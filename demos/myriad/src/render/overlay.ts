@@ -5,6 +5,7 @@ import {
   RingGeometry, type Scene, ShaderMaterial, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace, Vector3,
 } from 'three';
 import { TRANSFORM_STRIDE } from '@ningine/core';
+import { geometry } from '@ningine/renderer-three';
 import { TOOL_ICONS } from '../ui/icons';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Placement, Preview } from '../game/placement';
@@ -40,21 +41,19 @@ function ghostGeometry(tool: ToolId): BufferGeometry {
       at(new BoxGeometry(1, 1, 1), 0.84, 0.3, 0.84, 0.15), at(new BoxGeometry(1, 1, 1), 0.2, 1, 0.2, 0.8), at(new SphereGeometry(1, 12, 8), 0.26, 0.26, 0.26, 1.5),
     ].map(g => g.toNonIndexed()));
     case 'water': return mergeGeometries([at(S.basin(), 0.88, 0.44, 0.88, 0.22), at(new SphereGeometry(1, 12, 8).toNonIndexed(), 0.24, 0.24, 0.24, 0.5)]
-      .map(g => { for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k); return g; }));
+      .map(geometry.plainGeometry));
     case 'bramble': return at(S.bramble(3), 0.42, 0.36, 0.42, 0.34);
     case 'gust': {
       const base = at(new BoxGeometry(1, 1, 1), 0.84, 0.4, 0.84, 0.2).toNonIndexed();
       const horn = S.horn(); horn.scale(0.6, 0.52, 0.76); horn.translate(0, 0.66, 0.08);
-      for (const g of [base, horn]) for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
-      return mergeGeometries([base, horn]);
+      return mergeGeometries([base, horn].map(geometry.plainGeometry));
     }
     case 'meteor': return at(S.crystals(17, 6), 0.72, 1.5, 0.72, 0.75);
     case 'ballista': case 'mortar': case 'flamer': {
       const base = tool === 'mortar' ? at(new BoxGeometry(1, 1, 1), 1.08, 0.64, 1.08, 0.32).toNonIndexed()
         : at(new BoxGeometry(1, 1, 1), 0.92, tool === 'ballista' ? 1.1 : 0.88, 0.92, tool === 'ballista' ? 0.55 : 0.44).toNonIndexed();
       const head = tool === 'ballista' ? at(S.crossbow(), 1, 0.36, 1.16, 1.3) : tool === 'mortar' ? at(S.mortarBarrel(), 0.76, 0.76, 0.76, 1.02) : at(S.tank(), 0.76, 0.72, 1, 1.24);
-      for (const g of [base, head]) for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
-      return mergeGeometries([base, head]);
+      return mergeGeometries([base, head].map(geometry.plainGeometry));
     }
     case 'pad': return at(S.pad(), 1, 0.14, 1, 0.07);
     case 'well': return at(S.crystals(29, 4), 0.9, 1.24, 0.9, 0.62);

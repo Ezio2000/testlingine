@@ -9,12 +9,11 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { Foe, Session } from '../game/session';
 import { KINDS } from '../game/kinds';
 import type { EnemyKind } from '../levels/types';
-import { SURFACE_STATE, PointBatch, interpolate, NOISE } from '@ningine/renderer-three';
+import { geometry, SURFACE_STATE, PointBatch, interpolate, NOISE } from '@ningine/renderer-three';
 
 /** 部件：0 身体 1 发光眼 2 翅膀 3 发光部件 4 凝胶 */
 function part(g: BG, color: string, kind = 0): BG {
-  const geo = (g.index ? g.toNonIndexed() : g) as BG;
-  for (const name of Object.keys(geo.attributes)) if (name !== 'position' && name !== 'normal') geo.deleteAttribute(name);
+  const geo = geometry.plainGeometry(g);
   const n = geo.getAttribute('position').count;
   const c = new Color(color);
   const col = new Float32Array(n * 3), k = new Float32Array(n);

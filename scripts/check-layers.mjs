@@ -12,6 +12,7 @@ const allowed = {
   navigation: [],
   'renderer-three': [
     '@ningine/game', 'three',
+    'three/examples/jsm/utils/BufferGeometryUtils.js', 'three/examples/jsm/geometries/RoundedBoxGeometry.js',
     ...['EffectComposer', 'RenderPass', 'UnrealBloomPass', 'OutputPass', 'ShaderPass']
       .map(name => `three/examples/jsm/postprocessing/${name}.js`),
   ],
