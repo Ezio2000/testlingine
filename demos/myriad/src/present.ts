@@ -1,4 +1,5 @@
 // 唯一读取玩法对象的表现适配器。可见对象与变换借用只读视图，变更订阅由消费者释放。
+import { actionClock } from '@ningine/presets/behaviors';
 import type { Session } from './game/session';
 import type { LevelSpec } from './levels/types';
 import { gait, KINDS } from './game/kinds';
@@ -38,6 +39,7 @@ function preview(s: Session): StandIn[] {
 export function present(s: Session): Picture {
   const { view: v, level, driver, defs } = s, A = defs.attr, T = defs.tag;
   const { width, depth, minY, maxY, columns, liquids, hints, heart, rifts, terrainEnd, decor } = level;
+  const clocks = driver.entities.column(actionClock);
   let standIns: StandIn[] | undefined;
   return {
     chapter: chapter(level.spec), planning: s.planning, replay: s.replay,
@@ -51,7 +53,7 @@ export function present(s: Session): Picture {
     get pointAlive() { return v.pointAlive; },
     get previousTransforms() { return driver.previousTransforms; },
     get preview() { return standIns ??= preview(s); },
-    liveObjects: driver.liveObjects, burning: s.burning, charged: s.charged, springs: s.springs,
+    liveObjects: driver.liveObjects, burning: s.burning, charged: s.charged, get springs() { return s.springs(); },
     view: {
       get transforms() { return v.transforms; },
       transformStride: v.transformStride, objectPoints: v.objectPoints, pointShape: v.pointShape,
@@ -66,7 +68,7 @@ export function present(s: Session): Picture {
     routes: () => s.nav.groundRoutes().map(path => path.map(({ x, y, z }) => ({ x: x + 0.5, y, z: z + 0.5 }))),
     grass: p => v.hasTag(p, T.Grass),
     deep: (x, z) => s.liquidAt(x, z)?.kind === 'deep',
-    entityPart: p => s.entityPart(p),
+    entityPart: p => driver.entities.part(p),
     material: p => s.foes.has(p) ? null : s.materialAt(p),
     changes: () => driver.watchPoints({ attributes: ['Charge', 'Temperature', 'Wet'], writes: true }),
     surface(p, d, o) {
@@ -92,7 +94,8 @@ export function present(s: Session): Picture {
       }
     },
     aims(draw) {
-      for (const d of s.devices) if (TOOLS[d.tool].turns) draw(d.head, d.yaw, d.aim);
+      if (s.planning) return;
+      for (const d of s.devices.values()) if (TOOLS[d.tool].turns) draw(d.head, d.yaw, d.aim);
     },
     feet(draw) {
       if (s.planning) {
@@ -100,8 +103,8 @@ export function present(s: Session): Picture {
         return;
       }
       const t = v.transforms;
-      for (const d of s.devices) {
-        if (TOOLS[d.tool].mode === 'line' || d.spent || !v.pointAlive[d.point]) continue;
+      for (const d of s.devices.values()) {
+        if (TOOLS[d.tool].mode === 'line' || clocks.get(d.point)?.spent) continue;
         const i = v.pointObject[d.point]! * v.transformStride;
         draw(d.tool, t[i]!, t[i + 1]!, t[i + 2]!, TOOLS[d.tool].size);
       }

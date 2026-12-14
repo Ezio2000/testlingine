@@ -25,7 +25,7 @@ export class Session extends GameSession<GameEvent> {
   readonly nav: Nav;
   readonly rng: Rng;
   readonly foes: EntityInstances<Foe>;
-  readonly springs = new Set<number>();
+  readonly devices: EntityInstances<Device>;
   get burning(): ReadonlySet<number> { return this.effects.burning; }
   get charged(): ReadonlySet<number> { return this.effects.charged; }
   readonly planning: boolean;
@@ -40,9 +40,11 @@ export class Session extends GameSession<GameEvent> {
   private readonly environment: Hazards;
   /** 按生成顺序保存布置，沙盘中可修改。 */
   get placements(): readonly Placement[] { return this.planner.items; }
-  private readonly tools;
-  get devices(): readonly Device[] { return this.tools.items; }
-  entityPart(p: number) { return this.tools.part(p) ?? this.foes.part(p); }
+  *springs(): Iterable<number> {
+    for (const { spring } of this.devices.values()) {
+      if (spring !== undefined && this.view.pointAlive[spring]) yield spring;
+    }
+  }
   readonly visualRng: Rng;
   private found = new Set<Discovery>();
   readonly cruise: number;
@@ -68,7 +70,7 @@ export class Session extends GameSession<GameEvent> {
     this.environment = new Hazards(this);
     this.driver.use(this.effects);
     this.pendingWaves = mountWaves(this);
-    this.tools = mountDevices(this);
+    this.devices = mountDevices(this);
     this.driver.use(this.environment);
     this.foes = defs.enemies.attach(this.driver, this, bindEnemies(this));
     this.driver.use({ after: (tick, rule) => { if (rule) this.ruleTick(tick); } });

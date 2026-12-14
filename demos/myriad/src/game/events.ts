@@ -27,7 +27,6 @@ export class GameEvents {
     const { point, object, position } = event;
     if (event.kind === OBJECT_SPLIT) return this.cue('split', point);
     if (event.kind !== POINT_REMOVED || !position) return;
-    this.session.springs.delete(point);
     if (this.session.planning) return;
     const [x, y, z] = position;
     const mat = this.session.materialAt(point);

@@ -145,10 +145,10 @@ try {
   planner.setPlan([keg]);
   assert.equal(planner.view.objectAlive(ids[1]), false);
   planner.setPlan([{ ...keg, tool: 'water' }]);
-  const spring = [...planner.springs];
+  const spring = [...planner.springs()];
   assert.deepEqual(spring.map(p => planner.materialAt(p)), ['SpringWater']);
   planner.unplace(0);
-  assert.equal(planner.springs.size, 0);
+  assert.deepEqual([...planner.springs()], []);
   checkObjects(planner);
 } finally {
   planner.destroy();
@@ -201,7 +201,7 @@ try {
     live.spawnEnemy('slime', [keg.x + dx, keg.y + 0.4, keg.z + dz]);
   }
   live.step();
-  const point = live.devices[0].point;
+  const [point] = live.devices.keys();
   const object = live.view.pointObject[point];
   while (live.tick < ruleStep) live.step();
   state.update(picture, 0);
@@ -258,7 +258,7 @@ const tower = new Session(defs, level, { plan: [{ ...keg, tool: 'ballista' }] })
 try {
   tower.step();
   const center = [0, 0, 0];
-  const [{ head, point }] = tower.devices;
+  const [{ head, point }] = tower.devices.values();
   tower.view.pointPosition(head, center);
   const [x, y, z] = center;
   const range = tower.view.attribute(point, defs.attr.TriggerRadius);

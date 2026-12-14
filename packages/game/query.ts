@@ -8,6 +8,13 @@ export class GameQuery {
   private readonly hit = { body: -1, distance: 0 };
   constructor(private readonly game: Game) {}
 
+  /** 事件与动作使用的世界坐标快照。 */
+  position(point: number) {
+    const v = this.vector;
+    this.game.view.pointPosition(point, v);
+    return { x: v[0]!, y: v[1]!, z: v[2]! };
+  }
+
   /** 同步点坐标和当前所属刚体的线速度，供系统批量刷新派生数据。 */
   motion(point: number, out: { object: number; x: number; y: number; z: number; vx: number; vy: number; vz: number }): void {
     const { view } = this.game, v = this.vector;

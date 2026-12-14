@@ -14,7 +14,7 @@ export interface Picture extends Panel, PartSource {
   readonly pointAlive: ArrayLike<number>;
   readonly burning: ReadonlySet<number>;
   readonly charged: ReadonlySet<number>;
-  readonly springs: ReadonlySet<number>;
+  readonly springs: Iterable<number>;
   readonly placements: readonly Readonly<Placement>[];
   readonly preview: readonly StandIn[];
   changes(): PointUpdates;
