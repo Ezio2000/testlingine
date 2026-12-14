@@ -2,7 +2,8 @@ import { checkedValue, instantiatePrefab } from './runtime.mjs';
 export { instantiatePrefab, overrideBinding } from './runtime.mjs';
 // JSONC 文件共享一个命名空间，目录只组织源码，不决定 ID 和执行顺序。
 import { readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
+import { resolveEntities } from './entities.mjs';
 import { parseTree, findNodeAtLocation, printParseErrorCode } from 'jsonc-parser';
 import { parseFormula, reserved } from './formula.mjs';
 import Ajv from 'ajv';
@@ -27,9 +28,12 @@ export function readProject(directory) {
 function parseFile(file, source) {
   const errors = [];
   const tree = parseTree(source, errors, { allowTrailingComma: true });
-  function fail(node, message) {
+  function location(node) {
     const lines = source.slice(0, node?.offset ?? 0).split('\n');
-    throw new Error(`${file}:${lines.length}:${lines.at(-1).length + 1} ${message}`);
+    return `${file}:${lines.length}:${lines.at(-1).length + 1}`;
+  }
+  function fail(node, message) {
+    throw new Error(location(node) + ' ' + message);
   }
   if (errors.length) fail(errors[0], printParseErrorCode(errors[0].error));
   function decode(node) {
@@ -53,6 +57,7 @@ function parseFile(file, source) {
   }
   function at(...path) {
     const report = message => fail(findNodeAtLocation(tree, path), path.join('.') + ' ' + message);
+    report.location = () => location(findNodeAtLocation(tree, path));
     report.at = (...parts) => at(...path, ...parts);
     return report;
   }
@@ -64,6 +69,12 @@ function parseFile(file, source) {
  * @returns {import('@ningine/core').CompiledProject}
  */
 export function compileProject(files) {
+  return compileContent(files).project;
+}
+
+/** 编译期保留来源和扩展数据，只有 project 进入模拟。 */
+export function compileContent(files) {
+  const entities = new Map(), resources = new Map();
   const sections = ['attributes', 'tags', 'modifiers', 'traits', 'materials', 'prefabs', 'scenes'];
   const tables = Object.fromEntries(sections.map(k => [k, new Map()]));
   const single = new Map();
@@ -71,7 +82,25 @@ export function compileProject(files) {
     const { data, at } = parseFile(file, files[file]);
     for (const key of keys(data)) {
       if (key === '$schema') continue;
-      if (!tables[key]) {
+      if (key === 'entity') {
+        const id = basename(file, '.jsonc');
+        if (!/^[A-Za-z_][A-Za-z0-9_-]*$/.test(id)) at(key)('无效实体名 ' + id);
+        if (entities.has(id)) at(key)('重复实体 ' + id);
+        entities.set(id, { data: data[key], fail: at(key) });
+        continue;
+      }
+      if (key === 'resources') {
+        for (const [group, values] of Object.entries(data[key])) {
+          if (!resources.has(group)) resources.set(group, new Map());
+          for (const [name, value] of Object.entries(values)) {
+            const fail = at(key, group, name);
+            if (resources.get(group).has(name)) fail('重复资源 ' + name);
+            resources.get(group).set(name, { data: value, fail });
+          }
+        }
+        continue;
+      }
+      if (!Object.hasOwn(tables, key)) {
         if (single.has(key)) at(key)('重复定义');
         single.set(key, { data: data[key], fail: at(key) });
         continue;
@@ -143,7 +172,7 @@ export function compileProject(files) {
     }),
   }));
 
-  function bind(data, fail, base) {
+  function bind(data, fail, base, sources) {
     const values = base ? [...base.values] : attributes.map(a => a.default);
     const tagIds = new Set(base?.tags);
     const defaults = new Map();
@@ -162,11 +191,13 @@ export function compileProject(files) {
           fail('特性默认值冲突，请显式指定 ' + k);
         checkNumber(ref('attributes', k, fail), v, fail);
         defaults.set(k, v);
+        if (sources) sources[k] = Object.hasOwn(params, k) ? fail.at('traits', name, k) : trait.fail.at('attributes', k);
       }
     }
     for (const [k, v] of Object.entries({ ...Object.fromEntries(defaults), ...data.attributes })) {
       const def = ref('attributes', k, fail);
       values[def.id] = checkNumber(def, v, fail);
+      if (sources && Object.hasOwn(data.attributes ?? {}, k)) sources[k] = fail.at('attributes', k);
     }
     attach(data, fail);
     return { values, tags: [...tagIds] };
@@ -251,7 +282,8 @@ export function compileProject(files) {
   const styles = (style?.data.styles ?? []).map((s, i) => ({
     condition: condition(s.condition, style.fail.at('styles', i, 'condition')), color: s.color,
   }));
-  return { version: 2, definitions, prefabs, scenes, presentation: { colors, styles } };
+  const project = { version: 2, definitions, prefabs, scenes, presentation: { colors, styles } };
+  return resolveEntities(project, entities, resources, tables, templates, bind);
 }
 
 export function generateTypes({ definitions }) {

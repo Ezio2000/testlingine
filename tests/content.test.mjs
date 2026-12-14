@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
-import { compileProject, generateTypes, instantiatePrefab, overrideBinding, readProject } from '@ningine/compiler';
+import { compileContent, compileProject, generateTypes, instantiatePrefab, overrideBinding, readProject } from '@ningine/compiler';
 import {
   createSim, destroySim, enqueueCommand, hashState, hashToHex, initPhysics,
   loadScene, MODIFIER_APPLIED, OBJECT_SPLIT, POINT_REMOVED, replay, SimulationError, stepPhysics, stepRules, stepSim, viewOf,
@@ -31,6 +31,32 @@ test('演示只含数据，文件顺序不影响编译结果', () => {
     if (!file.isDirectory()) assert.ok(file.name === 'package.json' || file.name.endsWith('.jsonc'));
   }
   assert.deepEqual(compileProject(Object.fromEntries(Object.entries(files).reverse())), project);
+});
+
+test('实体按文件发现，继承字段可追踪，外观与模拟独立', () => {
+  const source = entity => JSON.stringify({ entity });
+  const base = { kind: 'light', abstract: true, body: { prefab: 'Torch', anchor: 'base' },
+    behavior: { components: ['flicker'], controller: 'night' }, appearance: { tint: 'red', size: 2 } };
+  const lamp = { extends: 'base', behavior: { components: [], controller: null }, body: { overrides: { 'head.Temperature': 400 } } };
+  const compile = (entry, extra) => compileContent({ ...files, 'base.jsonc': source(base), 'lights/lamp.jsonc': source(entry), ...extra });
+  const result = compile(lamp);
+  assert.deepEqual(result.entities.map(e => e.id), ['lamp']);
+  const [entity] = result.entities;
+  assert.equal(entity.logic.anchor, 'base');
+  assert.deepEqual(entity.logic.components, []);
+  assert.ok(!('controller' in entity.logic) && !('appearance' in entity.logic));
+  const { origins, prefab } = result.inspect('lamp');
+  assert.match(origins['body.anchor'], /^base.jsonc:1:/);
+  assert.match(prefab.points.head.values.Temperature.from, /lamp.jsonc:1:/);
+  assert.equal(prefab.points.head.values.Temperature.value, 400);
+  const variant = compile({ ...lamp, appearance: { tint: 'blue' } });
+  assert.deepEqual({ ...variant.entities[0].appearance }, { tint: 'blue', size: 2 });
+  assert.deepEqual(variant.project, project);
+  assert.throws(() => compile({ extends: 'missing' }), /lamp.jsonc.*missing/);
+  assert.throws(() => compile(lamp, { 'base.jsonc': source({ extends: 'lamp' }) }), /循环引用/);
+  assert.throws(() => compile(lamp, { 'other/lamp.jsonc': source(lamp) }), /重复实体/);
+  assert.throws(() => compile({ ...lamp, body: { anchor: 'absent' } }), /lamp.*absent/);
+  assert.throws(() => compile({ ...lamp, body: { overrides: { 'head.Unknown': 1 } } }), /lamp.*Unknown/);
 });
 
 test('错误定位到文件和定义，拒绝歧义、无效引用、越界和非法连接', () => {

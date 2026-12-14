@@ -2,6 +2,8 @@
   "type": "object",
   "properties": {
     "$schema": {"type": "string"},
+    "entity": {"$ref": "#/definitions/entity"},
+    "resources": {"type": "object", "additionalProperties": {"type": "object"}},
     "defaultScene": {"$ref": "#/definitions/name"},
     "tags": {"$ref": "#/definitions/names"},
     "attributes": {
@@ -42,6 +44,34 @@
   "definitions": {
     "name": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$"},
     "number": {"type": "number", "minimum": -3.4028234663852886e+38, "maximum": 3.4028234663852886e+38},
+    "entity": {
+      "type": "object",
+      "properties": {
+        "extends": {"$ref": "#/definitions/name"},
+        "abstract": {"type": "boolean"},
+        "kind": {"$ref": "#/definitions/name"},
+        "order": {"type": "integer"},
+        "body": {
+          "type": "object",
+          "properties": {
+            "prefab": {"$ref": "#/definitions/name"},
+            "anchor": {"$ref": "#/definitions/name"},
+            "overrides": {"type": ["object", "null"], "additionalProperties": {"$ref": "#/definitions/number"}}
+          }
+        },
+        "behavior": {
+          "type": "object",
+          "properties": {
+            "components": {"$ref": "#/definitions/names"},
+            "controller": {"anyOf": [{"$ref": "#/definitions/name"}, {"type": "null"}]}
+          }
+        },
+        "gameplay": {"type": "object"},
+        "appearance": {"anyOf": [{"type": "object"}, {"$ref": "#/definitions/name"}]},
+        "feedback": {"type": "object"}
+      },
+      "additionalProperties": false
+    },
     "vec": {"type": "array", "items": {"$ref": "#/definitions/number"}, "minItems": 3, "maxItems": 3},
     "quat": {"type": "array", "items": {"$ref": "#/definitions/number"}, "minItems": 4, "maxItems": 4},
     "names": {"type": "array", "items": {"$ref": "#/definitions/name"}, "uniqueItems": true},
