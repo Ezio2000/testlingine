@@ -5,7 +5,7 @@ import {
   RawShaderMaterial, RepeatWrapping, Scene, SRGBColorSpace, WebGLArrayRenderTarget, type WebGLRenderer,
 } from 'three';
 import type { Layer, Recipe } from '../levels/themes';
-import { NOISE } from './glsl';
+import { NOISE } from '@ningine/renderer-three';
 
 const RECIPES: Recipe[] = [
   'grass', 'drygrass', 'moss', 'sand', 'snow', 'cobble', 'ash', 'dirt', 'rock', 'sandstone', 'basalt', 'marble',

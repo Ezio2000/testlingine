@@ -1,3 +1,4 @@
+import type { StageTheme } from '@ningine/renderer-three';
 // 十个世界的视觉主题：天空、光照、雾、调色、天气、水色、贴图配方与配色。
 // 贴图由 GPU 按配方程序化生成（见 render/texgen.ts），同一配方在不同主题下换色。
 
@@ -11,20 +12,9 @@ export type Recipe =
 /** 一个贴图层：配方 + 三个颜色参数（深、中、亮）+ 一个变化参数 */
 export interface Layer { recipe: Recipe; colors: [string, string, string]; param?: number }
 
-export interface Theme {
+export interface Theme extends StageTheme {
   name: ThemeName;
-  /** 天空：天顶、中段、地平线 */
-  sky: [string, string, string];
-  fog: { color: string; density: number };
-  sun: { color: string; intensity: number; elevation: number; azimuth: number };
-  hemi: { sky: string; ground: string; intensity: number };
-  exposure: number;
-  bloom: { strength: number; radius: number; threshold: number };
-  grade: { saturation: number; contrast: number; vignette: number; tint: string; lift: number };
   weather: Weather;
-  /** 夜景：点光源与自发光更重要 */
-  night?: boolean;
-  stars?: boolean;
   aurora?: boolean;
   /** 云海在脚下（空岛、星巅） */
   cloudSea?: string;
@@ -36,8 +26,6 @@ export interface Theme {
   foliage: { a: string; b: string; style: 'round' | 'pine' | 'sakura' | 'autumn' | 'mushroom' | 'crystal' };
   /** 立体沙盘四周的剖面底色 */
   slab: string;
-  /** 屏幕空间背景渐变：上、下 */
-  backdrop: [string, string];
   /** 环境音色基调（Hz）与情绪 */
   music: { root: number; mode: 'major' | 'minor' | 'dorian' | 'lydian' | 'phrygian'; pace: number };
 }

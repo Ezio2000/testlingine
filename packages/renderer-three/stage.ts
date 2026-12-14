@@ -9,7 +9,20 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
-import type { Theme } from '../levels/themes';
+
+export interface StageTheme {
+  /** 天空：天顶、中段、地平线 */
+  sky: [string, string, string];
+  fog: { color: string; density: number };
+  sun: { color: string; intensity: number; elevation: number; azimuth: number };
+  hemi: { sky: string; ground: string; intensity: number };
+  exposure: number;
+  bloom: { strength: number; radius: number; threshold: number };
+  grade: { saturation: number; contrast: number; vignette: number; tint: string; lift: number };
+  night?: boolean;
+  stars?: boolean;
+  backdrop: [string, string];
+}
 
 export type Quality = 'low' | 'medium' | 'high';
 
@@ -121,6 +134,7 @@ export class Stage {
   readonly renderer: WebGLRenderer;
   readonly scene = new Scene();
   readonly camera = new PerspectiveCamera(30, 1, 0.5, 400);
+  readonly sunDirection = new Vector3();
   readonly sun = new DirectionalLight(0xffffff, 3);
   readonly hemi = new HemisphereLight(0xffffff, 0x444444, 1);
   readonly sky: Mesh<SphereGeometry, ShaderMaterial>;
@@ -137,7 +151,7 @@ export class Stage {
   private fogSpan = 30;
   private fogReach = 2.8;
   private tiltValue = 0.55;
-  /** 移轴模糊强度：布置时为 0（要看清每一格），观战时轻微 */
+  /** 移轴模糊强度，低画质时固定关闭 */
   get tilt(): number { return this.tiltValue; }
   set tilt(v: number) { this.tiltValue = v; this.final.uniforms.uTilt!.value = this.quality === 'low' ? 0 : v; }
 
@@ -184,7 +198,7 @@ export class Stage {
     this.composer.addPass(this.final);
   }
 
-  setTheme(theme: Theme, center: Vector3, span: number): void {
+  setTheme(theme: StageTheme, center: Vector3, span: number): void {
     const s = this.sky.material.uniforms;
     (s.uTop!.value as Color).set(theme.sky[0]);
     (s.uMid!.value as Color).set(theme.sky[1]);
@@ -196,7 +210,7 @@ export class Stage {
     (b.uGlow!.value as Color).set(theme.sun.color);
     b.uStars!.value = theme.stars ? 1 : 0;
     const el = theme.sun.elevation * Math.PI / 180, az = theme.sun.azimuth * Math.PI / 180;
-    const dir = new Vector3(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az));
+    const dir = this.sunDirection.set(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az));
     (s.uSunDir!.value as Vector3).copy(dir);
     (s.uSunColor!.value as Color).set(theme.sun.color);
     this.sun.color.set(theme.sun.color);
@@ -295,6 +309,13 @@ export class Stage {
   dispose(): void {
     this.envTarget?.dispose();
     this.pmrem.dispose();
+    for (const mesh of [this.sky, this.back]) {
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+    }
+    this.sun.dispose();
+    for (const pass of this.composer.passes) pass.dispose();
+    if (this.quality === 'low') this.bloom.dispose();
     this.composer.dispose();
     this.renderer.dispose();
   }

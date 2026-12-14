@@ -4,11 +4,10 @@ import {
   type Scene, type Texture, Vector3,
 } from 'three';
 import type { Session } from '../game/session';
-import { interpolate } from './transform';
 import { TRANSFORM_STRIDE, type ShapeDesc } from '@ningine/core';
 import type { Theme } from '../levels/themes';
 import type { BuiltLevel } from '../levels/types';
-import { NOISE, TRIPLANAR } from './glsl';
+import { interpolate, NOISE, TRIPLANAR } from '@ningine/renderer-three';
 import * as S from './shapes';
 import { STATE_GLSL } from './state';
 import type { TextureSet } from './texgen';
@@ -329,7 +328,7 @@ export class Things {
       if (!pts.length) continue;
       const p0 = pts[0]!;
       if (p0 < this.terrainPoints.length && this.terrainPoints[p0]) continue;
-      interpolate(session, o, this.v, this.q);
+      interpolate(session.driver, session.alpha, o, this.v, this.q);
       this.o.compose(this.v, this.q, this.s.set(1, 1, 1));
       for (const p of pts) {
         let batch = this.kindOf[p];

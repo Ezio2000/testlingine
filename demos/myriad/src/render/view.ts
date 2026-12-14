@@ -5,7 +5,7 @@ import type { GameEvent, Session } from '../game/session';
 import { waveRifts } from '../game/waves';
 import type { EnemyKind } from '../levels/types';
 import { THEMES, type Layer, type Theme } from '../levels/themes';
-import { CameraRig } from './camera';
+import { CameraRig, type Stage } from '@ningine/renderer-three';
 import { Creatures } from './creatures';
 import { DecorView } from './decor';
 import { Fx, P } from './fx';
@@ -13,7 +13,6 @@ import { Grass } from './grass';
 import { HeartView, RiftsView } from './heart';
 import { Liquids } from './liquids';
 import { Overlay } from './overlay';
-import type { Stage } from './stage';
 import { StateTexture } from './state';
 import { Terrain } from './terrain';
 import { generateTextures, type TextureSet } from './texgen';
@@ -107,13 +106,12 @@ export class GameView {
     for (const s of level.surfaces) { minY = Math.min(minY, s.y); maxY = Math.max(maxY, s.y); }
     const center = new Vector3(level.width / 2, (minY + maxY) / 2, level.depth / 2);
     stage.setTheme(theme, center, Math.max(level.width, level.depth));
-    const el = theme.sun.elevation * Math.PI / 180, az = theme.sun.azimuth * Math.PI / 180;
-    this.sunDir = new Vector3(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az));
+    this.sunDir = stage.sunDirection;
     const scene = stage.scene;
     this.terrain = new Terrain(level, this.textures, theme, scene, {
       ...this.shared, uGlow: { value: new Color(theme.night ? '#7ad8ff' : '#ff7a2a') },
       uBed: { value: new Color(theme.water.deep).lerp(new Color('#ffffff'), 0.35) },
-    } as never);
+    });
     this.terrain.bind(session.view);
     this.things = new Things(scene, level, theme, this.textures, this.shared);
     this.liquids = new Liquids(level, theme, scene, this.shared.uState, this.shared.uTime, this.sunDir);

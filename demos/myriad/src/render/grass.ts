@@ -4,7 +4,7 @@ import {
   MeshStandardMaterial, Quaternion, type Scene, type Texture, Vector3,
 } from 'three';
 import type { Session } from '../game/session';
-import { NOISE } from './glsl';
+import { NOISE } from '@ningine/renderer-three';
 import { STATE_GLSL } from './state';
 
 function tuftGeometry(): BufferGeometry {

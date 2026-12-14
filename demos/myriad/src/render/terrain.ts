@@ -6,7 +6,7 @@ import {
 import type { SimView } from '@ningine/core';
 import type { BuiltLevel, Column } from '../levels/types';
 import type { Theme } from '../levels/themes';
-import { NOISE, TRIPLANAR } from './glsl';
+import { NOISE, TRIPLANAR } from '@ningine/renderer-three';
 import { STATE_GLSL } from './state';
 import type { TextureSet } from './texgen';
 

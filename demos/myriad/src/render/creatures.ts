@@ -6,11 +6,10 @@ import {
   type Scene, SphereGeometry, type Texture, TorusGeometry, Vector3, type BufferGeometry as BG,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { interpolate } from './transform';
 import type { Foe, Session } from '../game/session';
 import { KINDS } from '../game/kinds';
 import type { EnemyKind } from '../levels/types';
-import { NOISE } from './glsl';
+import { interpolate, NOISE } from '@ningine/renderer-three';
 import { STATE_GLSL } from './state';
 
 /** 部件：0 身体 1 发光眼 2 翅膀 3 发光部件 4 凝胶 */
@@ -288,7 +287,7 @@ export class Creatures {
       const h = this.herd(foe.kind);
       if (h.count >= h.pts.count) continue;
       const roll = foe.info.gait === 'roll';
-      interpolate(session, foe.object, this.v, roll ? this.q : undefined);
+      interpolate(session.driver, session.alpha, foe.object, this.v, roll ? this.q : undefined);
       if (!roll) this.q.setFromAxisAngle(this.up, foe.yaw);
       const shape = view.pointShape(foe.core);
       const radius = shape.kind === 'sphere' ? shape.radius : session.foeRadius(foe.kind);

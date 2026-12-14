@@ -5,7 +5,7 @@ import {
 } from 'three';
 import type { Theme } from '../levels/themes';
 import type { BuiltLevel, LiquidTile } from '../levels/types';
-import { NOISE } from './glsl';
+import { NOISE } from '@ningine/renderer-three';
 import { STATE_GLSL } from './state';
 
 const VERT = /* glsl */ `

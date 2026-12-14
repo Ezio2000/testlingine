@@ -11,7 +11,7 @@ import { buildLevel, LEVELS } from './levels';
 import { SOLUTIONS } from './levels/solutions';
 import type { ToolId } from './levels/types';
 import { THEMES } from './levels/themes';
-import { detectQuality, type Quality, Stage } from './render/stage';
+import { detectQuality, type Quality, Stage } from '@ningine/renderer-three';
 import { P } from './render/fx';
 import { GameView } from './render/view';
 import { Sound } from './ui/audio';

@@ -6,7 +6,7 @@ import {
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Theme } from '../levels/themes';
 import type { BuiltLevel, Decor } from '../levels/types';
-import { NOISE } from './glsl';
+import { NOISE } from '@ningine/renderer-three';
 import * as S from './shapes';
 
 function cloudGeometry(): IcosahedronGeometry {
