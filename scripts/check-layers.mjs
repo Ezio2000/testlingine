@@ -15,13 +15,17 @@ const allowed = {
   'renderer-three': [
     '@ningine/game', 'three',
     'three/examples/jsm/utils/BufferGeometryUtils.js', 'three/examples/jsm/geometries/RoundedBoxGeometry.js',
-    ...['EffectComposer', 'RenderPass', 'UnrealBloomPass', 'OutputPass', 'ShaderPass']
+    ...['EffectComposer', 'RenderPass']
       .map(name => `three/examples/jsm/postprocessing/${name}.js`),
   ],
   'renderer-webgl': ['@ningine/core', '@ningine/player', 'ogl'],
   browser: ['@ningine/player', '@ningine/renderer-webgl'],
+  presets: [
+    '@ningine/renderer-three', '@ningine/browser/audio', '@ningine/game', 'three',
+    'three/examples/jsm/utils/BufferGeometryUtils.js',
+    ...['UnrealBloomPass', 'OutputPass', 'ShaderPass'].map(name => `three/examples/jsm/postprocessing/${name}.js`),
+  ],
 };
-allowed.presets = [...allowed['renderer-three'], '@ningine/renderer-three', '@ningine/browser/audio'];
 
 const ALLOWED_MATH = ['sqrt', 'abs', 'min', 'max', 'floor', 'fround', 'imul'];
 const BANNED_GLOBALS = ['Date', 'performance', 'setTimeout', 'setInterval', 'requestAnimationFrame', 'queueMicrotask'];
@@ -72,7 +76,7 @@ function strip(source, blankStrings) {
 function listFiles(dir) {
   const files = [];
   for (const name of readdirSync(dir).sort()) {
-    if (name === "node_modules") continue;
+    if (name === 'node_modules') continue;
     const path = join(dir, name);
     if (statSync(path).isDirectory()) files.push(...listFiles(path));
     else if (/\.(ts|tsx|mts|js|mjs)$/.test(name)) files.push(path);
@@ -107,6 +111,21 @@ function findImports(code) {
 }
 
 const violations = [];
+const layerRoot = layer => layer === 'presets' ? presets : join(srcRoot, layer);
+for (const [layer, imports] of Object.entries(allowed)) {
+  const file = join(layerRoot(layer), 'package.json');
+  const manifest = JSON.parse(readFileSync(file, 'utf8'));
+  for (const field of ['dependencies', 'optionalDependencies', 'peerDependencies', 'devDependencies']) {
+    for (const [name, version] of Object.entries(manifest[field] ?? {})) {
+      if (name.startsWith('@ningine/') && !imports.some(spec => spec === name || spec.startsWith(name + '/'))) {
+        violations.push(`${relative(root, file)}  不允许的包依赖 ${name}`);
+      }
+      if (/^(file:|link:|npm:@ningine\/|\.\.?\/)/.test(version)) {
+        violations.push(`${relative(root, file)}  禁止通过路径或别名跨包引用 ${name}`);
+      }
+    }
+  }
+}
 const files = [...listFiles(srcRoot), ...listFiles(presets)];
 for (const file of files) {
   const path = posix(relative(root, file));
@@ -116,7 +135,7 @@ for (const file of files) {
   const source = readFileSync(file, 'utf8');
   for (const { specifier, typeOnly, line } of findImports(strip(source, false))) {
     if (specifier.startsWith('.')) {
-      const base = layer === 'presets' ? presets : join(srcRoot, layer);
+      const base = layerRoot(layer);
       const target = posix(relative(base, resolve(dirname(file), specifier)));
       if (target === '..' || target.startsWith('../')) report(line, '禁止跨包相对路径 ' + specifier);
     } else if (specifier.startsWith('@dimforge/rapier3d-deterministic')) {

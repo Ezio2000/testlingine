@@ -27,7 +27,7 @@ jobs:
         run: uname -sm && test "$(uname -m)" = "x86_64"
       - run: npm ci
       - run: npm test
-      - run: npm run build:navigation && npm run build:renderer-three
+      - run: npm run build:navigation && npm run build:renderer-three && npm run build:presets
       - run: npm ci --prefix demos/myriad/vendor
       - run: npm run test:myriad
 
