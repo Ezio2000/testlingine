@@ -269,8 +269,13 @@ export function registerRule(sim: Sim, rule: Rule): void {
   sim.rules.push(rule);
 }
 
+// 核心不引入 DOM 类型，只声明各运行环境共有的结构化克隆。
+declare function structuredClone<T>(value: T): T;
+
 /** 实时输入和回放共用入队校验。目标是否存活由下一物理步按执行顺序判断。 */
 export function enqueueCommand(sim: Sim, command: Command): void {
+  // 队列和日志共用快照，调用方可在入队后复用描述和初速度。
+  command = command.type === 'spawn' ? structuredClone(command) : { ...command };
   switch (command.type) {
     case 'impulse': {
       if (!Number.isSafeInteger(command.object)) throw new Error('无效 impulse.object');

@@ -1,6 +1,6 @@
 // 非地形部位点的实例化绘制。外观由材料（与关卡给出的提示）决定，状态从状态纹理读取。
 import type { BufferGeometry, Scene } from 'three';
-import type { Theme } from './themes';
+import { textureLayer, type Theme } from './themes';
 import type { Picture, Scenery } from '../picture';
 import { crown as treeCrown } from '@ningine/presets/geometry';
 import type { TextureSet } from '@ningine/renderer-three';
@@ -52,7 +52,7 @@ export class Things extends SurfaceMeshes {
   constructor(scene: Scene, private level: Scenery, theme: Theme, textures: TextureSet, shared: AtlasUniforms) {
     super(scene, shared, name => {
       const spec = model(name, theme);
-      const layer = textures.index.get(spec.layer ?? name) ?? textures.index.get('Stone') ?? 0;
+      const layer = textureLayer(textures, spec.layer ?? name);
       return { ...spec, layer, mode: finishes.indexOf(spec.finish ?? 'plain'), motion: motions.indexOf(spec.motion ?? 'still') };
     }, effects);
   }

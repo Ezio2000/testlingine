@@ -58,7 +58,7 @@ export class Nav extends Navigation<Support> {
         const h = s.kind === 'sphere' ? s.radius : s.hy;
         if (r < 0.2) continue;
         v.pointPosition(pt, p);
-        const weight = v.attribute(pt, this.defs.attr.Avoidance) ?? 0;
+        const weight = v.attribute(pt, this.defs.attr.Avoidance)!;
         this.addObstacle(p[0]! - r, p[0]! + r, p[2]! - r, p[2]! + r, p[1]! - h, p[1]! + h, weight);
       }
     }
@@ -82,7 +82,7 @@ export class Nav extends Navigation<Support> {
       if (node.liquid === 'lava' && view.hasTag(p, T.Lava)) c += view.attribute(p, A.LavaCost)!;
       if (node.liquid === 'shallow') c += view.hasTag(p, T.Frozen) ? 0 : view.attribute(p, A.ShallowCost)!;
       if (view.hasTag(p, T.Burning)) c += view.attribute(p, A.BurnCost)!;
-      if ((view.attribute(p, A.Charge) ?? 0) > 20) c += view.attribute(p, A.ChargeCost)!;
+      if (view.attribute(p, A.Charge)! > 20) c += view.attribute(p, A.ChargeCost)!;
       const temp = view.attribute(p, A.Temperature)!;
       if (temp > 200 && node.liquid !== 'lava') c += view.attribute(p, A.HeatCost)!;
       if (w > 0) {

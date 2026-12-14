@@ -1,13 +1,14 @@
 import type { Scene } from 'three';
 import { ColumnTerrain, type TerrainCell, type TerrainUniforms } from '@ningine/presets/terrain';
 import type { TextureSet } from '@ningine/renderer-three';
+import { textureLayer } from './themes';
 import type { Scenery } from '../picture';
 
 // 材料层、地表与河床归关卡定义，网格、倒角、遮蔽及分块重建由渲染器处理。
 export class Terrain extends ColumnTerrain {
   constructor(level: Scenery, textures: TextureSet, scene: Scene, uniforms: TerrainUniforms) {
     const { width, depth } = level;
-    const layer = (name: string) => textures.index.get(name) ?? textures.index.get('Bedrock') ?? 0;
+    const layer = (name: string) => textureLayer(textures, name);
     const cells = level.columns.map<TerrainCell | null>(c => c && ({
       top: c.top, bottom: c.bottom, side: layer(c.base), cap: c.cap ? layer(c.cap) : -1,
       basePoint: c.basePoint, capPoint: c.cap ? c.capPoint : -1,

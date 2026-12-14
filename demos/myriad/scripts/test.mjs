@@ -19,6 +19,7 @@ const { wasm, module: api } = await buildHeadless('session', {
     export { Creatures } from './render/creatures';
     export { present } from './present';
     export { TOOL_ORDER } from './catalog';
+    export { THEMES } from './render/themes';
     export { Terrain } from './render/terrain';
     export { initPhysics, PHYSICS_STEPS_PER_RULE_STEP } from '@ningine/core';
     export { Defs } from './core/defs';
@@ -345,7 +346,11 @@ try {
 console.log('心核吞噬与击杀边界通过');
 
 // 同关换局时，恢复上一局已经移除的地形柱。
-const terrain = new Terrain(level, { index: new Map() }, new Scene(), {});
+function terrainFor(level) {
+  const index = new Map(Object.keys(api.THEMES[level.spec.id].layers).map((name, i) => [name, i]));
+  return new Terrain(level, { index }, new Scene(), {});
+}
+const terrain = terrainFor(level);
 const fresh = new Session(defs, level);
 const damaged = new Session(defs, level);
 try {
@@ -395,7 +400,9 @@ for (const name of ['Tree', 'Pine']) {
   for (let i = 1; i < parts.length; i++) assert.ok(parts[i][0] >= parts[i - 1][1] - 1e-6, name);
 }
 for (const spec of LEVELS) {
-  const trees = buildLevel(defs, spec).scene.objects.filter(o => o.points.some(p => defs.materialName(p.material) === 'Root'));
+  const built = buildLevel(defs, spec);
+  terrainFor(built).dispose();
+  const trees = built.scene.objects.filter(o => o.points.some(p => defs.materialName(p.material) === 'Root'));
   const crown = o => Math.max(...o.points.map(({ shape }) => shape.radius ?? 0));
   trees.forEach((a, i) => {
     for (const b of trees.slice(i + 1)) {

@@ -1,3 +1,4 @@
+import type { TextureSet } from '@ningine/renderer-three';
 import type { TextureLayer } from '@ningine/presets/materials';
 import type { Recipe } from './texgen';
 import type scales from '../content/scales.json';
@@ -11,6 +12,12 @@ import type { StageTheme } from '@ningine/presets/lighting';
 
 /** 一个贴图层：配方 + 三个颜色参数（深、中、亮）+ 一个变化参数 */
 export type Layer = TextureLayer<Recipe>;
+
+export function textureLayer(textures: TextureSet, name: string): number {
+  const layer = textures.index.get(name);
+  if (layer === undefined) throw new Error('缺少贴图层：' + name);
+  return layer;
+}
 
 export interface Theme extends StageTheme {
   weather: keyof typeof weather;

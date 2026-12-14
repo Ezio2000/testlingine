@@ -79,9 +79,9 @@ export function present(s: Session): Picture {
       d[o] = Math.max(0, Math.min(255, (temp - 140) / 700 * 255));
       d[o + 1] = burning ? 255 : 0;
       d[o + 2] = v.hasTag(p, T.Charred) ? 255 : 0;
-      d[o + 3] = Math.min(255, (v.attribute(p, A.Wet) ?? 0) * 255);
+      d[o + 3] = Math.min(255, v.attribute(p, A.Wet)! * 255);
       d[o + 4] = frozen ? 255 : Math.max(0, Math.min(200, (4 - temp) / 26 * 200));
-      const charge = v.attribute(p, A.Charge) ?? 0;
+      const charge = v.attribute(p, A.Charge)!;
       d[o + 5] = Math.min(255, charge / 90 * 255);
       d[o + 7] = 255;
     },

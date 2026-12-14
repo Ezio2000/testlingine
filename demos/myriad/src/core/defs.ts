@@ -24,8 +24,9 @@ export class Defs extends Project<AttrName, TagName> {
     this.tools = new EntityCatalog(this, TOOLS, devices, extra.tools);
     this.enemies = new EntityCatalog(this, KINDS, enemies, extra.enemies);
     if (this.initialValue('Heart', 'heart', 'Health') === null) throw new Error('心核缺少 Health');
-    if (this.defaultValue('Temperature') === null) throw new Error('Temperature 缺少默认值');
-    this.attributeId('Charge');
+    for (const name of ['Temperature', 'Charge', 'Wet', 'Humidity', 'Avoidance'] as const) {
+      if (this.defaultValue(name) === null) throw new Error(name + ' 缺少默认值');
+    }
     for (const name of ['Burning', 'Enemy'] as const) this.tagId(name);
   }
 
@@ -44,8 +45,8 @@ export class Defs extends Project<AttrName, TagName> {
       const dry = (['Burning', 'HeatSource', 'Lava', 'Cataclysm', 'ColdSource', 'Splash'] as const)
         .some(t => tags.includes(this.tag[t]));
       if (!dry) {
-        attrs.Humidity = Math.max(values[this.attr.Humidity] ?? 0, humidity);
-        attrs.Wet = Math.max(values[this.attr.Wet] ?? 0, humidity * 0.9);
+        attrs.Humidity = Math.max(values[this.attr.Humidity]!, humidity);
+        attrs.Wet = Math.max(values[this.attr.Wet]!, humidity * 0.9);
       }
     }
     return { attributes: { ...attrs, ...over.attrs }, addTags: over.addTags };

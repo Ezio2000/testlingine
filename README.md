@@ -179,7 +179,7 @@ npm run build:presets
 - `createSim` 的 `onTagChange(point, id, present)` 在规律步移除和拆分后通知存活点的最终标签变化，包含更换材料，每点每标签至多一次。初始标签可在场景加载或生成后从视图读取。
 - 可向 createSim 传入 `onShapeReady(point, read)` 和 `onAttributeChange(point, id, value)`。创建或拆分重建碰撞体时用 `read(id)` 初始化，之后只在规律步末通知最终生效值变化，每点每属性至多一次。当前 Friction 示例没有绑定 Rapier 摩擦。
 - 连续三维坐标，Y 轴向上。每个物体是一个刚体，每个部位点是一个碰撞形状。盒子参数为半边长，旋转用单位四元数。连接是逻辑关系，不要求形状接触。
-- 外部用 enqueueCommand 发送 impulse、spawn、setAttribute 或 remove。实时命令和回放在入队时校验，物体和点编号须为安全整数，冲量、作用点、初速度和属性值须能表示为有限的 Float32。无效命令同步抛错，不入队也不写入日志。每个物理步先按队列顺序执行命令，再执行物理。到达规律步后运行已注册的原生规律和数据 Modifier。原生规律主要供测试夹具使用，立即写入。数据规律延迟提交。
+- 外部用 enqueueCommand 发送 impulse、spawn、setAttribute 或 remove。实时命令和回放在入队时保存快照并校验，调用方随后可复用物体描述和初速度数组。物体和点编号须为安全整数，冲量、作用点、初速度和属性值须能表示为有限的 Float32。无效命令同步抛错，不入队也不写入日志。每个物理步先按队列顺序执行命令，再执行物理。到达规律步后运行已注册的原生规律和数据 Modifier。原生规律主要供测试夹具使用，立即写入。数据规律延迟提交。
 - 同批点按编号排序去重移除，再按物体编号处理消失与拆分。保留最小点编号的一块沿用原物体，其余按最小点编号分配新物体，角速度不变，线速度按新重心换算。点和物体编号不回收。事件顺序为 POINT_REMOVED、OBJECT_REMOVED、OBJECT_SPLIT。
 - 命令日志可 JSON 往返。replay 在第一步之前检查场景名、初始状态、模拟定义及执行版本指纹、Rapier 版本。颜色和取景框不参与校验。使用原生规律时需自行按同一顺序注册。执行指纹包含 StrictMath 版本，0.1 日志不能直接回放。
 - 构建时 esbuild 用转发模块替换 Rapier 的 WASM 导入，运行平台提供 performance.now 和 WebAssembly。升级 Rapier 时要复核胶水模块与确定性结果。

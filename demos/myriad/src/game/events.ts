@@ -93,7 +93,7 @@ export class GameEvents {
         foe.hp = hp;
         foe.pose.speed = v.attribute(p, A.Speed)!;
       }
-      const charged = alive && (v.attribute(p, A.Charge) ?? 0) > 30;
+      const charged = alive && v.attribute(p, A.Charge)! > 30;
       if (charged) this.charged.add(p);
       else this.charged.delete(p);
       if (alive && v.hasTag(p, T.Burning)) {
