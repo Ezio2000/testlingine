@@ -45,6 +45,22 @@ test('错误定位到文件和定义，拒绝歧义、无效引用、越界和�
   ]) assert.throws(() => compileProject({ ...files, 'z.jsonc': fragment }), /z.jsonc:1:\d+/);
 });
 
+test('预制体可以跨文件继承部位和连接，按最终名称解析前向引用', () => {
+  const point = { material: 'Wood', position: [0, 2, 0], shape: { kind: 'sphere', radius: 0.12 } };
+  const compile = prefabs => compileProject({ ...files, 'variant.jsonc': JSON.stringify({ prefabs }) });
+  const cap = { extends: 'Torch', points: { head: point } };
+  const lit = { extends: 'TorchCap', points: { decoration: point }, connections: [['decoration', 'head']] };
+  const { Torch, Decorated } = compile({ Decorated: lit, TorchCap: cap }).prefabs;
+  assert.equal(Decorated.fixed, true);
+  assert.equal(Decorated.points.length, Torch.points.length + 1);
+  assert.notEqual(Torch.points[Torch.parts.head].shape.radius, point.shape.radius);
+  assert.equal(Decorated.points[Decorated.parts.head].shape.radius, point.shape.radius);
+  assert.deepEqual(Decorated.connections, [['head', 'handle'], ['handle', 'base'], ['decoration', 'head']]
+    .map(edge => edge.map(name => Decorated.parts[name])));
+  assert.throws(() => compile({ Unknown: lit }), /variant.jsonc.*extends.*TorchCap/);
+  assert.throws(() => compile({ A: { ...cap, extends: 'B' }, B: { ...cap, extends: 'A' } }), /循环引用/);
+});
+
 // 与演示无关的信号传递。全部行为由数据描述，验证同一步条件与右值均读取旧状态。
 function circuit() {
   const point = { material: 'Metal', shape: { kind: 'sphere', radius: 0.1 }, position: [0, 0, 0] };

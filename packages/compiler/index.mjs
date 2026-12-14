@@ -182,7 +182,25 @@ export function compileProject(files) {
     if (Math.abs(Math.hypot(...q) - 1) > 1e-5) fail('旋转必须为单位四元数');
     return { rotation: q };
   }
-  const prefabs = Object.fromEntries(ordered.prefabs.map(({ name, data, fail }) => {
+  // 复用基础预制体的命名部位和连接。覆盖时整体替换同名部位，编号在展开后统一分配。
+  const templates = new Map(), resolving = new Set();
+  function template({ name, data, fail }) {
+    if (templates.has(name)) return templates.get(name);
+    const path = fail.at('extends');
+    if (resolving.has(data.extends)) path('预制体循环引用 ' + [...resolving, data.extends].join(' → '));
+    resolving.add(name);
+    const base = data.extends && template(ref('prefabs', data.extends, path));
+    const result = base ? {
+      fixed: data.fixed ?? base.fixed,
+      points: { ...base.points, ...data.points },
+      connections: [...(base.connections ?? []), ...(data.connections ?? [])],
+    } : data;
+    resolving.delete(name);
+    templates.set(name, result);
+    return result;
+  }
+  const prefabs = Object.fromEntries(ordered.prefabs.map(entry => {
+    const { name, fail } = entry, data = template(entry);
     const names = keys(data.points);
     const ids = new Map(names.map((n, i) => [n, i]));
     const points = names.map(key => {

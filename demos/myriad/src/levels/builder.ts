@@ -2,7 +2,7 @@
 // 先构造地形，再向 SceneBuilder 追加结构，按返回的编号登记元数据。
 import type { ObjectDesc, PointDesc, Vec3 } from '@ningine/core';
 import type { Defs, Overrides } from '../core/defs';
-import { Rng, fbm2, blockGrid, panel, eachPartBounds, quatY, SceneBuilder } from '@ningine/game';
+import { Rng, fbm2, panel, eachPartBounds, quatY, SceneBuilder } from '@ningine/game';
 import type {
   BaseMaterial, Blocker, BuiltLevel, CapMaterial, Column, Decor, LevelSpec, LiquidTile, Surface,
 } from './types';
@@ -11,7 +11,7 @@ import layouts from '../content/layouts.json';
 type Cell = [x: number, z: number];
 type Span = [x0: number, z0: number, x1: number, z1: number];
 type Site = { prefab: string; locations: [...Cell, number?][]; ground?: Cell } | { trees: Cell[] }
-  | { arch: [...Cell, number, number] } | { pagoda: [...Cell, number] } | { bridge: [...Span, number] }
+  | { bridge: [...Span, number] }
   | { slab: [...Span, number, string, number] } | { pillars: [...Cell, number, number, number][] }
   | { platform: [...Span, number, number] } | { floater: [...Span, number] };
 export interface Layout {
@@ -152,16 +152,6 @@ export class LevelBuilder {
     this.add({ position: [this.cx(x0), y - t, this.cx(z0)], ...(fixed === null ? {} : { fixed }), ...board }, { surfaces: true });
   }
 
-  /** 石拱的立柱和横梁是同一个可破坏刚体。 */
-  arch(x: number, z: number, span: number, height: number): void {
-    const cells: Vec3[] = [];
-    for (let i = 0; i < span; i++) {
-      for (let j = i === 0 || i === span - 1 ? 0 : height - 1; j < height; j++) cells.push([0, j, i]);
-    }
-    const body = blockGrid(cells, [0.495, 0.495, 0.495], this.part('Sandrock'));
-    this.add({ position: [x + 0.5, 0.5, z + 0.5], fixed: false, ...body });
-  }
-
   /** 浮空平台：一块动态石板压在一两块浮空石上。浮空石碎了，平台连同上面的东西一起坠落。 */
   floater(x0: number, z0: number, x1: number, z1: number, top: number): void {
     const t = 0.25;
@@ -181,43 +171,11 @@ export class LevelBuilder {
     this.slab(x0, z0, x1, z1, top, 'Plank', t, false);
   }
 
-  /** 宝塔：每层四根柱子、一层楼板、一圈屋檐，全部连成一个动态物体，烧掉底层的柱子就会整体塌落。 */
-  pagoda(x: number, z: number, tiers: number): void {
-    const ground = this.column(x, z)?.top ?? 0;
-    const points: PointDesc[] = [];
-    const conn: [number, number][] = [];
-    let below: number | undefined;
-    let y = 0;
-    for (let k = 0; k < tiers; k++) {
-      const w = 1.25 - k * 0.22, h = 0.85;
-      const posts: number[] = [];
-      for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
-        posts.push(points.length);
-        points.push(this.part('Beam')({ kind: 'box', hx: 0.09, hy: h / 2, hz: 0.09 }, [sx * (w - 0.2), y + h / 2, sz * (w - 0.2)]));
-      }
-      const floor = points.length;
-      points.push(this.part('Plank')({ kind: 'box', hx: w, hy: 0.08, hz: w }, [0, y + h + 0.08, 0]));
-      const roof = points.length;
-      points.push(this.part('Roof')({ kind: 'box', hx: w + 0.32, hy: 0.1, hz: w + 0.32 }, [0, y + h + 0.26, 0]));
-      for (const p of posts) conn.push([p, floor]);
-      conn.push([floor, roof]);
-      if (below !== undefined) for (const p of posts) conn.push([p, below]);
-      below = roof;
-      y += h + 0.36;
-    }
-    const spire = points.length;
-    points.push(this.part('Roof')({ kind: 'box', hx: 0.08, hy: 0.4, hz: 0.08 }, [0, y + 0.3, 0]));
-    conn.push([spire, below!]);
-    this.add({ position: [this.cx(x), ground, this.cx(z)], points, connections: conn });
-  }
-
   /** 结构先于程序化植被生成。静态物件在地形完成后，按声明顺序装配。 */
   landmarks(sites = this.layout.structures ?? []): void {
     for (const site of sites) {
       if ('trees' in site) for (const pos of site.trees) this.tree(...pos);
-      else if ('arch' in site) this.arch(...site.arch);
       else if ('bridge' in site) this.bridge(...site.bridge);
-      else if ('pagoda' in site) this.pagoda(...site.pagoda);
       else if ('slab' in site) this.slab(...site.slab);
       else if ('floater' in site) this.floater(...site.floater);
       else if ('platform' in site) this.mezzanine(...site.platform);

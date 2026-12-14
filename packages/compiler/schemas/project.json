@@ -238,6 +238,7 @@
     "prefab": {
       "type": "object",
       "properties": {
+        "extends": {"$ref": "#/definitions/name"},
         "fixed": {"type": "boolean"},
         "points": {
           "type": "object",
