@@ -17,8 +17,6 @@ await build({
     export { Scene } from 'three';
     export { StateTexture } from './render/state';
     export { Terrain } from './render/terrain';
-    export { Overlay } from './render/overlay';
-    export { TOOL_ORDER } from './game/kinds';
     export { initPhysics, PHYSICS_STEPS_PER_RULE_STEP } from '@ningine/core';
     export { Defs } from './core/defs';
     export { Session } from './game/session';
@@ -27,49 +25,13 @@ await build({
   nodePaths: [join(here, 'vendor/node_modules')], mainFields: ['module', 'main'],
   bundle: true, format: 'esm', platform: 'neutral', outfile, alias,
 });
-const {
-  Scene, StateTexture, Terrain, Overlay, TOOL_ORDER, initPhysics, PHYSICS_STEPS_PER_RULE_STEP: ruleStep,
-  Defs, Session, buildLevel, LEVELS,
-} = await import(pathToFileURL(outfile).href);
+const { Scene, StateTexture, Terrain, initPhysics, PHYSICS_STEPS_PER_RULE_STEP: ruleStep, Defs, Session, buildLevel, LEVELS } = await import(pathToFileURL(outfile).href);
 await initPhysics(async imports => (await WebAssembly.instantiate(readFileSync(wasm), imports)).instance.exports);
 const defs = new Defs(project);
 const level = buildLevel(defs, LEVELS[0]);
 const rift = level.rifts.find(r => !r.air);
 const keg = { tool: 'keg', x: rift.x, y: rift.y, z: rift.z, yaw: 0 };
 const wall = { ...keg, tool: 'wall', x: keg.x + 2 };
-
-// 改动编译数据后，预览和电弧特效都应跟随规律。已带电、超出范围的点不连线。
-const altered = structuredClone(project);
-const ranges = { frost: 'Chill', tesla: 'Arc', water: 'Splash', bramble: 'Prick', ember: 'Flare' };
-for (const [i, name] of Object.values(ranges).entries()) {
-  const rule = altered.definitions.modifiers.find(m => m.name === name);
-  rule.target.radius = i + 1;
-  if (name === 'Arc') rule.effects[0].value = 45;
-}
-const tuned = new Defs(altered);
-const discharge = new Session(tuned, buildLevel(tuned, LEVELS[0]));
-const rings = new Overlay(new Scene(), discharge);
-try {
-  for (const tool of TOOL_ORDER) assert.ok(rings.range(tool) > 0);
-  for (const [i, tool] of Object.keys(ranges).entries()) assert.equal(rings.range(tool), i + 1);
-  assert.equal(rings.range('pad'), 4.2);
-  const arcs = [];
-  discharge.on(e => { if (e.type === 'arc') arcs.push(e); });
-  const y = keg.y + 12;
-  discharge.driver.spawn(discharge.prefab('Lightning', [keg.x, y, keg.z]));
-  for (const [dx, Charge] of [[1, 0], [-1, 90], [2.5, 0]]) {
-    discharge.spawnEnemy('slime', [keg.x + dx, y, keg.z], { attrs: { Charge } });
-  }
-  while (discharge.tick < ruleStep) discharge.step();
-  const arc = arcs.find(e => Math.abs(e.y - y) < 0.1);
-  assert.equal(arc.targets.length, 1);
-  assert.ok(Math.abs(arc.targets[0][0] - keg.x - 1) < 0.01);
-} finally {
-  rings.dispose();
-  discharge.destroy();
-}
-console.log('编译规律、装置范围与电弧目标通过');
-
 // 测试用全量查询校验事件维护的集合，包含物体顺序。
 function checkObjects(s) {
   const ids = Array.from({ length: s.view.objectCount }, (_, i) => i).filter(o => s.view.objectAlive(o));
@@ -96,57 +58,6 @@ try {
   planner.destroy();
 }
 
-// 在同一块实际地形上检查单点、短拖动、瞄准、部分筑墙和库存耗尽。
-const site = new Session(defs, {
-  ...level, spec: { ...level.spec, kit: { wall: 2, gust: 1, keg: 1 } },
-}, { planning: true });
-const overlay = new Overlay(new Scene(), site);
-try {
-  const from = { x: 5.5, y: site.groundAt(5.5, 6.5), z: 6.5 };
-  const to = { ...from, x: from.x + 3 };
-  const before = site.driver.hash();
-  const short = site.preview({ tool: 'gust', from, at: { ...from, x: from.x + 0.3 }, yaw: -1 });
-  assert.equal(short.placements[0].yaw, -1);
-  const aim = site.preview({ tool: 'gust', from, at: to });
-  assert.equal(aim.placements[0].yaw, Math.PI / 2);
-  overlay.preview(aim);
-  assert.equal(overlay.fan.rotation.y, aim.placements[0].yaw);
-  assert.equal(overlay.ghost.position.x, from.x);
-  const miss = site.preview({ tool: 'keg', at: from, rayTop: -100 });
-  assert.equal(miss.valid, false);
-  assert.equal(miss.rejected.length, 1);
-  const close = site.preview({ tool: 'wall', from, at: { ...from, x: from.x + 0.6 } });
-  assert.equal(close.placements.length, 1);
-  assert.equal(close.rejected.length, 1);
-  const row = site.preview({ tool: 'wall', from, at: to });
-  assert.equal(row.valid, true);
-  assert.equal(row.placements.length, 2);
-  assert.equal(row.rejected.length, 2);
-  const groundAt = site.groundAt;
-  site.groundAt = () => assert.fail('绘制预览不应重新查询落点');
-  overlay.preview(row);
-  site.groundAt = groundAt;
-  assert.equal(overlay.wall.children.length, 4);
-  const shown = overlay.wall.children.filter(mesh => mesh.material === overlay.ghostMat);
-  assert.deepEqual(shown.map(m => [m.position.x, m.position.y, m.position.z, m.rotation.y]),
-    row.placements.map(p => [p.x, p.y + 0.5, p.z, p.yaw]));
-  assert.equal(site.driver.hash(), before);
-  assert.equal(site.placements.length, 0);
-  site.placeMany(row.placements);
-  assert.deepEqual(site.placements, row.placements);
-  assert.equal(site.remaining('wall'), 0);
-  assert.equal(site.preview({ tool: 'wall', at: to }).valid, false);
-  site.setPlan([]);
-  assert.equal(site.remaining('wall'), 2);
-  assert.ok(site.preview({ tool: 'wall', at: to }).valid);
-  overlay.preview(null);
-  assert.equal(overlay.wall.children.length, 0);
-} finally {
-  overlay.dispose();
-  site.destroy();
-}
-console.log('落点与方向预览、墙体间距、库存及实际布置通过');
-
 // 让敌群触发火药桶，验证物体身份、规律点火、移除和逐步回放。
 const plan = [keg];
 const live = new Session(defs, level, { plan });
@@ -157,13 +68,9 @@ try {
   state.update(live.view, defs, 0);
   assert.equal(state.texture.version, version);
   for (const [dx, dz] of [[1, 0], [0, 1], [0, -1]]) {
-    live.spawnEnemy('slime', [keg.x + dx, keg.y + 0.4, keg.z + dz]);
+    live.driver.spawn(live.prefab('Slime', [keg.x + dx, keg.y + 0.4, keg.z + dz]));
   }
   live.step();
-  const requests = live.view.events.filter(e => e.kind === 'object-spawned').map(e => e.requestId);
-  assert.equal(requests[0], 0);
-  assert.ok(requests.slice(1).every(id => id === requests[1] && id < 0));
-  assert.equal(live.foes.size, 3);
   const point = live.devices[0].point;
   const object = live.view.pointObject[point];
   while (live.tick < ruleStep) live.step();
@@ -209,57 +116,11 @@ try {
   } finally {
     copy.destroy();
   }
-  const legacy = structuredClone(live.driver.log);
-  for (const { command } of legacy.commands) {
-    if (command.type === 'spawn' && command.requestId < 0) delete command.requestId;
-  }
-  const old = new Session(defs, level, { plan, replay: legacy });
-  try {
-    old.step();
-    assert.deepEqual([...old.foes.values()].map(f => f.kind), ['slime', 'slime', 'slime']);
-    while (old.tick < live.tick) old.step();
-    assert.equal(old.driver.hash(), live.driver.hash());
-    assert.deepEqual(old.stats, live.stats);
-  } finally {
-    old.destroy();
-  }
 } finally {
   state.dispose();
   live.destroy();
 }
-console.log('布置与撤销、原地点火、新旧日志回放通过');
-
-// 即使两种敌人使用同一份预制体，带 requestId 的生成和回放也应识别为不同种类。
-const shared = structuredClone(project);
-shared.prefabs.Goblin = shared.prefabs.Slime;
-const sharedDefs = new Defs(shared);
-const mixed = new Session(sharedDefs, level);
-try {
-  mixed.spawnEnemy('slime', [keg.x, keg.y + 6, keg.z]);
-  mixed.spawnEnemy('goblin', [keg.x + 2, keg.y + 6, keg.z]);
-  mixed.step();
-  const kinds = s => [...s.foes.values()].map(f => f.kind);
-  assert.deepEqual(kinds(mixed), ['slime', 'goblin']);
-  const first = [...mixed.foes.values()][0];
-  mixed.driver.command({ type: 'remove', object: first.object });
-  mixed.step();
-  assert.deepEqual(kinds(mixed), ['goblin']);
-  assert.equal(mixed.view.objectAlive(first.object), false);
-  const log = structuredClone(mixed.driver.log);
-  log.commands[1].command.requestId -= 256; // 兼容曾将生成序号写入高位的日志
-  const replay = new Session(sharedDefs, level, { replay: log });
-  try {
-    replay.step();
-    assert.deepEqual(kinds(replay), ['slime', 'goblin']);
-    replay.step();
-    assert.deepEqual(kinds(replay), kinds(mixed));
-  } finally {
-    replay.destroy();
-  }
-} finally {
-  mixed.destroy();
-}
-console.log('同材质敌人绑定与移除通过');
+console.log('布置与撤销、原地点火、逐步回放通过');
 
 // 弩塔射程按水平距离计算。高处目标在射程球外，另一个更近的目标超出高度限制。
 const tower = new Session(defs, level, { plan: [{ ...keg, tool: 'ballista' }] });
@@ -270,8 +131,8 @@ try {
   tower.view.pointPosition(head, center);
   const [x, y, z] = center;
   const range = tower.view.attribute(point, defs.attr.TriggerRadius);
-  tower.spawnEnemy('slime', [x + 1, y + 8, z]);
-  tower.spawnEnemy('slime', [x + range - 0.1, y + 7, z]);
+  tower.driver.spawn(tower.prefab('Slime', [x + 1, y + 8, z]));
+  tower.driver.spawn(tower.prefab('Slime', [x + range - 0.1, y + 7, z]));
   const shots = [];
   tower.on(e => { if (e.type === 'shot') shots.push(e); });
   tower.step();
@@ -286,7 +147,7 @@ console.log('空间候选、水平射程与高度限制通过');
 // 动态属性、按名字绑定的翅膀、主体消失后的物体拆分。
 const battle = new Session(defs, level);
 try {
-  battle.spawnEnemy('wyvern', [keg.x, keg.y + 8, keg.z]);
+  battle.driver.spawn(battle.prefab('Wyvern', [keg.x, keg.y + 8, keg.z]));
   battle.step();
   const [foe] = battle.foes.values();
   const pts = battle.view.objectPoints(foe.object);
@@ -300,10 +161,7 @@ try {
   write(defs.attr.Health, 0);
   while (battle.tick < 2 * ruleStep) battle.step();
   assert.ok(battle.view.events.some(e => e.kind === 'object-split'));
-  assert.equal(battle.foes.size, 0);
-  for (const wing of foe.wings) {
-    assert.ok(!battle.view.objectPoints(battle.view.pointObject[wing]).some(battle.isFoeCore));
-  }
+  assert.equal(battle.foeObjects.size, 0);
   checkObjects(battle);
 } finally {
   battle.destroy();
@@ -319,8 +177,8 @@ try {
   const deaths = [];
   edge.on(e => { if (e.type === 'devoured' || e.type === 'kill') deaths.push(e.type); });
   const [x, y, z] = center;
-  edge.spawnEnemy('slime', [x - radius + 0.1, y, z]);
-  edge.spawnEnemy('slime', [x + radius + 0.1, y, z], { attrs: { Health: 0 } });
+  edge.driver.spawn(edge.prefab('Slime', [x - radius + 0.1, y, z]));
+  edge.driver.spawn(edge.prefab('Slime', [x + radius + 0.1, y, z], { attrs: { Health: 0 } }));
   while (edge.tick < ruleStep) edge.step();
   assert.deepEqual(deaths, ['devoured', 'kill']);
   assert.equal(edge.stats.kills, 1);

@@ -10,8 +10,10 @@ import { TOOLS } from '../game/kinds';
 interface Ptr { x: number; y: number; sx: number; sy: number; button: number; touch: boolean }
 
 export interface InputCallbacks {
-  /** 发送手势端点，交给规划器解析布置和朝向。 */
-  place(tool: ToolId, at: Vector3, from?: Vector3): void;
+  /** 放下一件装置（鼓风机带朝向） */
+  place(tool: ToolId, at: Vector3, yaw?: number): void;
+  /** 拖出一道墙 */
+  line(from: Vector3, to: Vector3): void;
   /** 点中了一件已经摆好的装置 */
   pick(object: number): void;
   changed(): void;
@@ -135,7 +137,11 @@ export class Input {
       const to = this.pick(e.clientX, e.clientY)?.at ?? this.hover ?? this.from;
       const from = this.from;
       this.from = null;
-      this.cb.place(this.tool, to, from);
+      if (this.tool === 'wall') this.cb.line(from, to);
+      else {
+        const far = Math.hypot(to.x - from.x, to.z - from.z) > 0.5;
+        this.cb.place(this.tool, from, far ? Math.atan2(to.x - from.x, to.z - from.z) : undefined);
+      }
       this.hover = to;
       return;
     }

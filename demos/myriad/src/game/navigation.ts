@@ -112,16 +112,16 @@ export class Nav {
   }
 
   /** 动态物体（敌人除外）登记为导航障碍 */
-  refreshObstacles(v: SimView, live: ReadonlySet<number>, isFoeCore: (point: number) => boolean): void {
+  refreshObstacles(v: SimView, live: ReadonlySet<number>, foeObjects: ReadonlySet<number>): void {
     const T = this.defs.tag;
     this.resetObstacles();
     const p = this.pos;
     for (const o of live) {
+      if (foeObjects.has(o)) continue;
+      const pts = v.objectPoints(o);
       const fixed = v.objectFixed(o);
       // 关卡里的固定物体已经在静态导航里处理过；动态的和玩家造的固定物体（荆棘）在这里登记
       if (fixed && o < this.level.objectCount) continue;
-      const pts = v.objectPoints(o);
-      if (pts.some(isFoeCore)) continue;
       for (const pt of pts) {
         if (v.hasTag(pt, T.Debris) || v.hasTag(pt, T.Enemy)) continue;
         const mat = this.defs.matName[v.pointMaterial[pt]!];
