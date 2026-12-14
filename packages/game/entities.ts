@@ -74,7 +74,10 @@ export class EntityCatalog<C, D extends EntityDefinition, S> {
     plan: EntityPlan<D>; components: Component<C, D, S>[]; controller?: Controller<C, D, S>;
   }>();
 
-  constructor(private readonly project: Project, definitions: Readonly<Record<string, D>>, registry: Registry<C, D, S>) {
+  constructor(private readonly project: Project, definitions: Readonly<Record<string, D>>,
+    registry: Registry<C, D, S>, extra?: Partial<Registry<C, D, S>>) {
+    const available = { ...registry.components, ...extra?.components };
+    const controllers = { ...registry.controllers, ...extra?.controllers };
     for (const [id, data] of Object.entries(definitions)) {
       let stage = 'prefab';
       try {
@@ -88,10 +91,11 @@ export class EntityCatalog<C, D extends EntityDefinition, S> {
         if (overrides) plan.instantiate();
         stage = 'definition';
         registry.validate?.(plan);
+        extra?.validate?.(plan);
         const seen = new Set<string>();
         function resolve<T extends Pick<Component<C, D, S>, 'requires' | 'validate'>>(name: string, table?: Record<string, T>): T {
           stage = name;
-          if (!table || !Object.hasOwn(table, name)) throw new Error('未注册');
+          if (!table || !Object.hasOwn(table, name)) throw new Error('未注册组件或控制器');
           const item = table[name]!;
           for (const dep of item.requires ?? []) if (!seen.has(dep)) throw new Error('缺少前置组件 ' + dep);
           item.validate?.(plan);
@@ -100,11 +104,11 @@ export class EntityCatalog<C, D extends EntityDefinition, S> {
         const components = (data.components ?? []).map(name => {
           stage = name;
           if (seen.has(name)) throw new Error('重复组件');
-          const item = resolve(name, registry.components);
+          const item = resolve(name, available);
           seen.add(name);
           return item;
         });
-        const controller = data.controller === undefined ? undefined : resolve(data.controller, registry.controllers);
+        const controller = data.controller === undefined ? undefined : resolve(data.controller, controllers);
         this.plans.set(id, { plan, components, controller });
       } catch (cause) {
         throw new Error(`实体 ${id} / ${stage}：${String(cause)}`, { cause });
@@ -127,7 +131,9 @@ export class EntityCatalog<C, D extends EntityDefinition, S> {
     const spawn = (event: SimEvent) => {
       const id = binding.identify ? binding.identify(event) : event.label;
       if (id === undefined) return;
-      const plan = this.get(id), config = this.plans.get(id)!;
+      const config = this.plans.get(id);
+      if (!config) throw new Error('生成回执引用未知实体 ' + id);
+      const { plan } = config;
       let stage = 'prefab';
       const hooks: Behavior[] = [];
       const run = () => {
@@ -150,7 +156,7 @@ export class EntityCatalog<C, D extends EntityDefinition, S> {
         states.set(point, state);
         for (const p of entry.points) byPart.set(p, entry);
       } catch (cause) {
-        release(hooks);
+        try { release(hooks); } catch (error) { cause = new AggregateError([cause, error], '回滚失败'); }
         throw new Error(`装配实体 ${id} / ${stage} 失败：${String(cause)}`, { cause });
       }
     };

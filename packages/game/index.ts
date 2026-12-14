@@ -13,7 +13,7 @@ import { PointChanges, type PointFilter } from './changes';
 export { PointSet, type PointFilter } from './changes';
 export type PointSubscription = Pick<PointChanges, 'pending' | 'dispose'>;
 export * from './entities';
-export { SceneBuilder, blockGrid, panel, eachPartBounds, gridConnections, quatY } from './scene';
+export { SceneBuilder, panel, eachPartBounds, gridConnections, quatY } from './scene';
 export { GameClock, TickQueue, ticks, intervalTicks, isDue } from './clock';
 export { runSteps } from './headless';
 export { Project, GameQuery, PrefabInstance, type PrefabOptions };

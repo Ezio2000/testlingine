@@ -1,5 +1,5 @@
 import { GRAVITY_Y, type Quat } from '@ningine/core';
-import type { Component, Registry } from '@ningine/game';
+import type { Registry } from '@ningine/game';
 import { action, actuator, attract, bounce, pushCone, sensors, type Actuator, type Action } from '@ningine/presets/behaviors';
 import { gustWidth, type ToolId, type ToolInfo } from '../catalog';
 import type { Session } from './session';
@@ -10,17 +10,13 @@ export interface Device extends Actuator { tool: ToolId }
 export type DeviceRegistry = Registry<Session, ToolInfo, Device>;
 type Task = (s: Session, a: Action<ToolInfo, Device>, tick: number) => void;
 
-function effect(fn: Task, requires: string[] = []): Component<Session, ToolInfo, Device> {
-  return action(fn, requires);
-}
+const effect = action<Session, ToolInfo, Device>;
 
-function projectile(sensor: string, fn: Task): Component<Session, ToolInfo, Device> {
-  const base = effect(fn, [sensor]);
-  return { ...base, validate(plan) {
-    base.validate!(plan);
-    if (!plan.data.projectile) throw new Error('缺少 projectile');
-    plan.project.points(plan.data.projectile);
-  } };
+function projectile(sensor: string, fn: Task) {
+  return effect(fn, [sensor], [], ({ data, project }) => {
+    if (!data.projectile) throw new Error('缺少 projectile');
+    project.points(data.projectile);
+  });
 }
 
 export const devices: DeviceRegistry = {
@@ -32,10 +28,9 @@ export const devices: DeviceRegistry = {
   },
   components: {
     ...sensors<Foe, ToolInfo, Device>(),
-    push: { ...effect((s, a) => s.emit({ type: 'gust', ...pushCone(a, d => gustWidth(a.data, d)) })),
-      validate(plan) {
-        if (plan.data.halfWidth == null || plan.data.spread == null) throw new Error('缺少 halfWidth 或 spread');
-      } },
+    push: effect((s, a) => s.emit({ type: 'gust', ...pushCone(a, d => gustWidth(a.data, d)) }), [], [], ({ data }) => {
+      if (data.halfWidth == null || data.spread == null) throw new Error('缺少 halfWidth 或 spread');
+    }),
     attract: effect((s, a) => {
       const origin = attract(a, s.targets);
       if (origin) s.emit({ type: 'pull', ...origin });

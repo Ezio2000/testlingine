@@ -23,12 +23,7 @@ export interface HeadlessOptions {
   log: (s: string) => void;
 }
 
-interface RunResult {
-  won: boolean; result: 'won' | 'lost' | 'timeout'; heart: number; wave: number; kills: number; explosions: number; peakFire: number;
-  time: number; stepMs: number; maxStep: number; log: number; events: Record<string, number>; discoveries: string[];
-}
-
-export function runLevel(defs: Defs, level: BuiltLevel, plan: readonly Placement[], minutes: number, trace?: (s: string) => void): RunResult {
+export function runLevel(defs: Defs, level: BuiltLevel, plan: readonly Placement[], minutes: number, trace?: (s: string) => void) {
   const s = new Session(defs, level, { plan });
   try {
     const events: Record<string, number> = {};
@@ -56,41 +51,33 @@ export function runLevel(defs: Defs, level: BuiltLevel, plan: readonly Placement
   } finally { s.destroy(); }
 }
 
-const score = (r: RunResult) => (r.won ? 100000 + r.heart * 100 : r.wave * 1000 + r.kills * 10 + r.time);
+const score = (r: ReturnType<typeof runLevel>) => (r.won ? 100000 + r.heart * 100 : r.wave * 1000 + r.kills * 10 + r.time);
 
 export async function runHeadless(project: CompiledProject, wasm: Uint8Array, o: HeadlessOptions) {
   await initPhysics(async imports => (await WebAssembly.instantiate(wasm as BufferSource, imports as WebAssembly.Imports)).instance.exports);
   const defs = new Defs(project);
   const trace = (globalThis as { TRACE?: boolean }).TRACE ? o.log : undefined;
   const out: Record<string, unknown>[] = [];
+  const search = o.mode === 'search';
   for (const spec of LEVELS) {
     if (o.levels.length && !o.levels.includes(spec.id)) continue;
-    const level = buildLevel(defs, spec);
-    const waves = spec.waves.length;
-    if (o.mode !== 'search') {
-      const plan = o.mode === 'idle' ? [] : SOLUTIONS[spec.id] ?? [];
-      const r = runLevel(defs, level, plan, o.minutes, trace);
-      const line = { level: spec.id, mode: o.mode, devices: plan.length, result: r.result, wave: `${r.wave}/${waves}`, heart: r.heart,
-        kills: r.kills, explosions: r.explosions, peakFire: r.peakFire, time: r.time + 's', step: r.stepMs.toFixed(2) + 'ms', maxStep: r.maxStep.toFixed(1),
-        log: r.log, discoveries: r.discoveries.join(','), events: JSON.stringify(r.events) };
-      o.log(JSON.stringify(line));
-      out.push(line);
-      continue;
-    }
-    // 搜索：多份启发式布置逐一模拟，留下最好的
-    const rng = new Rng(o.seed * 7919 + spec.seed);
-    let best: { plan: Placement[]; r: RunResult } | null = null;
-    for (let i = 0; i < o.tries; i++) {
-      const plan = planHeuristic(defs, level, rng);
-      const r = runLevel(defs, level, plan, o.minutes);
-      o.log(`  ${spec.id} #${i}: ${r.result} wave ${r.wave}/${waves} heart ${r.heart} kills ${r.kills} blasts ${r.explosions} devices ${plan.length} ${r.time}s`);
-      if (!best || score(r) > score(best.r)) best = { plan, r };
+    const level = buildLevel(defs, spec), rng = new Rng(o.seed * 7919 + spec.seed);
+    let best: { plan: Placement[]; result: ReturnType<typeof runLevel> } | undefined;
+    for (let i = 0; i < (search ? o.tries : 1); i++) {
+      const plan = search ? planHeuristic(defs, level, rng) : o.mode === 'idle' ? [] : SOLUTIONS[spec.id] ?? [];
+      const result = runLevel(defs, level, plan, o.minutes, search ? undefined : trace);
+      if (search) o.log(`  ${spec.id} #${i}: ${result.result} wave ${result.wave}/${spec.waves.length} heart ${result.heart} kills ${result.kills} blasts ${result.explosions} devices ${plan.length} ${result.time}s`);
+      if (!best || score(result) > score(best.result)) best = { plan, result };
     }
     if (!best) continue;
-    const line = { level: spec.id, result: best.r.result, heart: best.r.heart, wave: `${best.r.wave}/${waves}`, devices: best.plan.length };
-    o.log(JSON.stringify(line));
-    o.log(`PLAN ${spec.id} ${JSON.stringify(best.plan)}`);
+    const { plan, result: r } = best;
+    const line = { level: spec.id, result: r.result, heart: r.heart, wave: `${r.wave}/${spec.waves.length}`, devices: plan.length };
+    if (!search) Object.assign(line, { mode: o.mode, kills: r.kills, explosions: r.explosions, peakFire: r.peakFire,
+      time: r.time + 's', step: r.stepMs.toFixed(2) + 'ms', maxStep: r.maxStep.toFixed(1),
+      log: r.log, discoveries: r.discoveries.join(','), events: JSON.stringify(r.events) });
     out.push(line);
+    o.log(JSON.stringify(line));
+    if (search) o.log(`PLAN ${spec.id} ${JSON.stringify(plan)}`);
   }
   return out;
 }

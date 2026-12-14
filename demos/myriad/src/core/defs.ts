@@ -23,12 +23,8 @@ export class Defs extends Project<AttrName, TagName> {
 
   constructor(data: CompiledProject, extra: { enemies?: Partial<EnemyRegistry>; tools?: Partial<DeviceRegistry> } = {}) {
     super(data);
-    this.tools = new EntityCatalog(this, TOOLS, {
-      ...devices, components: { ...devices.components, ...extra.tools?.components }, controllers: extra.tools?.controllers,
-    });
-    this.enemies = new EntityCatalog(this, KINDS, {
-      ...enemies, components: { ...enemies.components, ...extra.enemies?.components }, controllers: extra.enemies?.controllers,
-    });
+    this.tools = new EntityCatalog(this, TOOLS, devices, extra.tools);
+    this.enemies = new EntityCatalog(this, KINDS, enemies, extra.enemies);
     for (const name of ['Health', 'Speed', 'Charge', 'Temperature'] as const) this.attributeId(name);
     for (const name of ['Burning', 'Enemy'] as const) this.tagId(name);
   }

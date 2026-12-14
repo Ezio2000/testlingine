@@ -55,14 +55,17 @@ type Task<C, D extends ActionSpec, S extends Actuator> = (world: C, action: Acti
 
 /** 连续、固定相位或规律步扫描。回放只重建展示所需状态，Game 屏蔽写入。 */
 export function action<C, D extends ActionSpec, S extends Actuator>(perform: Task<C, D, S>,
-  requires: readonly string[] = [], attributes: readonly string[] = []): Component<C, D, S> {
+  requires: readonly string[] = [], attributes: readonly string[] = [],
+  validate?: Component<C, D, S>['validate']): Component<C, D, S> {
   return {
     requires,
-    validate({ data, project, anchor }) {
+    validate(plan) {
+      const { data, project, anchor } = plan;
       if (data.head) project.part(data.prefab, data.head);
       for (const attr of ['TriggerRadius', ...attributes]) {
-        if (project.initialValue(data.prefab, anchor, attr) == null) throw new Error('缺少属性 ' + attr);
+        if ((data.overrides?.[data.anchor + '.' + attr] ?? project.initialValue(data.prefab, anchor, attr)) == null) throw new Error('缺少属性 ' + attr);
       }
+      validate?.(plan);
     },
     mount(world, entity, state) {
       const ctx = new Action(entity, state), cadence = entity.data.cadence;
@@ -86,12 +89,9 @@ export interface Targets<T extends Mobile> {
 /** 三种选择器供后续动作组合。目标是本次扫描的结果，跨步时重新选择。 */
 export function sensors<T extends Mobile, D extends ActionSpec, S extends Actuator>() {
   const sensor = (fn: Task<Targets<T>, D, S>, attrs?: string[]): Component<Targets<T>, D, S> => {
-    const base = action(fn, [], attrs);
-    return { ...base, validate(plan) {
-      base.validate!(plan);
-      const sense = plan.data.sense;
-      if (!sense || !(sense.height > 0)) throw new Error('缺少 sense.height');
-    } };
+    return action(fn, [], attrs, ({ data }) => {
+      if (!data.sense || !(data.sense.height > 0)) throw new Error('缺少 sense.height');
+    });
   };
   return {
     nearest: sensor((world, a) => {
