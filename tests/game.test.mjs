@@ -51,6 +51,8 @@ test('生成、按名写入、标签通知、规律回执、移除与逐步回�
     const head = spawn.points[defs.part('Torch', 'head')];
     assert.equal(live.attribute(head, 'Temperature'), 20);
     assert.throws(() => live.setAttribute(head, 'Tempera', 5), /Tempera/);
+    assert.throws(() => live.impulse(spawn.object, Infinity, 0, 0), /impulse/);
+    assert.throws(() => live.impulse(spawn.object, 0, 0, 0, [0, 1e100, 0]), /impulse/);
     live.setAttribute(head, 'Temperature', 500);
     step();
     assert.equal(live.view.events.length, 0);

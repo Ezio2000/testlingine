@@ -204,8 +204,9 @@ app.destroy();         // 停止调度并释放当前渲染器和模拟
 | 命令 | 检查 |
 | --- | --- |
 | npm test | 类型、包边界、模拟行为、回放、数据编译、演示与网页构建 |
-| npm run test:core | 独立构建核心，运行 41 项行为测试和 600 步 Node、Bun 确定性对照，无需演示、播放器或编译器 |
-| npm run test:game | 名称校验、命令、规律事件、标签通知和逐步回放 |
+| npm run test:core | 独立构建核心，运行 43 项行为测试和 600 步 Node、Bun 确定性对照，无需演示、播放器或编译器 |
+| npm run test:game | 名称校验、命令、规律事件、标签通知、逐步回放和无头场景基准 |
+| npm run test:myriad | 独立检查 Myriad 类型、业务回归与网页构建，首次运行先安装 [渲染依赖](demos/myriad/README.md) |
 | npm run test:player | Node 和 Bun 上独立验证无图形运行、帧调度、渲染器替换、点选及资源释放 |
 | npm run test:content | 数据错误、纯数据信号传播、冲突、动态生成、3 个演示的状态和事件 |
 | npm run test:content:determinism | Node 和 Bun 上的演示基准 |

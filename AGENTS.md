@@ -26,5 +26,5 @@
 
 - `npm run validate -- --project demos/elements` 检查 JSONC。失败先看文件、行列和字段路径。
 - `npm run --silent simulate -- --project demos/elements --scene Torches --steps 60 --observe HeatRadiation --expect-hash 54f00791` 输出一行 JSON，哈希不符时失败。换项目时改场景名，删掉示例的订阅和预期哈希，建立自己的基准。
-- Myriad 另需 `npm ci --prefix demos/myriad/vendor`。改数据后运行 `node demos/myriad/scripts/build.mjs --data`。用 `node demos/myriad/scripts/test.mjs` 验证业务，用 `node demos/myriad/scripts/simulate.mjs vale` 跑实际关卡。通用场景命令只执行 JSONC，不会生成游戏波次。
+- Myriad 另需 `npm ci --prefix demos/myriad/vendor`。改数据后运行 `node demos/myriad/scripts/build.mjs --data`。用 `npm run test:myriad` 验证类型、业务和构建，用 `node demos/myriad/scripts/simulate.mjs vale` 跑实际关卡。通用场景命令只执行 JSONC，不会生成游戏波次。
 - 公共接口改动运行 `npm test`，跨包引用通过公开入口。确定性基准变化需要说明原因。

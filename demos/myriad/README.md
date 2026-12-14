@@ -4,7 +4,7 @@
 
 每一章给你一套装置：弩塔、臼炮、喷火塔这类传统塔，也有火药桶、火油罐、霜晶、雷塔、滚石、鼓风机、弹射板、引力石这类不按常理出牌的机关。布置时间不限，装置可以摆在地图上任何能站人的地方，没有塔位，也没有固定路线：摆一道墙，敌人的路线立刻改道。点「开战」之后就只能看了——装置自己判断时机：火药桶等敌人扎堆才炸，滚石等敌人走近才滚，弹射板把踩上来的敌人弹下悬崖，炮弹炸断木桥，弩箭飞过火堆变成火箭。
 
-燃烧、冰冻、导电、爆炸、坍塌全部由 `data/` 里的 JSONC 规律描述，在 ningine 的确定性模拟里运行。游戏宿主从只读视图和事件获取状态，用 spawn、impulse、setAttribute、remove 命令驱动战斗，并用只读原生规律记录电弧与心核吞噬的候选点。同一份布置永远得到同一个结局，结算后可以看回放，回放与原局逐位一致。
+燃烧、冰冻、导电、爆炸、坍塌全部由 `data/` 里的 JSONC 规律描述，在 ningine 的确定性模拟里运行。游戏宿主从只读视图和事件获取状态，用 spawn、impulse、setAttribute、remove 命令驱动战斗，通过 `@ningine/game` 订阅放电和心核吞噬的生效事件。同一份布置永远得到同一个结局，结算后可以看回放，回放与原局逐位一致。
 
 ## 运行
 
@@ -28,7 +28,7 @@ npm run dev -- --project demos/myriad/data
 无头模拟按布置把关卡从头跑到尾：
 
 ```bash
-node demos/myriad/scripts/test.mjs                              # 类型生成、事件与选敌、增量渲染状态、逐步回放
+npm run test:myriad                                            # 类型检查、回归测试与网页构建
 node demos/myriad/scripts/simulate.mjs [章节id...]              # 参考布置，必须守住
 node demos/myriad/scripts/simulate.mjs [章节id...] --idle       # 什么都不摆，必须失守
 node demos/myriad/scripts/simulate.mjs [章节id...] --search 8   # 随机生成 8 份启发式布置，逐一模拟，打印最好的一份
