@@ -1,9 +1,10 @@
 // 只保留本游戏的气候、难度和初始状态覆盖。
 import type { Binding, CompiledProject, ObjectDesc, PointDesc, Quat, ShapeDesc, Vec3 } from '@ningine/core';
 import { EntityCatalog, Project } from '@ningine/game';
-import { TOOLS, TOOL_ORDER, type ToolId } from '../catalog';
+import { TOOLS, type ToolInfo } from '../catalog';
 import { KINDS, type KindInfo } from '../game/kinds';
 import { enemies, type EnemyRegistry, type Foe } from '../game/enemies';
+import { devices, type Device, type DeviceRegistry } from '../game/devices';
 import type { Session } from '../game/session';
 import type { AttrName, TagName } from './names.generated';
 export type { AttrName, TagName } from './names.generated';
@@ -17,20 +18,16 @@ export interface Overrides {
 }
 
 export class Defs extends Project<AttrName, TagName> {
-  // 只在载入项目时解析名称与预制体，预览和实际生成使用相同的部位。
-  readonly tools = Object.fromEntries(TOOL_ORDER.map(id => {
-    const { prefab, anchor, head, effect, radius } = TOOLS[id];
-    const base = this.part(prefab, anchor);
-    const range = effect ? this.radius(effect) : radius ?? this.initialValue(prefab, base, 'TriggerRadius')!;
-    return [id, { base, head: head ? this.part(prefab, head) : base, range, water: this.parts(prefab).water }];
-  })) as Record<ToolId, { base: number; head: number; range: number; water?: number }>;
-
+  readonly tools: EntityCatalog<Session, ToolInfo, Device>;
   readonly enemies: EntityCatalog<Session, KindInfo, Foe>;
 
-  constructor(data: CompiledProject, extra: Partial<EnemyRegistry> = {}) {
+  constructor(data: CompiledProject, extra: { enemies?: Partial<EnemyRegistry>; tools?: Partial<DeviceRegistry> } = {}) {
     super(data);
+    this.tools = new EntityCatalog(this, TOOLS, {
+      ...devices, components: { ...devices.components, ...extra.tools?.components }, controllers: extra.tools?.controllers,
+    });
     this.enemies = new EntityCatalog(this, KINDS, {
-      ...enemies, components: { ...enemies.components, ...extra.components }, controllers: extra.controllers,
+      ...enemies, components: { ...enemies.components, ...extra.enemies?.components }, controllers: extra.enemies?.controllers,
     });
     for (const name of ['Health', 'Speed', 'Charge', 'Temperature'] as const) this.attributeId(name);
     for (const name of ['Burning', 'Enemy'] as const) this.tagId(name);

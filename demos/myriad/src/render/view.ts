@@ -8,6 +8,7 @@ import type { Stage } from '@ningine/presets/lighting';
 import type { AtlasUniforms } from '@ningine/presets/materials';
 import { CameraRig } from '@ningine/presets/controls';
 import type { TextureSet } from '@ningine/renderer-three';
+import { badges } from '../ui/hud';
 import { Creatures, glow } from './creatures';
 import { DecorView } from './decor';
 import { Fx, P } from './fx';
@@ -104,7 +105,7 @@ export class GameView {
         this.stage.flash = Math.max(this.stage.flash, e.big ? 0.6 : 0.25);
         break;
       case 'kill': {
-        const c = glow(e.kind);
+        const c = glow(this.source.actor(e.kind));
         fx.burst(P.Star, e.x, e.y, e.z, 10, 2.5, 0.8, 0.22, c, 0xffffff, true, { drag: 2 });
         fx.burst(P.Smoke, e.x, e.y, e.z, 5, 0.8, 1.4, 0.35, 0x5a5560, 0x8a8890, false, { up: 0.6, alpha: 0.5 });
         const h = this.source.level.heart;
@@ -220,16 +221,17 @@ export class GameView {
   /** 塔开火：炮口、弩弦、喷嘴 */
   private shot(e: Extract<GameEvent, { type: 'shot' }>): void {
     const fx = this.fx;
-    if (e.tool === 'mortar') {
+    const shot = badges[this.source.chapter.badge(e.tool)].shot;
+    if (shot === 'flash') {
       fx.burst(P.Smoke, e.x, e.y, e.z, 10, 1.4, 1.2, 0.35, 0x8a8478, 0xd0c8bc, false, { up: 1.5, alpha: 0.55 });
       fx.burst(P.Glow, e.x, e.y, e.z, 10, 2.5, 0.25, 0.12, 0xffe0a0, 0xff7a20, true, { up: 2 });
       fx.flash(e.x, e.y + 0.4, e.z, 0xffb060, 25, 6, 0.25);
       this.rig.shake(0.12);
-    } else if (e.tool === 'ballista') {
+    } else if (shot === 'spark') {
       const dx = e.tx - e.x, dz = e.tz - e.z, len = Math.hypot(dx, dz) || 1;
       fx.burst(P.Spark, e.x, e.y, e.z, 5, 1.2, 0.18, 0.03, 0xfff4e0, 0xc8a070, true, { drag: 4 });
       fx.spawn(P.Spark, e.x, e.y, e.z, (dx / len) * 20, 0, (dz / len) * 20, 0.12, 0.05, 0.02, 0xffffff, 0xffe8c0, 0.7, true, { drag: 0, stretch: 0.25 });
-    } else if (e.tool === 'flamer') {
+    } else if (shot === 'flame') {
       const dx = e.tx - e.x, dz = e.tz - e.z, len = Math.hypot(dx, dz) || 1;
       for (let i = 0; i < 6; i++) {
         const sp = 4 + Math.random() * 4;

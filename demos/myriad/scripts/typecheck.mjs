@@ -21,7 +21,7 @@ try {
   check('discoveries', 'Record<string, { title: string; hint: string }>');
   check('themes', `Record<${chapters}, import('~/render/themes').Style>`);
   check('palette', `{ recipes: Record<string, import('~/render/texgen').Recipe>; common: import('~/render/themes').Palette }`);
-  check('badges', `Record<import('~/catalog').ToolId, { name: string; hint: string; tint: string; badge: number; icon: string }>`);
+  check('badges', `Record<string, import('~/ui/hud').Badge>`);
   check('bursts', `Record<string, import('~/render/fx').Emission[]>`);
   check('debris', `Record<string, import('~/render/fx').Burst>`);
   check('sounds', `import('~/ui/audio').Cues`);

@@ -1,5 +1,5 @@
 // 关卡与表现共用的纯数据，不携带会话、物理世界、AI 或导航图。
-import type { ChapterId, Discovery, EnemyKind, ToolId } from './catalog';
+import type { BadgeId, ChapterId, Discovery, EnemyKind, ToolId } from './catalog';
 
 /** 一件布置好的装置：放在哪、朝哪（鼓风机） */
 export interface Placement { tool: ToolId; x: number; y: number; z: number; yaw: number }
@@ -56,6 +56,7 @@ export interface Chapter {
   name: string;
   hint: string;
   tools: readonly ToolId[];
+  badge(tool: ToolId): BadgeId;
   waves: number;
 }
 

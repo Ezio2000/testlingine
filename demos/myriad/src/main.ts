@@ -15,10 +15,9 @@ import { MapControls } from '@ningine/presets/controls';
 import { detectQuality, type Quality, Stage } from '@ningine/presets/lighting';
 import { GameView } from './render/view';
 import { Sound } from './ui/audio';
-import { chapterLabel, Hud } from './ui/hud';
+import { badges, chapterLabel, Hud } from './ui/hud';
 import { chapter, present } from './present';
 import { emblem } from './ui/icons';
-import badges from './content/badges.json';
 
 declare const DEV: boolean;
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -180,7 +179,7 @@ class App {
         const { placements } = this.preview(action.tool, action.at, action.from);
         if (!placements.length) return this.sound.play('ui');
         s.placeMany(placements);
-        for (const p of placements) this.view.fx.place(p);
+        for (const p of placements) this.view.fx.place(p, badges[TOOLS[p.tool].badge].place);
       }
       this.history.push(before);
       if (this.history.length > 80) this.history.shift();
@@ -264,7 +263,7 @@ class App {
       case 'fuse': s.play('ignite', 1.3); break;
       case 'roll': case 'split': s.play('crack'); break;
       case 'gust': s.play('gust', 0.7); break;
-      case 'shot': s.play(e.tool === 'mortar' ? 'boom' : e.tool === 'flamer' ? 'whoosh' : 'twang'); break;
+      case 'shot': s.play(badges[TOOLS[e.tool].badge].sound ?? 'twang'); break;
       case 'launch': s.play('spring'); break;
       case 'pull': s.play('hum'); break;
       case 'beacon': s.play('meteor'); if (watching) this.hud.toast('meteor'); break;
@@ -297,7 +296,7 @@ class App {
     LEVELS.forEach((l, i) => {
       const b = document.createElement('button');
       b.className = 'card';
-      const tags = chapter(l).tools.map(t => badges[t].name).join(' · ');
+      const tags = chapter(l).tools.map(t => badges[TOOLS[t].badge].name).join(' · ');
       b.innerHTML = `${emblem(l.id)}<span class="no">${chapterLabel(i)}</span><span class="name">${l.name}</span><span class="tag">${tags}</span>${this.saved.done.includes(l.id) ? '<span class="done">已守住</span>' : ''}`;
       b.addEventListener('click', () => this.startLevel(i));
       cards.append(b);

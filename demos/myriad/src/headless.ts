@@ -6,6 +6,7 @@ import { initPhysics, PHYSICS_HZ } from '@ningine/core';
 import { Defs } from './core/defs';
 import { Rng, runSteps } from '@ningine/game';
 import { gait, KINDS } from './game/kinds';
+import { TOOL_ORDER, TOOLS } from './catalog';
 import type { NavNode } from './game/navigation';
 import { type Placement, snapshotPlan } from './game/placement';
 import { Session } from './game/session';
@@ -124,18 +125,18 @@ function searchPlan(s: Session, rng: Rng): Placement[] {
     s.placeMany(placements);
     return true;
   };
-  type Range = [tool: ToolId, start: number, end: number, minOffset: number, maxOffset: number];
   /** 在指定路段内带侧向偏移地放一件 */
-  const near = ([tool, t0, t1, off0, off1]: Range): boolean => {
-    const preferGrass = tool === 'ember' && rng.chance(0.8);
+  const near = (tool: ToolId): boolean => {
+    const config = TOOLS[tool].search!;
+    const preferGrass = config.grass && rng.chance(0.8);
     const rs = routes();
     if (!rs.length) return false;
     for (let k = 0; k < 24; k++) {
       const route = rng.pick(rs);
-      const p = at(route, rng.range(t0, t1));
+      const p = at(route, rng.range(config.start, config.end));
       if (preferGrass && !s.view.hasTag(p.n.support, defs.tag.Grass)) continue;
       const side = rng.chance(0.5) ? 1 : -1;
-      const off = rng.range(off0, off1) * side;
+      const off = rng.range(config.offset, config.max) * side;
       const x = p.x + p.px * off + rng.range(-0.25, 0.25), z = p.z + p.pz * off + rng.range(-0.25, 0.25);
       if (tryPlace(tool, x, z, p.y)) return true;
     }
@@ -156,61 +157,48 @@ function searchPlan(s: Session, rng: Rng): Placement[] {
   };
 
   // 墙：在路线中段横着拦一道或两道
-  for (let lines = 0; lines < 4 && left('wall') > 0; lines++) {
+  for (const tool of TOOL_ORDER.filter(t => TOOLS[t].mode === 'line')) for (let lines = 0; lines < 4 && left(tool) > 0; lines++) {
     const rs = routes();
     if (!rs.length) break;
     const p = at(rng.pick(rs), rng.range(0.38, 0.7));
-    const half = Math.min(left('wall'), rng.int(2, 5)) / 2;
+    const half = Math.min(left(tool), rng.int(2, 5)) / 2;
     const yaw = Math.atan2(p.px, p.pz);
     for (let i = -half; i <= half + 1e-6; i += 1) {
       const x = p.x + p.px * i, z = p.z + p.pz * i;
-      tryPlace('wall', x, z, p.y, yaw);
+      tryPlace(tool, x, z, p.y, yaw);
     }
   }
   // 先放鼓风机，再放弹射板。优先朝向险地，找不到时朝向来路。
-  for (const tool of ['gust', 'pad'] as const) {
-    const gust = tool === 'gust';
+  const byMode = (mode: 'aim' | 'place') => TOOL_ORDER.filter(t => TOOLS[t].mode === mode && TOOLS[t].search)
+    .sort((a, b) => TOOLS[a].search!.order - TOOLS[b].search!.order);
+  for (const tool of byMode('aim')) {
+    const { start, end, offset } = TOOLS[tool].search!;
     for (let k = 0; k < 40 && left(tool) > 0; k++) {
       const rs = routes();
       if (!rs.length) break;
-      const p = at(rng.pick(rs), rng.range(gust ? 0.25 : 0.3, 0.85));
+      const p = at(rng.pick(rs), rng.range(start, end));
       const side = dropSide(p);
       if (!side && k <= 25) continue;
       const yaw = side ? Math.atan2(p.px * side, p.pz * side) : Math.atan2(-p.dx, -p.dz);
-      if (!gust) tryPlace(tool, p.x, p.z, p.y, yaw);
-      else if (side) tryPlace(tool, p.x - p.px * side * 1.6, p.z - p.pz * side * 1.6, p.y, yaw);
-      else tryPlace(tool, p.x + p.dx * 1.6 + p.px * 0.6, p.z + p.dz * 1.6 + p.pz * 0.6, p.y, yaw);
+      if (!offset) tryPlace(tool, p.x, p.z, p.y, yaw);
+      else if (side) tryPlace(tool, p.x - p.px * side * offset, p.z - p.pz * side * offset, p.y, yaw);
+      else tryPlace(tool, p.x + p.dx * offset + p.px * 0.6, p.z + p.dz * offset + p.pz * 0.6, p.y, yaw);
     }
   }
   // 其余装置沿路线轮流放置
-  const ranges: Range[] = [
-    ['ballista', 0.35, 0.9, 1.4, 3.0],
-    ['mortar', 0.55, 0.95, 3.5, 6.0],
-    ['flamer', 0.45, 0.9, 1.1, 1.9],
-    ['well', 0.4, 0.8, 1.5, 2.5],
-    ['ember', 0.12, 0.55, 0, 0.9],
-    ['keg', 0.3, 0.8, 0.3, 1.2],
-    ['boulder', 0.4, 0.85, 1.8, 3.0],
-    ['frost', 0.5, 0.9, 1.0, 1.8],
-    ['tesla', 0.5, 0.92, 1.2, 2.2],
-    ['water', 0.45, 0.85, 0.6, 1.6],
-    ['bramble', 0.55, 0.95, 0, 0.6],
-    ['meteor', 0.4, 0.8, 1.0, 2.0],
-  ];
+  const ranges = byMode('place');
   // 有飞行敌人时，留一座雷塔守在心核边上
   const air = level.spec.waves.some(w => w.some(g => gait(KINDS[g.kind]) === 'fly'));
-  if (air && left('tesla') > 1) {
+  for (const tool of ranges) if (air && TOOLS[tool].search?.guardAir && left(tool) > 1) {
     for (let k = 0; k < 20; k++) {
       const a = rng.range(0, Math.PI * 2), r = rng.range(2.4, 3.2);
-      if (tryPlace('tesla', h.x + Math.cos(a) * r, h.z + Math.sin(a) * r, h.y)) break;
+      if (tryPlace(tool, h.x + Math.cos(a) * r, h.z + Math.sin(a) * r, h.y)) break;
     }
   }
   let progress = true;
   while (progress) {
     progress = false;
-    for (const range of ranges) {
-      if (left(range[0]) > 0 && near(range)) progress = true;
-    }
+    for (const tool of ranges) if (left(tool) > 0 && near(tool)) progress = true;
   }
   return snapshotPlan(s.placements);
 }

@@ -6,7 +6,7 @@ import type { Theme } from '../render/themes';
 
 export type Cues = Record<string, AudioCue>;
 const cues = sounds as Record<keyof typeof sounds, AudioCue>;
-type SoundName = keyof typeof cues | 'explosion' | 'zap' | 'kill' | 'wave' | 'discovery' | 'win' | 'lose';
+export type SoundName = keyof typeof cues | 'explosion' | 'zap' | 'kill' | 'wave' | 'discovery' | 'win' | 'lose';
 
 const SCALES: Record<Theme['music']['mode'], number[]> = {
   major: [0, 2, 4, 7, 9, 12, 14, 16],

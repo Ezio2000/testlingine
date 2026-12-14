@@ -24,9 +24,9 @@ export class Fx extends ParticleEffects {
     }
   }
 
-  place(p: Placement): void {
+  place(p: Placement, burst?: Burst): void {
     this.scatter('place', p);
-    if (p.tool === 'frost' || p.tool === 'tesla' || p.tool === 'meteor') this.scatter(p.tool, p);
+    if (burst) this.scatter(burst, p);
   }
 
   debris(e: Position & { material: string; burned: boolean }): void {

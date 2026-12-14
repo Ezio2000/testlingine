@@ -8,7 +8,7 @@ import {
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { visibleDamage } from '../contracts';
 import type { Picture, StandIn } from '../picture';
-import type { EnemyKind } from '../catalog';
+import type { ActorId } from '../catalog';
 import models from '../content/actors.json';
 import { SURFACE_STATE } from '@ningine/presets/materials';
 import { disposeOwned, geometry, PointBatch, interpolate, NOISE } from '@ningine/renderer-three';
@@ -39,11 +39,11 @@ type Piece = (geometry.Primitive & { color: string; pair?: boolean; kind?: numbe
   | { shape: 'eyes'; position: [number, number, number]; radius: number; color: string }
   | { shape: 'wings' } | { shape: 'halo' } | { shape: 'bands' };
 interface ActorModel { glow: string; flap?: number; parts: Piece[]; palette?: Record<string, string> }
-export type Cast = { goblinBody: Piece[]; actors: Record<EnemyKind, ActorModel> };
+export type Cast = { goblinBody: Piece[]; actors: Record<ActorId, ActorModel> };
 const { actors, goblinBody } = models as unknown as Cast;
-export const glow = (kind: EnemyKind) => parseInt(actors[kind].glow.slice(1), 16);
+export const glow = (kind: ActorId) => parseInt(actors[kind].glow.slice(1), 16);
 
-function model(kind: EnemyKind): BG {
+function model(kind: ActorId): BG {
   const P: BG[] = [];
   const { palette, parts } = actors[kind];
   for (const p of palette ? [...goblinBody, ...parts] : parts) {
@@ -91,13 +91,13 @@ class Herd extends PointBatch {
     super(scene, geometry, material, { attribute: 'aAnim', size: 4, capacity: 64, receiveShadow: false });
   }
 
-  addFoe(matrix: Matrix4, point: number, stretch: number, phase: number, kind: EnemyKind): void {
+  addFoe(matrix: Matrix4, point: number, stretch: number, phase: number, kind: ActorId): void {
     this.add(matrix, point, stretch, phase, actors[kind].flap ?? 7, 0);
   }
 }
 
 export class Creatures {
-  private herds = new Map<EnemyKind, Herd>();
+  private herds = new Map<ActorId, Herd>();
   private material: MeshStandardMaterial;
   private bars: InstancedMesh;
   private barData: InstancedBufferAttribute;
@@ -197,7 +197,7 @@ export class Creatures {
     scene.add(this.bars);
   }
 
-  private herd(kind: EnemyKind): Herd {
+  private herd(kind: ActorId): Herd {
     let h = this.herds.get(kind);
     if (!h) { h = new Herd(this.scene, model(kind), this.material); this.herds.set(kind, h); }
     return h;

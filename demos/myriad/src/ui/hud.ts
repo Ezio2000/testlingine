@@ -2,7 +2,17 @@
 import type { Panel } from '../contracts';
 import discoveries from '../content/discoveries.json';
 import type { Discovery, ToolId } from '../catalog';
-import badges from '../content/badges.json';
+import artwork from '../content/badges.json';
+import type { BadgeId } from '../catalog';
+import type { Burst } from '../render/fx';
+import type { SoundName } from './audio';
+
+export interface Badge {
+  name: string; hint: string; tint: string; badge: number; icon: string;
+  scale?: [number, number, number]; parts?: number;
+  width?: number; lift?: number; place?: Burst; shot?: 'spark' | 'flame' | 'flash'; sound?: SoundName;
+}
+export const badges = artwork as unknown as Record<BadgeId, Badge>;
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 export function chapterLabel(index: number): string {
@@ -12,6 +22,7 @@ export function chapterLabel(index: number): string {
 export class Hud {
   readonly root = $('hud');
   private toolsEl = $('tools');
+  private badge!: Panel['chapter']['badge'];
   private buttons = new Map<ToolId, HTMLButtonElement>();
   private wavesEl = $('waves');
   private hpBar = $('hp');
@@ -25,15 +36,16 @@ export class Hud {
 
   setup(s: Panel, index: number): void {
     const spec = s.chapter;
+    this.badge = spec.badge;
     this.root.classList.remove('hidden');
     this.toolsEl.innerHTML = '';
     this.buttons.clear();
     spec.tools.forEach((t, i) => {
       const b = document.createElement('button');
       b.className = 'tool';
-      b.setAttribute('aria-label', badges[t].name);
-      b.title = badges[t].name;
-      b.innerHTML = `${badges[t].icon}<span class="key">${(i + 1) % 10}</span><span class="cost"></span>`;
+      b.setAttribute('aria-label', badges[this.badge(t)].name);
+      b.title = badges[this.badge(t)].name;
+      b.innerHTML = `${badges[this.badge(t)].icon}<span class="key">${(i + 1) % 10}</span><span class="cost"></span>`;
       b.addEventListener('click', () => this.onTool(t));
       this.toolsEl.append(b);
       this.buttons.set(t, b);
@@ -63,7 +75,7 @@ export class Hud {
   select(tool: ToolId | null): void {
     for (const [t, b] of this.buttons) b.classList.toggle('sel', t === tool);
     if (tool) {
-      const info = badges[tool];
+      const info = badges[this.badge(tool)];
       this.hint.innerHTML = `<b>${info.name}</b>${info.hint}`;
       this.hint.style.opacity = '1';
       this.hintTimer = 5;

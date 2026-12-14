@@ -33,8 +33,11 @@ export class Planner {
     const s = this.session;
     for (const p of additions) {
       if (!s.replay) {
-        const desc = s.prefab(TOOLS[p.tool].prefab, [p.x, p.y + 0.02, p.z]);
-        s.driver.spawn({ ...desc, rotation: quatY(p.yaw) }, { requestId: this.items.length });
+        const desc = s.defs.tools.get(p.tool).instantiate({
+          position: [p.x, p.y + 0.02, p.z], rotation: quatY(p.yaw),
+          perPoint: point => s.defs.overrides(point.material, { climate: s.level.spec.climate }, point.initial),
+        });
+        s.driver.spawn(desc, { requestId: this.items.length });
       }
       this.items.push({ ...p });
     }
@@ -100,7 +103,7 @@ export class Planner {
     if (Math.hypot(x - h.x, z - h.z) < 2.2 && Math.abs(y - h.y) < 2.5) return false;
     for (const r of L.rifts) if (!r.air && Math.hypot(x - r.x, z - r.z) < 2.0) return false;
     for (const group of [this.items, batch]) for (const p of group) {
-      const gap = info.size + TOOLS[p.tool].size - (tool === 'wall' && p.tool === 'wall' ? 0.06 : 0);
+      const gap = info.size + TOOLS[p.tool].size - (tool === p.tool ? info.overlap ?? 0 : 0);
       if (Math.hypot(p.x - x, p.z - z) < gap && Math.abs(p.y - y) < 1.2) return false;
     }
     return true;

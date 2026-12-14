@@ -9,7 +9,7 @@ import type { Picture, StandIn } from './picture';
 
 export function chapter(spec: LevelSpec): Chapter {
   const { id, hint, name, kit, waves } = spec;
-  return { id, hint, name, tools: TOOL_ORDER.filter(t => (kit[t] ?? 0) > 0), waves: waves.length };
+  return { id, hint, name, badge: t => TOOLS[t].badge, tools: TOOL_ORDER.filter(t => (kit[t] ?? 0) > 0), waves: waves.length };
 }
 
 /** 布置阶段：每个裂隙旁边站着从那里出来的几种敌人（数量最多的排在前面） */
@@ -29,7 +29,7 @@ function preview(s: Session): StandIn[] {
       const d = r.air ? 1.2 : 1.9;
       const x = r.x + Math.sin(a) * d, z = r.z + Math.cos(a) * d;
       const y = r.air ? r.y - 0.4 : (s.groundAt(x, z, r.y + 2) ?? r.y - 0.6);
-      out.push({ kind, x, y, z, yaw: toward, radius: s.foeRadius(kind), fly: gait(KINDS[kind]) === 'fly', phase: i * 1.7 + k * 2.3 });
+      out.push({ kind: KINDS[kind].actor, x, y, z, yaw: toward, radius: s.foeRadius(kind), fly: gait(KINDS[kind]) === 'fly', phase: i * 1.7 + k * 2.3 });
     });
   });
   return out;
@@ -63,9 +63,14 @@ export function present(s: Session): Picture {
       material: defs.materialName(material), position, round: shape.kind === 'sphere',
       size: shape.kind === 'sphere' ? [shape.radius, shape.radius, shape.radius] : [2 * shape.hx, 2 * shape.hy, 2 * shape.hz],
     })),
-    range: tool => defs.tools[tool].range,
-    aimed: tool => TOOLS[tool].mode === 'aim',
-    gustWidth,
+    range(tool) {
+      const { data, anchor } = defs.tools.get(tool);
+      return data.effect ? defs.radius(data.effect) : data.radius ?? data.overrides?.[data.anchor + '.TriggerRadius']
+        ?? defs.initialValue(data.prefab, anchor, 'TriggerRadius')!;
+    },
+    mode: tool => TOOLS[tool].mode,
+    actor: kind => KINDS[kind].actor,
+    gustWidth: distance => gustWidth(TOOLS.gust, distance),
     routes: () => s.nav.groundRoutes().map(path => path.map(({ x, y, z }) => ({ x: x + 0.5, y, z: z + 0.5 }))),
     grass: p => v.hasTag(p, T.Grass),
     deep: (x, z) => s.liquidAt(x, z)?.kind === 'deep',
@@ -89,21 +94,21 @@ export function present(s: Session): Picture {
       for (const f of s.foes.values()) {
         if (!v.pointAlive[f.core]) continue;
         const shape = v.pointShape(f.core);
-        draw(f.kind, f.core, f.object, gait(f.info), f.yaw, f.vy, f.phase,
+        draw(f.info.actor, f.core, f.object, gait(f.info), f.yaw, f.vy, f.phase,
           shape.kind === 'sphere' ? shape.radius : s.foeRadius(f.kind), f.hit, f.hp, f.hpMax);
       }
     },
     aims(draw) {
-      for (const d of s.devices) if (d.head !== d.point && d.tool !== 'gust') draw(d.head, d.yaw, d.aim);
+      for (const d of s.devices) if (TOOLS[d.tool].turns) draw(d.head, d.yaw, d.aim);
     },
     feet(draw) {
       if (s.planning) {
-        for (const p of s.placements) if (p.tool !== 'wall') draw(p.tool, p.x, p.y, p.z, TOOLS[p.tool].size);
+        for (const p of s.placements) if (TOOLS[p.tool].mode !== 'line') draw(p.tool, p.x, p.y, p.z, TOOLS[p.tool].size);
         return;
       }
       const t = v.transforms;
       for (const d of s.devices) {
-        if (d.tool === 'wall' || d.spent || !v.pointAlive[d.point]) continue;
+        if (TOOLS[d.tool].mode === 'line' || d.spent || !v.pointAlive[d.point]) continue;
         const i = v.pointObject[d.point]! * v.transformStride;
         draw(d.tool, t[i]!, t[i + 1]!, t[i + 2]!, TOOLS[d.tool].size);
       }

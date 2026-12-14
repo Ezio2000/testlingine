@@ -4,75 +4,125 @@
     "radius": 0.5,
     "size": 0.48,
     "prefab": "WallBlock",
-    "anchor": "block"
+    "anchor": "block",
+    "badge": "wall",
+    "components": [],
+    "overlap": 0.06
   },
   "ballista": {
     "mode": "place",
     "size": 0.6,
     "prefab": "Ballista",
     "anchor": "a_base",
-    "head": "b_head"
+    "head": "b_head",
+    "badge": "ballista",
+    "components": ["nearest", "direct"],
+    "cadence": "continuous",
+    "sense": {"height": 7, "offset": 0.1},
+    "projectile": "Bolt",
+    "turns": true,
+    "search": {"order": 1, "start": 0.35, "end": 0.9, "offset": 1.4, "max": 3.0}
   },
   "mortar": {
     "mode": "place",
     "size": 0.68,
     "prefab": "Mortar",
     "anchor": "a_base",
-    "head": "b_barrel"
+    "head": "b_barrel",
+    "badge": "mortar",
+    "components": ["cluster", "lob"],
+    "cadence": "rule",
+    "sense": {"height": 9, "offset": 0.6, "minimum": 3, "ground": true},
+    "projectile": "Shell",
+    "turns": true,
+    "search": {"order": 2, "start": 0.55, "end": 0.95, "offset": 3.5, "max": 6.0}
   },
   "flamer": {
     "mode": "place",
     "size": 0.6,
     "prefab": "Flamer",
     "anchor": "a_base",
-    "head": "b_tank"
+    "head": "b_tank",
+    "badge": "flamer",
+    "components": ["nearest", "spray"],
+    "cadence": "pulse",
+    "sense": {"height": 2.5, "ground": true},
+    "projectile": "FlameJet",
+    "turns": true,
+    "search": {"order": 3, "start": 0.45, "end": 0.9, "offset": 1.1, "max": 1.9}
   },
   "tesla": {
     "mode": "place",
     "effect": "Arc",
     "size": 0.55,
     "prefab": "TeslaTower",
-    "anchor": "base"
+    "anchor": "base",
+    "badge": "tesla",
+    "components": [],
+    "search": {"order": 9, "start": 0.5, "end": 0.92, "offset": 1.2, "max": 2.2, "guardAir": true}
   },
   "keg": {
     "mode": "place",
     "size": 0.4,
     "prefab": "PowderKeg",
-    "anchor": "keg"
+    "anchor": "keg",
+    "badge": "keg",
+    "components": ["crowd", "ignite"],
+    "cadence": "rule",
+    "sense": {"height": 1.6, "ground": true, "large": 1.7, "exclusive": true},
+    "search": {"order": 6, "start": 0.3, "end": 0.8, "offset": 0.3, "max": 1.2}
   },
   "ember": {
     "mode": "place",
     "effect": "Flare",
     "size": 0.4,
     "prefab": "FirePot",
-    "anchor": "pot"
+    "anchor": "pot",
+    "badge": "ember",
+    "components": [],
+    "search": {"order": 5, "start": 0.12, "end": 0.55, "offset": 0.0, "max": 0.9, "grass": true}
   },
   "boulder": {
     "mode": "place",
     "size": 0.62,
     "prefab": "Roller",
-    "anchor": "rock"
+    "anchor": "rock",
+    "badge": "boulder",
+    "components": ["nearest", "roll"],
+    "cadence": "rule",
+    "sense": {"height": 1.8, "ground": true},
+    "search": {"order": 7, "start": 0.4, "end": 0.85, "offset": 1.8, "max": 3.0}
   },
   "frost": {
     "mode": "place",
     "effect": "Chill",
     "size": 0.45,
     "prefab": "FrostCrystal",
-    "anchor": "crystal"
+    "anchor": "crystal",
+    "badge": "frost",
+    "components": [],
+    "search": {"order": 8, "start": 0.5, "end": 0.9, "offset": 1.0, "max": 1.8}
   },
   "water": {
     "mode": "place",
     "effect": "Splash",
     "size": 0.5,
     "prefab": "Fountain",
-    "anchor": "basin"
+    "anchor": "basin",
+    "badge": "water",
+    "components": [],
+    "spring": "water",
+    "search": {"order": 10, "start": 0.45, "end": 0.85, "offset": 0.6, "max": 1.6}
   },
   "bramble": {
     "mode": "place",
     "effect": "Prick",
     "size": 0.62,
     "prefab": "Bramble",
-    "anchor": "a"
+    "anchor": "a",
+    "badge": "bramble",
+    "components": [],
+    "search": {"order": 11, "start": 0.55, "end": 0.95, "offset": 0.0, "max": 0.6}
   },
   "gust": {
     "mode": "aim",
@@ -81,25 +131,43 @@
     "anchor": "base",
     "head": "horn",
     "halfWidth": 0.7,
-    "spread": 0.32
+    "spread": 0.32,
+    "badge": "gust",
+    "components": ["push"],
+    "cadence": "pulse",
+    "search": {"order": 1, "start": 0.25, "end": 0.85, "offset": 1.6, "max": 1.6}
   },
   "pad": {
     "mode": "aim",
     "radius": 4.2,
     "size": 0.6,
     "prefab": "LaunchPad",
-    "anchor": "plate"
+    "anchor": "plate",
+    "badge": "pad",
+    "components": ["bounce"],
+    "cadence": "rule",
+    "search": {"order": 2, "start": 0.3, "end": 0.85, "offset": 0, "max": 0}
   },
   "well": {
     "mode": "place",
     "size": 0.5,
     "prefab": "Lodestone",
-    "anchor": "stone"
+    "anchor": "stone",
+    "badge": "well",
+    "components": ["attract"],
+    "cadence": "pulse",
+    "search": {"order": 4, "start": 0.4, "end": 0.8, "offset": 1.5, "max": 2.5}
   },
   "meteor": {
     "mode": "place",
     "size": 0.4,
     "prefab": "Beacon",
-    "anchor": "stone"
+    "anchor": "stone",
+    "badge": "meteor",
+    "components": ["crowd", "summon"],
+    "cadence": "rule",
+    "sense": {"height": 5, "large": 3},
+    "projectile": "Meteor",
+    "search": {"order": 12, "start": 0.4, "end": 0.8, "offset": 1.0, "max": 2.0}
   }
 }

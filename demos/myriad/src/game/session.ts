@@ -4,7 +4,7 @@
 // 宿主只做两件事：读只读视图、下命令（生成、冲量、属性修改、移除）。伤害、燃烧、冻结、导电、爆炸
 // 全由 data/ 里的规律决定。回放模式下不下任何命令，只按日志重放，画面由同样的状态推导。
 import {
-  OBJECT_SPAWNED, OBJECT_SPLIT, PHYSICS_DT, PHYSICS_HZ, POINT_REMOVED,
+  OBJECT_SPLIT, PHYSICS_DT, PHYSICS_HZ, POINT_REMOVED,
   type CommandLog, type ObjectDesc, type SimEvent, type Vec3,
 } from '@ningine/core';
 import type { Discovery } from '../catalog';
@@ -13,7 +13,8 @@ import type { Overrides } from '../core/defs';
 import { Game, GameClock, Rng, type PointSubscription } from '@ningine/game';
 import type { BuiltLevel, EnemyKind, ToolId } from '../levels/types';
 import { Nav } from './navigation';
-import { Devices, type Device } from './devices';
+import { gait } from './kinds';
+import { mountDevices, type Device } from './devices';
 import { bindEnemies, type Foe } from './enemies';
 import { GameEvents, type GameEvent } from './events';
 import { Hazards } from './hazards';
@@ -49,13 +50,12 @@ export class Session {
   state: 'playing' | 'won' | 'lost' = 'playing';
   private readonly waveManager = new Waves(this);
   private readonly planner = new Planner(this);
-  private readonly deviceAI = new Devices(this);
   private readonly effects: GameEvents;
   private readonly environment: Hazards;
   /** 按生成顺序保存布置，沙盘中可修改。 */
   get placements(): readonly Placement[] { return this.planner.items; }
   /** 开战后的装置（画面读它们的瞄准方向） */
-  readonly devices: Device[] = [];
+  readonly devices: readonly Device[];
   private readonly listeners = new Set<(e: GameEvent) => void>();
   private readonly clock = new GameClock(PHYSICS_DT, 0.99);
   readonly visualRng: Rng;
@@ -85,16 +85,13 @@ export class Session {
     this.nextWaveAt = level.spec.lead ?? 3;
     this.cruise = Math.max(0, level.maxY) + 2.2;
     this.environment = new Hazards(this);
+    const active = () => !this.planning && this.state === 'playing';
     this.driver.use({
-      before: tick => {
-        if (this.state !== 'playing' || this.planning) return;
-        this.waveManager.update(tick, this.time);
-        this.deviceAI.devicesTick(tick);
-        this.environment.hazards(this.time);
-      },
+      before: tick => { if (active()) this.waveManager.update(tick, this.time); },
       event: e => this.processEvent(e),
-      replay: tick => this.deviceAI.devicesTick(tick),
     });
+    this.devices = mountDevices(this);
+    this.driver.use({ before: () => { if (active()) this.environment.hazards(this.time); } });
     this.foes = defs.enemies.attach(this.driver, this, bindEnemies(this));
     this.driver.use({ after: (tick, rule) => { if (rule) this.ruleTick(tick); } });
     const plan = opts.plan ?? [];
@@ -106,6 +103,10 @@ export class Session {
     }
   }
 
+  get targets() { return this.foes; }
+  airborne(f: Foe) { return gait(f.info) === 'fly'; }
+  large(f: Foe) { return !!f.info.large; }
+  bindPlacement(i: number, object: number) { this.planner.bind(i, object); }
   get goal() { return this.level.heart; }
   get view() { return this.driver.view; }
   get tick() { return this.view.tick; }
@@ -157,12 +158,7 @@ export class Session {
 
   /** 战斗和规划沙盘共用同一批生成、拆分和移除回执。 */
   private processEvent(e: SimEvent): void {
-    if (e.kind === OBJECT_SPAWNED && e.points) {
-      if (e.requestId !== undefined && e.requestId >= 0) {
-        if (this.planning) this.planner.bind(e.requestId, e.object);
-        this.deviceAI.bindDevice(e.requestId, e.points);
-      }
-    } else if (e.kind === OBJECT_SPLIT) {
+    if (e.kind === OBJECT_SPLIT) {
       this.view.pointPosition(e.point, this.tmp);
       this.emit({ type: 'split', x: this.tmp[0]!, y: this.tmp[1]!, z: this.tmp[2]! });
     } else if (e.kind === POINT_REMOVED && e.position) {

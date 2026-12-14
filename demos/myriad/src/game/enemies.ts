@@ -18,7 +18,7 @@ export const enemies: EnemyRegistry = {
   validate({ data, project, anchor }) {
     for (const wing of data.wings ?? []) project.part(data.prefab, wing);
     const motion = data.components?.filter(c => ['hop', 'roll', 'fly'].includes(c)) ?? [];
-    if (motion.length > 1 || (!motion.length && !data.controller)) throw new Error('移动组件冲突或缺失');
+    if (motion.length > 1) throw new Error('移动组件冲突 ' + motion.join(', '));
     if (data.radius === undefined && project.points(data.prefab)[anchor]!.shape.kind !== 'sphere') throw new Error('缺少导航半径');
   },
 };

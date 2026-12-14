@@ -5,7 +5,7 @@ import {
   RingGeometry, type Scene, ShaderMaterial, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace,
 } from 'three';
 import { disposeOwned, geometry, pathGeometry } from '@ningine/renderer-three';
-import badges from '../content/badges.json';
+import { badges } from '../ui/hud';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Placement, Preview } from '../contracts';
 import type { Picture } from '../picture';
@@ -15,23 +15,19 @@ import { models } from './things';
 
 /** 虚影按真实部位定位。塔基和线圈画轮廓，荆棘只画主簇。 */
 function ghostGeometry(source: Picture, tool: ToolId): BufferGeometry {
-  const parts = source.outline(tool).slice(0, tool === 'bramble' ? 1 : undefined);
+  const style = badges[source.chapter.badge(tool)];
+  const parts = source.outline(tool).slice(0, style.parts);
   parts.sort((a, b) => a.position[1] - b.position[1]);
   const shapes = parts.map(({ material, position, size, round }) => {
     const model = models[material === 'Millstone' ? 'Granite' : material];
     const g = model && !['TowerStone', 'TeslaFrame', 'TeslaCoil', 'Masonry'].includes(material)
       ? make(model.form, model.args) : round ? new SphereGeometry(1, 12, 8) : new BoxGeometry();
-    const scale = ghostScale[tool];
+    const scale = style.scale;
     if (scale) size = size.map((x, i) => Math.round(x * scale[i]! * 1000) / 1000) as typeof size;
     return g.scale(...size).translate(...position);
   });
   return shapes.length === 1 ? shapes[0]! : mergeGeometries(shapes.map(geometry.plainGeometry));
 }
-
-// 晶簇与荆棘的轮廓扩展到碰撞体外。
-const ghostScale: Partial<Record<ToolId, [number, number, number]>> = {
-  meteor: [1.5, 1, 1.5], well: [1.5, 1, 1.5], bramble: [7 / 6, 1, 7 / 6], frost: [1.3, 1.19 / 1.1, 1.3],
-};
 
 /** 鼓风机的风区：从风口往前张开的扇形（局部 +z） */
 function wedge(length: number, gustWidth: (z: number) => number): BufferGeometry {
@@ -126,7 +122,7 @@ export class Overlay {
   private aimWedge(mesh: Mesh, p: Placement, lift: number): void {
     mesh.position.set(p.x, p.y + lift, p.z);
     mesh.rotation.y = p.yaw;
-    mesh.scale.set(p.tool === 'pad' ? 0.45 : 1, 1, this.source.range(p.tool) / this.source.range('gust'));
+    mesh.scale.set(badges[this.source.chapter.badge(p.tool)].width ?? 1, 1, this.source.range(p.tool) / this.source.range('gust'));
   }
 
   /** 只绘制已经求解的落点，库存不足或位置非法时显示红色。 */
@@ -140,7 +136,7 @@ export class Overlay {
     const { tool, x, y, z, yaw } = base;
     const ok = placements.length > 0;
     this.ghostMat.color.set(ok ? '#bff0ff' : '#ff7a6a');
-    if (tool === 'wall') {
+    if (this.source.mode(tool) === 'line') {
       for (const list of [placements, blocked]) for (const p of list) {
         const b = new Mesh(this.wallGeo, list === placements ? this.ghostMat : this.badMat);
         b.position.set(p.x, p.y + 0.5, p.z);
@@ -153,16 +149,16 @@ export class Overlay {
     this.ghost.visible = true;
     this.ghost.position.set(x, y + 0.02, z);
     this.ghost.rotation.y = yaw;
-    if (this.source.aimed(tool)) {
+    if (this.source.mode(tool) === 'aim') {
       this.fan.visible = true;
       this.fanMat.color.set(ok ? '#f0f8ff' : '#ff7a6a');
-      this.aimWedge(this.fan, base, tool === 'pad' ? 0.1 : 0.08);
+      this.aimWedge(this.fan, base, badges[this.source.chapter.badge(tool)].lift ?? 0.08);
       return;
     }
     const radius = Math.max(0.5, this.source.range(tool));
     for (const ring of [this.ring, this.inner]) {
       ring.visible = true;
-      (ring.material as MeshBasicMaterial).color.set(ok ? badges[tool].tint : '#ff7a6a');
+      (ring.material as MeshBasicMaterial).color.set(ok ? badges[this.source.chapter.badge(tool)].tint : '#ff7a6a');
       ring.position.set(x, y + 0.06, z);
       ring.scale.setScalar(radius);
     }
@@ -183,14 +179,14 @@ export class Overlay {
       g.clearRect(0, 0, 96, 96);
       g.beginPath(); g.arc(48, 48, 43, 0, Math.PI * 2);
       g.fillStyle = 'rgba(18, 16, 24, 0.82)'; g.fill();
-      g.lineWidth = 6; g.strokeStyle = badges[tool].tint; g.stroke();
+      g.lineWidth = 6; g.strokeStyle = badges[this.source.chapter.badge(tool)].tint; g.stroke();
       if (img) g.drawImage(img, 18, 18, 60, 60);
       tex.needsUpdate = true;
     };
     draw();
     const img = new Image();
     img.onload = () => draw(img);
-    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(badges[tool].icon.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" '));
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(badges[this.source.chapter.badge(tool)].icon.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" '));
     this.badges.set(tool, tex);
     return tex;
   }
@@ -202,14 +198,14 @@ export class Overlay {
     this.marks.clear();
     if (!s.planning) return;
     for (const p of s.placements) {
-      if (p.tool === 'wall') continue;
+      if (this.source.mode(p.tool) === 'line') continue;
       const icon = new Sprite(new SpriteMaterial({ map: this.badge(p.tool), sizeAttenuation: false, depthTest: false, transparent: true }));
-      icon.position.set(p.x, p.y + badges[p.tool].badge, p.z);
+      icon.position.set(p.x, p.y + badges[this.source.chapter.badge(p.tool)].badge, p.z);
       icon.scale.setScalar(0.034);
       icon.renderOrder = 40;
       this.marks.add(icon);
-      const aimed = this.source.aimed(p.tool);
-      const mat = new MeshBasicMaterial({ color: badges[p.tool].tint, transparent: true, opacity: aimed ? 0.1 : 0.32, depthWrite: false, side: DoubleSide, blending: AdditiveBlending });
+      const aimed = this.source.mode(p.tool) === 'aim';
+      const mat = new MeshBasicMaterial({ color: badges[this.source.chapter.badge(p.tool)].tint, transparent: true, opacity: aimed ? 0.1 : 0.32, depthWrite: false, side: DoubleSide, blending: AdditiveBlending });
       const m = new Mesh(aimed ? this.wedgeGeo : this.ringGeo, mat);
       if (aimed) {
         this.aimWedge(m, p, 0.07);
@@ -231,7 +227,7 @@ export class Overlay {
       const pulse = 1 + Math.sin(time * 2.4 + n * 0.7) * 0.04;
       this.footM.makeScale(size * pulse, 1, size * pulse).setPosition(x, y + 0.04, z);
       this.feet.setMatrixAt(n, this.footM);
-      this.feet.setColorAt(n, this.footC.set(badges[tool].tint));
+      this.feet.setColorAt(n, this.footC.set(badges[this.source.chapter.badge(tool)].tint));
       n++;
     });
     this.feet.count = n;
