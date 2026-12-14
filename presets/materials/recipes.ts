@@ -13,11 +13,13 @@ export interface TextureLayer<R extends string> {
 export interface Recipe { strength: number; body: string }
 
 export function surfaceBaker<R extends string>(recipes: Record<R, Recipe>) {
-  const names = Object.keys(recipes) as R[];
-  const branches = names.map((name, id) => `if (uRecipe == ${id}) {
+  return (renderer: WebGLRenderer, layers: readonly [string, TextureLayer<R>][], size: number) => {
+    const names = [...new Set(layers.map(([, layer]) => layer.recipe))];
+    for (const name of names) if (!Object.hasOwn(recipes, name)) throw new Error('未知材质配方 ' + name);
+    const branches = names.map((name, id) => `if (uRecipe == ${id}) {
 ${recipes[name].body}
 }`);
-  const fragment = /* glsl */ `
+    const fragment = /* glsl */ `
 precision highp float;
 precision highp int;
 in vec2 vUv;
@@ -45,7 +47,6 @@ void main() {
 }
 `;
 
-  return (renderer: WebGLRenderer, layers: readonly [string, TextureLayer<R>][], size: number) => {
     const u = {
       uRecipe: { value: 0 }, uC0: { value: new Color() }, uC1: { value: new Color() }, uC2: { value: new Color() },
       uP: { value: 0 }, uSize: { value: size }, uStrength: { value: 0 },
