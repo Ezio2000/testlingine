@@ -20,7 +20,7 @@ export class Planner {
   }
 
   spawnPlacement(p: Placement): void {
-    this.session.driver.spawn(this.placementDesc(p), this.session.placements.length);
+    this.session.driver.spawn(this.placementDesc(p), { requestId: this.session.placements.length });
     this.session.placements.push({ ...p });
   }
 
@@ -41,7 +41,7 @@ export class Planner {
   /** 规划：整体换成另一份布置（撤销、清空、读档） */
   setPlan(list: readonly Placement[]): void {
     if (!this.session.planning) return;
-    for (const o of this.placedObjects) this.session.driver.command({ type: 'remove', object: o });
+    for (const o of this.placedObjects) this.session.driver.remove(o);
     this.session.placements.length = 0;
     this.placedObjects.length = 0;
     for (const p of list) this.spawnPlacement(p);
@@ -51,7 +51,7 @@ export class Planner {
   /** 规划：拿走第 i 件装置 */
   unplace(i: number): Placement | undefined {
     if (!this.session.planning || i < 0 || i >= this.session.placements.length) return undefined;
-    this.session.driver.command({ type: 'remove', object: this.placedObjects[i]! });
+    this.session.driver.remove(this.placedObjects[i]!);
     const [p] = this.session.placements.splice(i, 1);
     this.placedObjects.splice(i, 1);
     this.settle();

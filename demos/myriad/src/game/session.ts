@@ -85,18 +85,17 @@ export class Session {
     this.cruise = maxY + 2.2;
     this.environment.init();
     for (const kind of Object.keys(KINDS) as EnemyKind[]) {
-      const { points, parts } = defs.project.prefabs[KINDS[kind].prefab]!;
+      const prefab = KINDS[kind].prefab, parts = defs.parts(prefab), points = defs.points(prefab);
       const core = points[parts.core ?? parts.body!]!;
       this.coreKinds.set(core.material, kind);
     }
-    this.effects.observeRules();
     const plan = opts.plan ?? [];
     if (this.planning) {
       for (const p of plan) this.planner.spawnPlacement(p);
       this.planner.settle();
     } else {
       // 回放里的布置来自日志，物体生成后再从视图绑定装置的部位点。
-      if (!this.replay) plan.forEach((p, i) => this.driver.spawn(this.planner.placementDesc(p), i));
+      if (!this.replay) plan.forEach((p, i) => this.driver.spawn(this.planner.placementDesc(p), { requestId: i }));
       this.placements.push(...plan);
       this.stats.devices = plan.length;
       this.refreshObstacles();
@@ -130,14 +129,14 @@ export class Session {
   foeRadius(kind: EnemyKind): number {
     const info = KINDS[kind];
     if (info.radius !== undefined) return info.radius;
-    const { parts, points } = this.defs.project.prefabs[info.prefab]!;
+    const parts = this.defs.parts(info.prefab), points = this.defs.points(info.prefab);
     const shape = points[parts.core ?? parts.body!]!.shape;
     if (shape.kind !== 'sphere') throw new Error('缺少导航半径 ' + kind);
     return shape.radius;
   }
 
   materialAt(point: number): string {
-    return this.defs.matName[this.view.pointMaterial[point]!]!;
+    return this.defs.materialName(this.view.pointMaterial[point]!);
   }
 
   // ------------------------------------------------------------------ 推进
@@ -186,7 +185,7 @@ export class Session {
           else this.deviceAI.bindDevice(i, e.points);
           const placement = this.placements[i];
           if (placement) {
-            const { parts } = this.defs.project.prefabs[TOOLS[placement.tool].prefab]!;
+            const parts = this.defs.parts(TOOLS[placement.tool].prefab);
             if (parts.water !== undefined) this.springs.add(e.points[parts.water]!);
           }
         }
@@ -266,13 +265,6 @@ export class Session {
     return this.defs.prefab(name, position, { climate: this.level.spec.climate, ...over });
   }
 
-  impulse(object: number, ix: number, iy: number, iz: number): void {
-    if (!Number.isFinite(ix + iy + iz)) return;
-    const center = [0, 0, 0];
-    this.view.objectCenterOfMass(object, center);
-    this.driver.command({ type: 'impulse', object, ix, iy, iz, px: center[0]!, py: center[1]!, pz: center[2]! });
-  }
-
   /** 竖直向下找表面高度（忽略高于 from 的东西） */
   groundAt(x: number, z: number, from = 40): number | null {
     const hit = { body: -1, distance: 0 };
@@ -281,7 +273,7 @@ export class Session {
   }
 
   launch(desc: ObjectDesc, vx: number, vy: number, vz: number): void {
-    this.driver.spawn(desc, undefined, [vx, vy, vz]);
+    this.driver.spawn(desc, { velocity: [vx, vy, vz] });
   }
 
   destroy(): void {

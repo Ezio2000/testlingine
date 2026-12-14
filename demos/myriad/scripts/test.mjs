@@ -8,7 +8,8 @@ import { compileProject, generateTypes, readProject } from '@ningine/compiler';
 import { buildEngine } from './engine.mjs';
 
 const here = fileURLToPath(new URL('../', import.meta.url));
-const project = compileProject(readProject(join(here, 'data')));
+const sources = readProject(join(here, 'data'));
+const project = compileProject(sources);
 assert.equal(readFileSync(join(here, 'src/core/names.generated.ts'), 'utf8'), generateTypes(project));
 const { alias, wasm } = await buildEngine();
 const outfile = join(here, 'dist/test/session.mjs');
@@ -16,6 +17,8 @@ await build({
   stdin: { resolveDir: join(here, 'src'), contents: `
     export { Scene } from 'three';
     export { StateTexture } from './render/state';
+    export { Overlay } from './render/overlay';
+    export { TOOL_ORDER } from './game/kinds';
     export { Terrain } from './render/terrain';
     export { initPhysics, PHYSICS_STEPS_PER_RULE_STEP } from '@ningine/core';
     export { Defs } from './core/defs';
@@ -25,13 +28,49 @@ await build({
   nodePaths: [join(here, 'vendor/node_modules')], mainFields: ['module', 'main'],
   bundle: true, format: 'esm', platform: 'neutral', outfile, alias,
 });
-const { Scene, StateTexture, Terrain, initPhysics, PHYSICS_STEPS_PER_RULE_STEP: ruleStep, Defs, Session, buildLevel, LEVELS } = await import(pathToFileURL(outfile).href);
+const {
+  Scene, StateTexture, Terrain, Overlay, TOOL_ORDER, initPhysics, PHYSICS_STEPS_PER_RULE_STEP: ruleStep,
+  Defs, Session, buildLevel, LEVELS,
+} = await import(pathToFileURL(outfile).href);
 await initPhysics(async imports => (await WebAssembly.instantiate(readFileSync(wasm), imports)).instance.exports);
 const defs = new Defs(project);
 const level = buildLevel(defs, LEVELS[0]);
 const rift = level.rifts.find(r => !r.air);
 const keg = { tool: 'keg', x: rift.x, y: rift.y, z: rift.z, yaw: 0 };
 const wall = { ...keg, tool: 'wall', x: keg.x + 2 };
+
+// 只改 JSONC 的作用距离和电量。预览与连线跟随真实规律，排除本来就带电和超出范围的点。
+const shock = join(here, 'data/modifiers/shock.jsonc');
+const tuned = new Defs(compileProject({ ...sources, [shock]: sources[shock]
+  .replace('"radius": 3.2', '"radius": 2').replace('"value": 90', '"value": 45') }));
+const discharge = new Session(tuned, buildLevel(tuned, LEVELS[0]));
+const rings = new Overlay(new Scene(), discharge);
+try {
+  for (const tool of TOOL_ORDER) assert.ok(rings.range(tool) > 0);
+  assert.equal(rings.range('tesla'), 2);
+  assert.equal(rings.range('pad'), 4.2);
+  const arcs = [];
+  discharge.on(e => { if (e.type === 'arc') arcs.push(e); });
+  const y = keg.y + 12;
+  discharge.driver.spawn(discharge.prefab('Lightning', [keg.x, y, keg.z]));
+  for (const [dx, Charge] of [[1.6, 0], [-1, 90], [2.5, 0]]) {
+    discharge.driver.spawn(discharge.prefab('Slime', [keg.x + dx, y, keg.z], { attrs: { Charge } }));
+  }
+  // 近处的湿目标由 Spread 覆盖 Arc 的写入，最终带电但没有 Arc 连线。
+  discharge.driver.spawn(discharge.prefab('Slime', [keg.x, y, keg.z + 1]));
+  while (discharge.tick < ruleStep) discharge.step();
+  const arc = arcs.find(e => Math.abs(e.y - y) < 0.1);
+  assert.equal(arc.targets.length, 1);
+  assert.ok(Math.abs(arc.targets[0][0] - keg.x - 1.6) < 0.01);
+  const hit = discharge.view.events.find(e => e.modifier === 'Arc');
+  assert.equal(discharge.driver.attribute(hit.other, 'Charge'), 45);
+  assert.equal(discharge.driver.attribute([...discharge.foes.keys()].at(-1), 'Charge'), 75);
+} finally {
+  rings.dispose();
+  discharge.destroy();
+}
+console.log('装置预览、放电来源和命中目标通过');
+
 // 测试用全量查询校验事件维护的集合，包含物体顺序。
 function checkObjects(s) {
   const ids = Array.from({ length: s.view.objectCount }, (_, i) => i).filter(o => s.view.objectAlive(o));
@@ -151,7 +190,7 @@ try {
   battle.step();
   const [foe] = battle.foes.values();
   const pts = battle.view.objectPoints(foe.object);
-  const { body, wingL, wingR } = project.prefabs.Wyvern.parts;
+  const { body, wingL, wingR } = defs.parts('Wyvern');
   assert.deepEqual([foe.core, ...foe.wings], [pts[body], pts[wingL], pts[wingR]]);
   const write = (attribute, value) => battle.driver.command({ type: 'setAttribute', point: foe.core, attribute, value });
   write(defs.attr.Health, 80);
@@ -173,7 +212,7 @@ const edge = new Session(defs, level);
 try {
   const center = [0, 0, 0];
   edge.view.pointPosition(edge.heartPoint, center);
-  const radius = project.definitions.modifiers.find(m => m.name === 'Devour').target.radius;
+  const radius = defs.radius('Devour');
   const deaths = [];
   edge.on(e => { if (e.type === 'devoured' || e.type === 'kill') deaths.push(e.type); });
   const [x, y, z] = center;
@@ -229,14 +268,14 @@ console.log('表现随机数隔离通过');
 
 // 两种树的形状都沿局部 Y 轴排列。检查各部位高度区间和相邻树的树冠。
 for (const name of ['Tree', 'Pine']) {
-  const parts = project.prefabs[name].points.map(({ position: [, y], shape }) => {
+  const parts = defs.points(name).map(({ position: [, y], shape }) => {
     const h = shape.kind === 'sphere' ? shape.radius : shape.hy;
     return [y - h, y + h];
   }).sort((a, b) => a[0] - b[0]);
   for (let i = 1; i < parts.length; i++) assert.ok(parts[i][0] >= parts[i - 1][1] - 1e-6, name);
 }
 for (const spec of LEVELS) {
-  const trees = buildLevel(defs, spec).scene.objects.filter(o => o.points.some(p => defs.matName[p.material] === 'Root'));
+  const trees = buildLevel(defs, spec).scene.objects.filter(o => o.points.some(p => defs.materialName(p.material) === 'Root'));
   const crown = o => Math.max(...o.points.map(({ shape }) => shape.radius ?? 0));
   trees.forEach((a, i) => {
     for (const b of trees.slice(i + 1)) {

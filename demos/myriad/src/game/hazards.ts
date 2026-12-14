@@ -17,13 +17,13 @@ export class Hazards {
     for (const o of this.session.driver.dynamicObjects) {
       const y = t[o * TRANSFORM_STRIDE + 1]!, x = t[o * TRANSFORM_STRIDE]!, z = t[o * TRANSFORM_STRIDE + 2]!;
       if (y < this.session.level.killY) {
-        this.session.driver.command({ type: 'remove', object: o });
+        this.session.driver.remove(o);
         continue;
       }
       const liquid = this.liquidAt(x, z);
       // 冰面上的窟窿：掉进冰湖的一切（包括敌人）都沉下去
       if (liquid && liquid.kind === 'ice' && !v.pointAlive[liquid.point] && y < liquid.level - 0.55) {
-        this.session.driver.command({ type: 'remove', object: o });
+        this.session.driver.remove(o);
         this.session.emit({ type: 'splash', x, y: liquid.level - 0.2, z, lava: false });
         continue;
       }
@@ -34,7 +34,7 @@ export class Hazards {
         const s = (this.sink.get(o) ?? 0) + RULE_DT;
         this.sink.set(o, s);
         if (s > 0.7) {
-          this.session.driver.command({ type: 'remove', object: o });
+          this.session.driver.remove(o);
           this.sink.delete(o);
           this.session.emit({ type: 'splash', x, y: liquid.level, z, lava: liquid.kind === 'lava' });
         }

@@ -35,7 +35,8 @@ export interface ToolInfo {
   name: string;
   /** 摆放方式：单点 / 拖动成墙 / 拖动定向 */
   mode: 'place' | 'line' | 'aim';
-  /** 仅用于没有触发半径的装置，或弹射板的预览距离 */
+  /** 范围规律引用。纯视觉提示可单独指定半径，其他装置读取 TriggerRadius。 */
+  effect?: string;
   radius?: number;
   /** 占地半径：装置之间的最小间距由它决定 */
   size: number;
@@ -47,12 +48,12 @@ export interface ToolInfo {
 export const TOOLS: Record<ToolId, ToolInfo> = {
   wall: { id: 'wall', name: '石垒', mode: 'line', radius: 0.5, size: 0.48, prefab: 'WallBlock', hint: '拖动筑墙，逼敌人绕路；敌人会砸墙' },
   keg: { id: 'keg', name: '火药桶', mode: 'place', size: 0.4, prefab: 'PowderKeg', hint: '敌人成群或巨物靠近时引爆；火与电也会点燃它' },
-  ember: { id: 'ember', name: '火油罐', mode: 'place', radius: 2.2, size: 0.4, prefab: 'FirePot', hint: '任何敌人靠近就破裂起火，草地上会燎原' },
+  ember: { id: 'ember', name: '火油罐', mode: 'place', effect: 'Flare', size: 0.4, prefab: 'FirePot', hint: '任何敌人靠近就破裂起火，草地上会燎原' },
   boulder: { id: 'boulder', name: '滚石', mode: 'place', size: 0.62, prefab: 'Roller', hint: '敌人走近就滚出去碾压，坡上会滚得更远' },
-  frost: { id: 'frost', name: '霜晶', mode: 'place', radius: 2.4, size: 0.45, prefab: 'FrostCrystal', hint: '持续冻结周围的水与敌人；遇火即化' },
-  tesla: { id: 'tesla', name: '雷塔', mode: 'place', radius: 3.2, size: 0.55, prefab: 'TeslaTower', hint: '周期放电，顺着水、金属和湿透的敌人传导' },
-  water: { id: 'water', name: '泉眼', mode: 'place', radius: 2.3, size: 0.5, prefab: 'Fountain', hint: '打湿周围一切：防火、导电，火灵沾水即伤' },
-  bramble: { id: 'bramble', name: '荆棘', mode: 'place', radius: 1, size: 0.62, prefab: 'Bramble', hint: '刺伤并缠住经过的敌人；极易燃' },
+  frost: { id: 'frost', name: '霜晶', mode: 'place', effect: 'Chill', size: 0.45, prefab: 'FrostCrystal', hint: '持续冻结周围的水与敌人；遇火即化' },
+  tesla: { id: 'tesla', name: '雷塔', mode: 'place', effect: 'Arc', size: 0.55, prefab: 'TeslaTower', hint: '周期放电，顺着水、金属和湿透的敌人传导' },
+  water: { id: 'water', name: '泉眼', mode: 'place', effect: 'Splash', size: 0.5, prefab: 'Fountain', hint: '打湿周围一切：防火、导电，火灵沾水即伤' },
+  bramble: { id: 'bramble', name: '荆棘', mode: 'place', effect: 'Prick', size: 0.62, prefab: 'Bramble', hint: '刺伤并缠住经过的敌人；极易燃' },
   gust: { id: 'gust', name: '鼓风机', mode: 'aim', size: 0.5, prefab: 'Fan', hint: '拖动定向，每隔几秒吹出狂风：吹下悬崖、吹进水里' },
   meteor: { id: 'meteor', name: '星坠信标', mode: 'place', size: 0.4, prefab: 'Beacon', hint: '敌群聚集时召来一颗陨星，只能用一次' },
   ballista: { id: 'ballista', name: '弩塔', mode: 'place', size: 0.6, prefab: 'Ballista', hint: '连射弩箭，地面空中都能打；箭飞过火堆会变成火箭' },

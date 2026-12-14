@@ -37,7 +37,7 @@ export class Devices {
   bindDevice(i: number, points: readonly number[]): void {
     const p = this.session.placements[i];
     if (!p) return;
-    const parts = this.session.defs.project.prefabs[TOOLS[p.tool].prefab]!.parts;
+    const parts = this.session.defs.parts(TOOLS[p.tool].prefab);
     const point = points[mainPart(parts)]!;
     const head = points[parts.b_head ?? parts.b_barrel ?? parts.b_tank ?? parts.horn ?? -1] ?? point;
     const cooldown = Math.max(1, Math.round((this.session.view.attribute(point, this.session.defs.attr.Cooldown) ?? 0) * PHYSICS_HZ));
@@ -94,7 +94,7 @@ export class Devices {
     }
     if (n < this.session.view.attribute(d.point, this.session.defs.attr.TriggerCount)! && !big) return;
     // 只加热现有部位，是否着火由 Ignite 与湿度决定。
-    this.session.driver.command({ type: 'setAttribute', point: d.point, attribute: this.session.defs.attr.Temperature, value: 700 });
+    this.session.driver.setAttribute(d.point, 'Temperature', 700);
     d.spent = true;
     this.session.emit({ type: 'fuse', x: p[0]!, y: p[1]!, z: p[2]! });
   }
@@ -112,7 +112,7 @@ export class Devices {
     const tx = best.x + best.vx * 0.5 - p[0]!, tz = best.z + best.vz * 0.5 - p[2]!;
     const len = Math.hypot(tx, tz) || 1;
     const m = v.objectMass(o);
-    this.session.impulse(o, m * tx / len * 7.5, m * 1.4, m * tz / len * 7.5);
+    this.session.driver.impulse(o, m * tx / len * 7.5, m * 1.4, m * tz / len * 7.5);
     d.ready = tick + d.cooldown;
     this.session.emit({ type: 'roll', x: p[0]!, y: p[1]!, z: p[2]! });
   }
@@ -135,7 +135,7 @@ export class Devices {
       if (side > 0.7 + along * 0.32) continue;
       const m = v.objectMass(o);
       const k = 8 * (1 - (along / L) * 0.45) / Math.max(1, Math.sqrt(m * 1.2));
-      this.session.impulse(o, m * dx * k, m * k * 0.32, m * dz * k);
+      this.session.driver.impulse(o, m * dx * k, m * k * 0.32, m * dz * k);
     }
     this.session.emit({ type: 'gust', x: ox, y: oy, z: oz, radius: L, dx, dz });
   }
@@ -157,7 +157,7 @@ export class Devices {
     const tx = big ? big.x + big.vx : cx / n + vx / n, tz = big ? big.z + big.vz : cz / n + vz / n;
     const gy = this.session.groundAt(tx, tz, p[1]! + 6) ?? p[1]!;
     this.meteor(tx, gy, tz);
-    this.session.driver.command({ type: 'remove', object: v.pointObject[d.point]! });
+    this.session.driver.remove(v.pointObject[d.point]!);
     d.spent = true;
     this.session.emit({ type: 'beacon', x: p[0]!, y: p[1]!, z: p[2]!, tx, ty: gy, tz });
   }
@@ -253,7 +253,7 @@ export class Devices {
       if (!f.alive || f.info.gait === 'fly' || f.y < p[1]! - 0.3 || f.y > p[1]! + 1.8) continue;
       if (Math.hypot(f.x - p[0]!, f.z - p[2]!) > this.radius(d)) continue;
       const k = Math.min(1, 2 / Math.sqrt(Math.max(0.25, f.mass)));
-      this.session.impulse(f.object, f.mass * (dx * 5.5 * k - f.vx), f.mass * (9 * k - f.vy), f.mass * (dz * 5.5 * k - f.vz));
+      this.session.driver.impulse(f.object, f.mass * (dx * 5.5 * k - f.vx), f.mass * (9 * k - f.vy), f.mass * (dz * 5.5 * k - f.vz));
       f.lastHop = tick + 30;
       fired = true;
     }
@@ -273,7 +273,7 @@ export class Devices {
       const rx = p[0]! - f.x, rz = p[2]! - f.z, dist = Math.hypot(rx, rz);
       if (dist > R || dist < 0.9) continue;
       const s = (0.75 * (2.2 + dist * 0.9)) / dist;
-      this.session.impulse(f.object, f.mass * (rx * s - f.vx * 0.5), f.mass * (2.6 - f.vy * 0.5), f.mass * (rz * s - f.vz * 0.5));
+      this.session.driver.impulse(f.object, f.mass * (rx * s - f.vx * 0.5), f.mass * (2.6 - f.vy * 0.5), f.mass * (rz * s - f.vz * 0.5));
       n++;
     }
     if (n) this.session.emit({ type: 'pull', x: p[0]!, y: p[1]!, z: p[2]!, radius: R });

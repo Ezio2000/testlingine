@@ -142,7 +142,7 @@ export class LevelBuilder {
     const rot = this.rng.range(0, Math.PI * 2);
     const px = this.cx(x) + this.rng.range(-0.15, 0.15), pz = this.cx(z) + this.rng.range(-0.15, 0.15);
     // 保留随机序列，按树冠和旋转后的根部外接圆排除重复或相交的树。
-    const radius = Math.max(...this.defs.project.prefabs[kind]!.points.map(({ shape }) =>
+    const radius = Math.max(...this.defs.points(kind).map(({ shape }) =>
       shape.kind === 'sphere' ? shape.radius : Math.hypot(shape.hx, shape.hz)));
     if (this.trees.some(t => Math.hypot(px - t.x, pz - t.z) < radius + t.radius)) return;
     this.trees.push({ x: px, z: pz, radius });
@@ -289,7 +289,7 @@ export class LevelBuilder {
     points.push(this.point('Roof', { kind: 'box', hx: 0.08, hy: 0.4, hz: 0.08 }, [0, y + 0.3, 0]));
     conn.push([spire, below[0]!]);
     this.add({ position: [this.cx(x), ground, this.cx(z)], points, connections: conn }, {
-      hint: i => this.defs.matName[points[i]!.material] === 'Roof' ? 'roof' : this.defs.matName[points[i]!.material] === 'Beam' ? 'post' : 'plank',
+      hint: i => this.defs.materialName(points[i]!.material) === 'Roof' ? 'roof' : this.defs.materialName(points[i]!.material) === 'Beam' ? 'post' : 'plank',
     });
   }
 
@@ -311,7 +311,7 @@ export class LevelBuilder {
     const c = this.column(x, z);
     const y = c ? c.top : 0;
     const { first } = this.prefab('Heart', this.cx(x), y, this.cx(z), { hint: 'heart', block: true });
-    const { heart, pedestal } = this.defs.project.prefabs.Heart!.parts;
+    const { heart, pedestal } = this.defs.parts('Heart');
     if (heart === undefined || pedestal === undefined) throw new Error('Heart 缺少心核或基座');
     this.heartAt = { x: this.cx(x), y, z: this.cx(z), point: first + heart, pedestal: first + pedestal };
   }
@@ -345,8 +345,8 @@ export class LevelBuilder {
         // 同一种草的燃点和燃料随位置起伏，火线因此参差不齐
         const n = this.noise(c.x, c.z, 0.35, 2, 91);
         const attrs: Overrides['attrs'] = {};
-        const ign = this.defs.materialValue(this.defs.material(c.cap), 'Ignition');
-        const fuel = this.defs.materialValue(this.defs.material(c.cap), 'Fuel');
+        const ign = this.defs.materialValue(c.cap, 'Ignition');
+        const fuel = this.defs.materialValue(c.cap, 'Fuel');
         if (ign !== null) attrs.Ignition = ign * (0.85 + n * 0.3);
         if (fuel !== null) attrs.Fuel = fuel * (0.75 + this.rng.next() * 0.5);
         pts.push(this.defs.point(c.cap, { kind: 'box', hx: 0.5, hy: CAP / 2, hz: 0.5 }, [0, c.top - CAP / 2, 0], { climate, attrs }));

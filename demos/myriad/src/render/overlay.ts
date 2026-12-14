@@ -93,8 +93,8 @@ export class Overlay {
   private wedgeGeo: BufferGeometry;
   private range(tool: ToolId): number {
     const info = TOOLS[tool], defs = this.session.defs;
-    const prefab = defs.project.prefabs[info.prefab]!;
-    return info.radius ?? prefab.points[mainPart(prefab.parts)]!.initial!.values[defs.attr.TriggerRadius]!;
+    if (info.effect) return defs.radius(info.effect);
+    return info.radius ?? defs.initialValue(info.prefab, mainPart(defs.parts(info.prefab)), 'TriggerRadius')!;
   }
   private ringGeo = new RingGeometry(0.94, 1, 64);
   /** 是否显示已摆装置的范围圈（规划阶段） */

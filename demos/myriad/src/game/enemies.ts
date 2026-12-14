@@ -37,7 +37,7 @@ export class Enemies {
   addFoe(kind: EnemyKind, object: number, points: readonly number[], core: number): void {
     const v = this.session.view, d = this.session.defs;
     const info = KINDS[kind];
-    const { parts } = d.project.prefabs[info.prefab]!;
+    const parts = d.parts(info.prefab);
     if (points[parts.core ?? parts.body!] !== core) return;
     const mass = v.objectMass(object);
     const hp = v.attribute(core, d.attr.Health) ?? 1;
@@ -138,9 +138,9 @@ export class Enemies {
     const m = foe.mass;
     if (info.gait === 'roll') {
       const k = 0.45;
-      this.session.impulse(foe.object, m * (dx * vH - foe.vx) * k, m * Math.max(0, vy - foe.vy), m * (dz * vH - foe.vz) * k);
+      this.session.driver.impulse(foe.object, m * (dx * vH - foe.vx) * k, m * Math.max(0, vy - foe.vy), m * (dz * vH - foe.vz) * k);
     } else {
-      this.session.impulse(foe.object, m * (dx * vH - foe.vx), m * (vy - foe.vy), m * (dz * vH - foe.vz));
+      this.session.driver.impulse(foe.object, m * (dx * vH - foe.vx), m * (vy - foe.vy), m * (dz * vH - foe.vz));
     }
   }
 
@@ -160,7 +160,7 @@ export class Enemies {
     const vy = Math.sqrt(2 * G * lift);
     const time = (vy + Math.sqrt(2 * G * (lift - dy))) / G;
     const m = foe.mass;
-    this.session.impulse(foe.object, m * (dx / time - foe.vx), m * (vy - foe.vy), m * (dz / time - foe.vz));
+    this.session.driver.impulse(foe.object, m * (dx / time - foe.vx), m * (vy - foe.vy), m * (dz / time - foe.vz));
     foe.kickTick = foe.lastHop = tick;
     return true;
   }
@@ -177,7 +177,7 @@ export class Enemies {
     const vyDes = Math.max(-2.5, Math.min(2.5, (alt - foe.y) * 1.4 + bob));
     const m = foe.mass;
     const k = 0.5;
-    this.session.impulse(foe.object,
+    this.session.driver.impulse(foe.object,
       m * (dx * vH - foe.vx) * k,
       m * ((vyDes - foe.vy) * k + G * dt),
       m * (dz * vH - foe.vz) * k);

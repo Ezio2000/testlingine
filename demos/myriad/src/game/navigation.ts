@@ -124,7 +124,7 @@ export class Nav {
       if (fixed && o < this.level.objectCount) continue;
       for (const pt of pts) {
         if (v.hasTag(pt, T.Debris) || v.hasTag(pt, T.Enemy)) continue;
-        const mat = this.defs.matName[v.pointMaterial[pt]!];
+        const mat = this.defs.materialName(v.pointMaterial[pt]!);
         if (mat === 'Plank' || mat === 'Beam' || mat === 'Ember' || mat === 'WaterOrb' || mat === 'Bolt' || mat === 'Shell') continue;
         const s = v.pointShape(pt);
         const r = s.kind === 'sphere' ? s.radius : Math.max(s.hx, s.hz);

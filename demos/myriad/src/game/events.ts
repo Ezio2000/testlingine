@@ -1,5 +1,5 @@
 import type { Session } from './session';
-import { matches, PHYSICS_HZ, TRANSFORM_STRIDE } from '@ningine/core';
+import { MODIFIER_APPLIED, PHYSICS_HZ, TRANSFORM_STRIDE } from '@ningine/core';
 import type { EnemyKind, ToolId } from '../levels/types';
 
 export type GameEvent =
@@ -29,46 +29,11 @@ export type GameEvent =
 export class GameEvents {
   constructor(private readonly session: Session) {}
 
-  private arcs = new Map<number, Int32Array>();
   readonly burning = new Set<number>();
   readonly charged = new Set<number>();
-  private readonly devoured = new Set<number>();
   private readonly frozen = new Set<number>();
   private readonly liveWater = new Set<number>();
   private tmp = [0, 0, 0];
-  /** 提交前用编译好的规律筛选候选，提交后再按移除事件和最终电量生成特效。 */
-  observeRules(): void {
-    const devour = this.session.defs.project.definitions.modifiers.find(m => m.name === 'Devour');
-    if (!devour || typeof devour.target !== 'object') throw new Error('缺少范围规律 Devour');
-    const heart = this.session.heartPoint;
-    const devourRadius = devour.target.radius;
-    const devourSource = { all: devour.requirements };
-    const devourTarget = { all: devour.targetRequirements };
-    const arc = this.session.defs.project.definitions.modifiers.find(m => m.name === 'Arc');
-    if (!arc || typeof arc.target !== 'object') throw new Error('缺少范围规律 Arc');
-    const radius = arc.target.radius + 0.1; // 电弧特效略宽于作用范围
-    const source = { all: arc.requirements };
-    let nearby = new Int32Array(0);
-    this.session.driver.observe({ name: 'GameObservations', step: ctx => {
-      // 在移除前用编译后的条件和心核实际位置匹配，避免把心核旁的其他死亡算成吞噬。
-      this.devoured.clear();
-      if (nearby.length < this.session.view.pointCount) nearby = new Int32Array(this.session.view.pointCount * 2);
-      if (ctx.isActive(heart) && matches(ctx, devourSource, heart)) {
-        const n = ctx.nearby(heart, devourRadius, nearby);
-        for (let i = 0; i < n; i++) {
-          const p = nearby[i]!;
-          if (matches(ctx, devourTarget, p, heart)) this.devoured.add(p);
-        }
-      }
-      this.arcs.clear();
-      for (let i = 0; i < ctx.activeCount; i++) {
-        const c = ctx.activeAt(i);
-        if (!matches(ctx, source, c)) continue;
-        const n = ctx.nearby(c, radius, nearby);
-        this.arcs.set(c, nearby.slice(0, n));
-      }
-    } });
-  }
 
   onRemoved(r: { point: number; object: number; x: number; y: number; z: number }): void {
     const mat = this.session.materialAt(r.point);
@@ -81,7 +46,8 @@ export class GameEvents {
       this.session.foes.delete(r.point);
       this.session.foeObjects.delete(foe.object);
       // 被心核吞没的不算击杀
-      if (this.devoured.has(r.point)) {
+      if (v.events.some(e => e.kind === MODIFIER_APPLIED && e.modifier === 'Devour' &&
+          e.point === this.session.heartPoint && e.other === r.point)) {
         this.session.emit({ type: 'devoured', x: r.x, y: r.y, z: r.z, kind: foe.kind });
         this.session.emit({ type: 'removed', point: r.point, material: mat, x: r.x, y: r.y, z: r.z, burned });
         return;
@@ -150,20 +116,24 @@ export class GameEvents {
 
   update(): void {
     this.syncPoints();
-    const v = this.session.view, A = this.session.defs.attr;
+    const v = this.session.view;
     this.session.stats.peakBurning = Math.max(this.session.stats.peakBurning, this.burning.size);
     if (this.burning.size > 24) this.session.discover('wildfire');
     if (this.liveWater.size > 3) this.session.discover('shockwater');
-    for (const [c, candidates] of this.arcs) {
-      if (!v.pointAlive[c]) continue;
-      const targets: [number, number, number][] = [];
-      for (const p of candidates) {
-        if (!v.pointAlive[p] || (v.attribute(p, A.Charge) ?? 0) < 60) continue;
+    // CoilVent 保留空放时的闪光，每个实际生效的 Arc 才产生一条连线。
+    const arcs = new Map<number, [number, number, number][]>();
+    for (const e of v.events) {
+      if (e.kind !== MODIFIER_APPLIED || (e.modifier !== 'Arc' && e.modifier !== 'CoilVent')) continue;
+      if (!v.pointAlive[e.point]) continue;
+      let targets = arcs.get(e.point);
+      if (!targets) arcs.set(e.point, targets = []);
+      if (e.modifier === 'Arc' && targets.length < 24) {
         const pos: [number, number, number] = [0, 0, 0];
-        v.pointPosition(p, pos);
+        v.pointPosition(e.other, pos);
         targets.push(pos);
-        if (targets.length === 24) break;
       }
+    }
+    for (const [c, targets] of arcs) {
       v.pointPosition(c, this.tmp);
       this.session.emit({ type: 'arc', x: this.tmp[0]!, y: this.tmp[1]!, z: this.tmp[2]!, targets });
     }
@@ -186,7 +156,7 @@ export class GameEvents {
       const m = v.objectMass(o);
       // 重物不会飞得像轻物一样远
       const vel = k / Math.max(1, Math.sqrt(m * 1.2));
-      this.session.impulse(o, m * vel * dx / n, m * vel * dy / n, m * vel * dz / n);
+      this.session.driver.impulse(o, m * vel * dx / n, m * vel * dy / n, m * vel * dz / n);
     }
   }
 }
