@@ -11,8 +11,6 @@ export interface Foe {
   object: number;
   core: number;
   wings: number[];
-  mass: number;
-  born: number;
   lastHop: number;
   phase: number;
   x: number; y: number; z: number;
@@ -21,35 +19,41 @@ export interface Foe {
   hp: number;
   hpMax: number;
   hit: number;
-  grounded: boolean;
   speed: number;
   node: number;
   best: number;
   bestTick: number;
   kickTick?: number;
-  alive: boolean;
 }
 
 export class Enemies {
   constructor(private readonly session: Session) {}
 
   private tmp = [0, 0, 0];
-  addFoe(kind: EnemyKind, object: number, points: readonly number[], core: number): void {
-    const v = this.session.view, d = this.session.defs;
-    const info = KINDS[kind];
-    const parts = d.parts(info.prefab);
-    if (points[parts.core ?? parts.body!] !== core) return;
-    const mass = v.objectMass(object);
-    const hp = v.attribute(core, d.attr.Health) ?? 1;
+
+  bind(object: number, points: readonly number[], label?: string): void {
+    const { defs, view: v, replay } = this.session;
+    // 旧日志的生成命令没有 label，只在回放时按历史部位材料识别。
+    if (label === undefined && replay && points.some(p => v.hasTag(p, defs.tag.Enemy))) {
+      label = (Object.keys(KINDS) as EnemyKind[]).find(k => {
+        const name = KINDS[k].prefab, parts = defs.parts(name), i = parts.core ?? parts.body!;
+        return points[i] !== undefined && v.pointMaterial[points[i]] === defs.points(name)[i]!.material;
+      });
+    }
+    if (label === undefined) return;
+    if (!Object.hasOwn(KINDS, label)) throw new Error('未知敌人 ' + label);
+    const kind = label as EnemyKind, info = KINDS[kind], parts = defs.parts(info.prefab);
+    const core = points[parts.core ?? parts.body!];
+    if (core === undefined) throw new Error('敌人缺少主体 ' + label);
+    const hp = v.attribute(core, defs.attr.Health) ?? 1;
     const o = object * TRANSFORM_STRIDE;
-    this.session.foeObjects.add(object);
     this.session.foes.set(core, {
       kind, info, object, core,
       wings: [parts.wingL, parts.wingR].flatMap(index => index === undefined ? [] : [points[index]!]),
-      mass, born: this.session.tick, lastHop: this.session.tick, phase: Math.floor(this.session.rng.next() * 12),
+      lastHop: this.session.tick, phase: Math.floor(this.session.rng.next() * 12),
       x: v.transforms[o]!, y: v.transforms[o + 1]!, z: v.transforms[o + 2]!, vx: 0, vy: 0, vz: 0,
-      yaw: this.session.visualRng.range(-Math.PI, Math.PI), hp, hpMax: hp, hit: -10, grounded: false, speed: 1,
-      node: -1, best: Infinity, bestTick: this.session.tick, alive: true,
+      yaw: this.session.visualRng.range(-Math.PI, Math.PI), hp, hpMax: hp, hit: -10, speed: 1,
+      node: -1, best: Infinity, bestTick: this.session.tick,
     });
     this.session.emit({ type: 'spawn', kind, x: v.transforms[o]!, y: v.transforms[o + 1]!, z: v.transforms[o + 2]! });
   }
@@ -57,13 +61,7 @@ export class Enemies {
   sync(): void {
     const v = this.session.view;
     for (const foe of this.session.foes.values()) {
-      const object = v.pointObject[foe.core]!;
-      if (foe.object !== object) {
-        this.session.foeObjects.delete(foe.object);
-        this.session.foeObjects.add(object);
-        foe.object = object;
-      }
-      foe.mass = v.objectMass(foe.object);
+      foe.object = v.pointObject[foe.core]!;
       v.pointPosition(foe.core, this.tmp);
       foe.x = this.tmp[0]!; foe.y = this.tmp[1]!; foe.z = this.tmp[2]!;
       v.objectVelocity(foe.object, this.tmp);
@@ -79,7 +77,7 @@ export class Enemies {
   }
 
   control(foe: Foe, tick: number): void {
-    if (!foe.alive || !this.session.view.pointAlive[foe.core]) return;
+    if (!this.session.view.pointAlive[foe.core]) return;
     const info = foe.info;
     const speed = foe.speed;
     if (speed <= 0.02) { foe.bestTick = tick; return; }
@@ -100,8 +98,7 @@ export class Enemies {
     const hit = { body: -1, distance: 0 };
     const down = this.session.view.raycast(foe.x, foe.y - r * 0.98 - 0.02, foe.z, 0, -1, 0, 1.5, hit);
     const gap = down ? hit.distance : 99;
-    foe.grounded = gap < 0.16 && Math.abs(foe.vy) < 1.2;
-    if (!foe.grounded) return;
+    if (gap >= 0.16 || Math.abs(foe.vy) >= 1.2) return;
     foe.lastHop = tick + Math.floor(this.session.rng.next() * 4);
     const node = this.session.nav.locate(foe.x, foe.y, foe.z, r);
     foe.node = node;
@@ -135,7 +132,7 @@ export class Enemies {
     const climb = Math.max(0, ty - ground);
     const lift = info.gait === 'roll' && climb < 0.2 && !stuck ? 0 : this.session.view.attribute(foe.core, this.session.defs.attr.JumpHeight)! + climb + (stuck ? 0.6 : 0);
     const vy = lift > 0 ? Math.sqrt(2 * G * lift) : 0;
-    const m = foe.mass;
+    const m = this.session.view.objectMass(foe.object);
     if (info.gait === 'roll') {
       const k = 0.45;
       this.session.driver.impulse(foe.object, m * (dx * vH - foe.vx) * k, m * Math.max(0, vy - foe.vy), m * (dz * vH - foe.vz) * k);
@@ -159,7 +156,7 @@ export class Enemies {
     const lift = Math.max(0, dy) + (nearHeart ? 0.85 : 1.4 + (attempt % 4) * 0.8);
     const vy = Math.sqrt(2 * G * lift);
     const time = (vy + Math.sqrt(2 * G * (lift - dy))) / G;
-    const m = foe.mass;
+    const m = this.session.view.objectMass(foe.object);
     this.session.driver.impulse(foe.object, m * (dx / time - foe.vx), m * (vy - foe.vy), m * (dz / time - foe.vz));
     foe.kickTick = foe.lastHop = tick;
     return true;
@@ -175,7 +172,7 @@ export class Enemies {
     const vH = foe.info.speed * Math.min(2, speed);
     const bob = Math.sin((this.session.tick + foe.phase * 13) * 0.09) * 0.6;
     const vyDes = Math.max(-2.5, Math.min(2.5, (alt - foe.y) * 1.4 + bob));
-    const m = foe.mass;
+    const m = this.session.view.objectMass(foe.object);
     const k = 0.5;
     this.session.driver.impulse(foe.object,
       m * (dx * vH - foe.vx) * k,

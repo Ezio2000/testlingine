@@ -27,7 +27,7 @@ export class Hazards {
         this.session.emit({ type: 'splash', x, y: liquid.level - 0.2, z, lava: false });
         continue;
       }
-      if (this.session.foeObjects.has(o)) continue;
+      if (v.objectPoints(o).some(this.session.isFoeCore)) continue;
       if (liquid && (liquid.kind === 'deep' || liquid.kind === 'lava') && y < liquid.level + 0.9) {
         const frozen = this.session.view.hasTag(liquid.point, this.session.defs.tag.Frozen) || this.session.view.hasTag(liquid.point, this.session.defs.tag.Crust);
         if (frozen || !v.pointAlive[liquid.point]) { this.sink.delete(o); continue; }

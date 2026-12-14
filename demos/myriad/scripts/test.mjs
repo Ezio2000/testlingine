@@ -54,10 +54,10 @@ try {
   const y = keg.y + 12;
   discharge.driver.spawn(discharge.prefab('Lightning', [keg.x, y, keg.z]));
   for (const [dx, Charge] of [[1.6, 0], [-1, 90], [2.5, 0]]) {
-    discharge.driver.spawn(discharge.prefab('Slime', [keg.x + dx, y, keg.z], { attrs: { Charge } }));
+    discharge.spawnEnemy('slime', [keg.x + dx, y, keg.z], { attrs: { Charge } });
   }
   // 近处的湿目标由 Spread 覆盖 Arc 的写入，最终带电但没有 Arc 连线。
-  discharge.driver.spawn(discharge.prefab('Slime', [keg.x, y, keg.z + 1]));
+  discharge.spawnEnemy('slime', [keg.x, y, keg.z + 1]);
   while (discharge.tick < ruleStep) discharge.step();
   const arc = arcs.find(e => Math.abs(e.y - y) < 0.1);
   assert.equal(arc.targets.length, 1);
@@ -107,7 +107,7 @@ try {
   state.update(live.view, defs, 0);
   assert.equal(state.texture.version, version);
   for (const [dx, dz] of [[1, 0], [0, 1], [0, -1]]) {
-    live.driver.spawn(live.prefab('Slime', [keg.x + dx, keg.y + 0.4, keg.z + dz]));
+    live.spawnEnemy('slime', [keg.x + dx, keg.y + 0.4, keg.z + dz]);
   }
   live.step();
   const point = live.devices[0].point;
@@ -170,8 +170,8 @@ try {
   tower.view.pointPosition(head, center);
   const [x, y, z] = center;
   const range = tower.view.attribute(point, defs.attr.TriggerRadius);
-  tower.driver.spawn(tower.prefab('Slime', [x + 1, y + 8, z]));
-  tower.driver.spawn(tower.prefab('Slime', [x + range - 0.1, y + 7, z]));
+  tower.spawnEnemy('slime', [x + 1, y + 8, z]);
+  tower.spawnEnemy('slime', [x + range - 0.1, y + 7, z]);
   const shots = [];
   tower.on(e => { if (e.type === 'shot') shots.push(e); });
   tower.step();
@@ -186,9 +186,11 @@ console.log('空间候选、水平射程与高度限制通过');
 // 动态属性、按名字绑定的翅膀、主体消失后的物体拆分。
 const battle = new Session(defs, level);
 try {
-  battle.driver.spawn(battle.prefab('Wyvern', [keg.x, keg.y + 8, keg.z]));
+  battle.spawnEnemy('wyvern', [keg.x, keg.y + 8, keg.z]);
   battle.step();
   const [foe] = battle.foes.values();
+  assert.equal(battle.view.events.find(e => e.kind === 'object-spawned').label, 'wyvern');
+  assert.equal(foe.kind, 'wyvern');
   const pts = battle.view.objectPoints(foe.object);
   const { body, wingL, wingR } = defs.parts('Wyvern');
   assert.deepEqual([foe.core, ...foe.wings], [pts[body], pts[wingL], pts[wingR]]);
@@ -200,7 +202,8 @@ try {
   write(defs.attr.Health, 0);
   while (battle.tick < 2 * ruleStep) battle.step();
   assert.ok(battle.view.events.some(e => e.kind === 'object-split'));
-  assert.equal(battle.foeObjects.size, 0);
+  assert.equal(battle.foes.size, 0);
+  for (const o of battle.driver.liveObjects) assert.ok(!battle.view.objectPoints(o).some(battle.isFoeCore));
   checkObjects(battle);
 } finally {
   battle.destroy();
@@ -216,11 +219,24 @@ try {
   const deaths = [];
   edge.on(e => { if (e.type === 'devoured' || e.type === 'kill') deaths.push(e.type); });
   const [x, y, z] = center;
-  edge.driver.spawn(edge.prefab('Slime', [x - radius + 0.1, y, z]));
-  edge.driver.spawn(edge.prefab('Slime', [x + radius + 0.1, y, z], { attrs: { Health: 0 } }));
+  edge.spawnEnemy('slime', [x - radius + 0.1, y, z]);
+  edge.spawnEnemy('slime', [x + radius + 0.1, y, z], { attrs: { Health: 0 } });
   while (edge.tick < ruleStep) edge.step();
   assert.deepEqual(deaths, ['devoured', 'kill']);
   assert.equal(edge.stats.kills, 1);
+  // 同帧同种兵有各自的 object 和 points。没有 label 的老日志也应复现判定。
+  for (const legacy of [false, true]) {
+    const replay = JSON.parse(JSON.stringify(edge.driver.log));
+    if (legacy) for (const { command } of replay.commands) delete command.label;
+    const copy = new Session(defs, level, { replay });
+    try {
+      const events = [];
+      copy.on(e => { if (e.kind) events.push([e.type, e.kind]); });
+      while (copy.tick < edge.tick) copy.step();
+      assert.deepEqual(events, ['spawn', 'spawn', ...deaths].map(type => [type, 'slime']));
+      assert.equal(copy.driver.hash(), edge.driver.hash());
+    } finally { copy.destroy(); }
+  }
 } finally {
   edge.destroy();
 }
