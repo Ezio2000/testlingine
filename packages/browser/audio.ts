@@ -1,3 +1,11 @@
+/** 一个音效由音频时钟上相对起点不同的振荡器和滤波噪声组成。 */
+export interface AudioCue {
+  gap?: number;
+  layers: (({ tone: OscillatorType } | { noise: BiquadFilterType }) & {
+    from: number; to: number; peak: number; attack: number; decay: number; reverb?: number; delay?: number;
+  })[];
+}
+
 // 在用户交互中调用 start。tone 和 noiseHit 使用音频时钟上的绝对秒数。
 export class AudioSynth {
   protected ctx?: AudioContext;
@@ -53,6 +61,15 @@ export class AudioSynth {
     if ((this.last.get(key) ?? -9) > now - gap) return false;
     this.last.set(key, now);
     return true;
+  }
+
+  playCue(key: string, cue: AudioCue, start = this.currentTime): void {
+    if (!this.ctx || (cue.gap && !this.throttle(key, cue.gap))) return;
+    for (const layer of cue.layers) {
+      const { from, to, peak, attack, decay, reverb, delay = 0 } = layer;
+      if ('tone' in layer) this.tone(start + delay, layer.tone, from, to, peak, attack, decay, reverb);
+      else this.noiseHit(start + delay, layer.noise, from, to, peak, attack, decay, reverb);
+    }
   }
 
   private envelope(source: AudioNode, t: number, peak: number, attack: number, decay: number, verb: number, bus: AudioNode = this.sfx!): void {

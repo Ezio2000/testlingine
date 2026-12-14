@@ -11,7 +11,6 @@ import { Session, type GameEvent, type SessionOptions } from './game/session';
 import { buildLevel, LEVELS } from './levels';
 import { SOLUTIONS } from './levels/solutions';
 import type { ToolId } from './levels/types';
-import { THEMES } from './render/themes';
 import { MapControls } from '@ningine/presets/controls';
 import { detectQuality, type Quality, Stage } from '@ningine/presets/lighting';
 import { P } from './render/fx';
@@ -42,7 +41,7 @@ class App {
   private sound = new Sound();
   private hud: Hud;
   private input: MapControls<ToolId>;
-  private view?: GameView;
+  private view!: GameView;
   private levelIndex = 0;
   private screen: 'title' | 'select' | 'game' = 'title';
 
@@ -58,10 +57,9 @@ class App {
   private slowmo = 0;
   private recentBooms: number[] = [];
 
-  private session?: Session;
+  private session!: Session;
   private get planningSession() {
-    const s = this.session;
-    return this.screen === 'game' && s?.planning ? s : undefined;
+    return this.screen === 'game' && this.session.planning ? this.session : undefined;
   }
 
   constructor(private defs: Defs, quality: Quality, private saved: Saved) {
@@ -73,9 +71,9 @@ class App {
       camera: () => this.view?.rig,
       target: () => this.session?.planning ? this.session.view : undefined,
       draggable: tool => TOOLS[tool].mode !== 'place',
-      selectable: object => this.session!.placementOf(object) >= 0,
-      place: (tool, at, from) => this.place(tool, at, from),
-      pick: object => this.pickUp(object),
+      selectable: object => this.session.placementOf(object) >= 0,
+      place: (tool, at, from) => this.edit({ tool, at, from }),
+      pick: object => this.edit({ object }),
       changed: tool => this.hud.select(tool),
     });
     this.sound.setVolume(saved.volume);
@@ -100,8 +98,8 @@ class App {
     $('speed').addEventListener('click', () => this.cycleSpeed());
     $('pause').addEventListener('click', () => this.setPaused(true));
     $('go').addEventListener('click', () => this.go());
-    $('undo').addEventListener('click', () => this.undo());
-    $('clear').addEventListener('click', () => this.clear());
+    $('undo').addEventListener('click', () => this.edit('undo'));
+    $('clear').addEventListener('click', () => this.edit('clear'));
     $('menuResume').addEventListener('click', () => this.setPaused(false));
     $('menuAdjust').addEventListener('click', () => { this.setPaused(false); this.adjust(); });
     $('menuExit').addEventListener('click', () => { this.setPaused(false); this.showSelect(); });
@@ -120,23 +118,22 @@ class App {
     routes.addEventListener('change', () => { this.saved.routes = routes.value === 'on'; this.applyRouteAlpha(); this.save(); });
     addEventListener('keydown', e => {
       if (this.screen !== 'game') return;
-      const k = e.key;
-      const s = this.session!;
-      if (s.planning) {
-        if (!$('menu').classList.contains('hidden')) { if (k === 'Escape') this.setPaused(false); return; }
-        if (k === 'Escape') { if (this.input.tool) this.input.select(null); else this.setPaused(true); }
-        else if ((k === 'z' || k === 'Z') && !e.altKey) { e.preventDefault(); this.undo(); }
-        else if (k === 'Enter') this.go();
-        else if (k === 'r' || k === 'R') this.view?.rig.reset();
+      const k = e.key.toLowerCase();
+      if (this.session.planning) {
+        if (!$('menu').classList.contains('hidden')) { if (k === 'escape') this.setPaused(false); return; }
+        if (k === 'escape') { if (this.input.tool) this.input.select(null); else this.setPaused(true); }
+        else if (k === 'z' && !e.altKey) { e.preventDefault(); this.edit('undo'); }
+        else if (k === 'enter') this.go();
+        else if (k === 'r') this.view?.rig.reset();
         else if (/^[0-9]$/.test(k)) {
-          const t = this.view!.source.chapter.tools[(Number(k) + 9) % 10];
+          const t = this.view.source.chapter.tools[(Number(k) + 9) % 10];
           if (t) this.selectTool(t);
         }
         return;
       }
-      if (k === 'Escape' || k === ' ') { e.preventDefault(); this.setPaused(!this.paused); }
-      else if (k === 'f' || k === 'F') this.cycleSpeed();
-      else if (k === 'r' || k === 'R') this.view?.rig.reset();
+      if (k === 'escape' || k === ' ') { e.preventDefault(); this.setPaused(!this.paused); }
+      else if (k === 'f') this.cycleSpeed();
+      else if (k === 'r') this.view?.rig.reset();
     });
   }
 
@@ -149,77 +146,56 @@ class App {
   }
 
   private preview(tool: ToolId, at: Vector3, from?: Vector3 | null) {
-    const { rig, stage } = this.view!;
+    const { rig, stage } = this.view;
     const yaw = TOOLS[tool].mode === 'aim'
       ? Math.atan2(rig.target.x - stage.camera.position.x, rig.target.z - stage.camera.position.z) : 0;
-    return this.session!.preview({ tool, at, from, yaw });
-  }
-
-  private remember(s: Session): void {
-    this.history.push(snapshotPlan(s.placements));
-    if (this.history.length > 80) this.history.shift();
+    return this.session.preview({ tool, at, from, yaw });
   }
 
   private savePlan(s: Session): Placement[] {
     const plan = snapshotPlan(s.placements);
     this.saved.layouts[s.level.spec.id] = plan;
     this.save();
-    this.hud.counts(this.view!.source);
+    this.hud.counts(this.view.source);
     return plan;
   }
 
   private puff(tool: ToolId, x: number, y: number, z: number): void {
-    const fx = this.view?.fx;
-    if (!fx) return;
+    const fx = this.view.fx;
     fx.burst(P.Smoke, x, y + 0.1, z, 6, 1, 0.8, 0.28, 0x9a9080, 0xc8c0b0, false, { alpha: 0.4 });
     if (tool === 'frost') fx.burst(P.Snow, x, y + 0.5, z, 16, 2, 0.8, 0.08, 0xffffff, 0x9ae8ff, true);
     if (tool === 'tesla') fx.burst(P.Spark, x, y + 1.4, z, 10, 3, 0.3, 0.04, 0xffffff, 0x7ad0ff, true, { stretch: 0.06 });
     if (tool === 'meteor') fx.burst(P.Star, x, y + 1, z, 12, 2, 0.8, 0.12, 0xffffff, 0xffd27a, true);
   }
 
-  private place(tool: ToolId, at: Vector3, from?: Vector3): void {
+  /** 工具栏、键盘和画布共用同一个布置提交点。只有成功的改动才写历史和存档。 */
+  private edit(action: 'clear' | 'undo' | { object: number } | { tool: ToolId; at: Vector3; from?: Vector3 }): void {
     const s = this.planningSession;
     if (!s) return;
-    const { placements } = this.preview(tool, at, from);
-    if (!placements.length) { this.sound.play('ui'); return; }
-    this.remember(s);
-    s.placeMany(placements);
-    for (const p of placements) this.puff(tool, p.x, p.y, p.z);
-    this.sound.play('place');
-    this.savePlan(s);
-  }
-
-  /** 点中已摆的装置：拿起来，顺手选中它，方便换个地方再放 */
-  private pickUp(object: number): void {
-    const s = this.planningSession;
-    if (!s) return;
-    const i = s.placementOf(object);
-    if (i < 0) return;
-    this.remember(s);
-    const p = s.unplace(i);
-    if (!p) return;
-    this.view?.fx.burst(P.Smoke, p.x, p.y + 0.3, p.z, 5, 1, 0.6, 0.25, 0xc8c0b0, 0xffffff, false, { alpha: 0.35 });
-    this.sound.play('tool');
-    if (this.input.tool !== p.tool) this.input.select(p.tool);
-    this.savePlan(s);
-  }
-
-  private undo(): void {
-    const s = this.planningSession;
-    if (!s) return;
-    const prev = this.history.pop();
-    if (!prev) { this.sound.play('ui'); return; }
-    s.setPlan(prev);
-    this.sound.play('tool');
-    this.savePlan(s);
-  }
-
-  private clear(): void {
-    const s = this.planningSession;
-    if (!s?.placements.length) return;
-    this.remember(s);
-    s.setPlan([]);
-    this.sound.play('tool');
+    if (action === 'undo') {
+      const prev = this.history.pop();
+      if (!prev) return this.sound.play('ui');
+      s.setPlan(prev);
+    } else {
+      const before = snapshotPlan(s.placements);
+      if (action === 'clear') {
+        if (!before.length) return;
+        s.setPlan([]);
+      } else if ('object' in action) {
+        const p = s.unplace(s.placementOf(action.object));
+        if (!p) return;
+        this.view.fx.burst(P.Smoke, p.x, p.y + 0.3, p.z, 5, 1, 0.6, 0.25, 0xc8c0b0, 0xffffff, false, { alpha: 0.35 });
+        if (this.input.tool !== p.tool) this.input.select(p.tool);
+      } else {
+        const { placements } = this.preview(action.tool, action.at, action.from);
+        if (!placements.length) return this.sound.play('ui');
+        s.placeMany(placements);
+        for (const p of placements) this.puff(p.tool, p.x, p.y, p.z);
+      }
+      this.history.push(before);
+      if (this.history.length > 80) this.history.shift();
+    }
+    this.sound.play(typeof action === 'object' && 'tool' in action ? 'place' : 'tool');
     this.savePlan(s);
   }
 
@@ -236,7 +212,7 @@ class App {
   }
 
   private setPaused(p: boolean): void {
-    if (this.screen !== 'game' || !this.session) return;
+    if (this.screen !== 'game') return;
     const { planning } = this.session;
     this.paused = p && !planning;
     $('menu').classList.toggle('hidden', !p);
@@ -244,48 +220,40 @@ class App {
   }
 
   private applyRouteAlpha(): void {
-    if (!this.view) return;
     this.view.overlay.routeAlpha = this.view.source.planning ? 0.85 : this.saved.routes ? 0.55 : 0;
   }
 
-  private attach(s: Session): void {
-    this.session = s;
-    s.driver.setInterpolation(true);
-    const source = present(s);
-    if (this.view) this.view.bind(source);
-    else this.view = new GameView(this.stage, source);
-    this.view.onThunder = () => this.sound.play('thunder');
-    s.on(e => { this.view!.event(e); this.onEvent(e); });
-  }
-
-  /** 换绑到新的一局，旧的那局随即销毁 */
-  private swap(options: SessionOptions): void {
-    const old = this.session!;
-    this.attach(new Session(this.defs, old.level, options));
-    old.destroy();
-  }
-
-  private teardown(): void {
-    this.view?.dispose();
-    this.session?.destroy();
-    this.session = this.view = undefined;
-    this.input.select(null);
-  }
-
-  /** 新的关卡：建好地形，画面初始化到给定的这一局 */
-  private load(index: number, options: SessionOptions): void {
-    this.teardown();
-    this.levelIndex = index;
-    const spec = LEVELS[index]!;
-    const session = new Session(this.defs, buildLevel(this.defs, spec), options);
-    this.attach(session);
-    this.sound.music(THEMES[spec.id]);
-    this.endShown = false;
+  /** 跨关释放整套画面，同关只换数据源。会话及事件订阅始终由宿主持有。 */
+  private open(options: SessionOptions, index?: number): void {
+    const old = this.session;
+    const level = index === undefined ? old.level : buildLevel(this.defs, LEVELS[index]!);
+    const next = new Session(this.defs, level, options);
+    try {
+      next.driver.setInterpolation(true);
+      const source = present(next);
+      if (index === undefined) this.view.bind(source);
+      else {
+        this.view?.dispose();
+        this.input.select(null);
+        this.levelIndex = index;
+        this.view = new GameView(this.stage, source);
+        this.view.onThunder = () => this.sound.play('thunder');
+        this.sound.music(this.view.theme);
+      }
+      this.session = next;
+      next.on(e => { this.view.event(e); this.onEvent(e); });
+    } catch (error) {
+      next.destroy();
+      throw error;
+    }
+    old?.destroy();
+    this.endShown = this.paused = false;
+    this.slowmo = this.recentBooms.length = 0;
   }
 
   private onEvent(e: GameEvent): void {
     const s = this.sound;
-    const watching = this.screen === 'game' && !this.session!.planning && !this.session!.replay;
+    const watching = this.screen === 'game' && !this.session.planning && !this.session.replay;
     switch (e.type) {
       case 'explosion': {
         s.play('explosion', e.big ? 1.4 : 1);
@@ -317,25 +285,24 @@ class App {
     }
   }
 
+  private screenFor(screen: App['screen']): void {
+    this.screen = screen;
+    this.input.enabled = screen === 'game';
+    for (const id of ['select', 'title', 'end', 'menu']) $(id).classList.toggle('hidden', id !== screen);
+    if (screen !== 'game') this.hud.hide();
+  }
+
   showTitle(): void {
-    this.screen = 'title';
-    this.hud.hide();
-    for (const id of ['select', 'end', 'menu']) $(id).classList.add('hidden');
-    $('title').classList.remove('hidden');
-    this.load(0, { plan: SOLUTIONS[LEVELS[0]!.id] ?? [] });
-    this.input.enabled = false;
-    this.view!.overlay.routeAlpha = 0;
+    this.screenFor('title');
+    this.open({ plan: SOLUTIONS[LEVELS[0]!.id] ?? [] }, 0);
+    this.view.overlay.routeAlpha = 0;
     this.stage.tilt = 0.7;
     this.speed = 1;
-    this.paused = false;
   }
 
   private showSelect(): void {
-    if (this.screen === 'title' || !this.session) this.showTitle();
-    this.screen = 'select';
-    $('title').classList.add('hidden');
-    for (const id of ['end', 'menu']) $(id).classList.add('hidden');
-    this.hud.hide();
+    if (this.screen === 'title') this.showTitle();
+    this.screenFor('select');
     const cards = $('cards');
     cards.innerHTML = '';
     LEVELS.forEach((l, i) => {
@@ -346,78 +313,67 @@ class App {
       b.addEventListener('click', () => this.startLevel(i));
       cards.append(b);
     });
-    $('select').classList.remove('hidden');
   }
 
   /** 进入一章：布置阶段，读回上次的布置 */
   startLevel(index: number): void {
     this.sound.start();
-    for (const id of ['title', 'select', 'end', 'menu']) $(id).classList.add('hidden');
     const spec = LEVELS[index]!;
     const plan = (this.saved.layouts[spec.id] ?? []).filter(p => (spec.kit[p.tool] ?? 0) > 0);
     this.history = [];
-    this.load(index, { planning: true, plan });
-    this.record = undefined;
-    this.showGame(true);
+    this.showGame({ planning: true, plan }, index);
   }
 
   /** 对局决定交互和镜头。进入章节、开始回放时重建 HUD 并显示章节提示。 */
-  private showGame(showChapter = false): void {
-    const s = this.session!;
-    this.screen = 'game';
-    this.input.enabled = true;
-    this.stage.tilt = s.planning ? 0 : 0.5;
-    this.setSpeed(s.replay ? 3 : 1);
-    if (s.planning) this.paused = false;
-    else this.endShown = false;
+  private showGame(options: SessionOptions, index?: number): void {
+    this.open(options, index);
+    const source = this.view.source;
+    this.screenFor('game');
+    if (!source.replay) this.record = undefined;
+    this.stage.tilt = source.planning ? 0 : 0.5;
+    this.setSpeed(source.replay ? 3 : 1);
     this.applyRouteAlpha();
-    if (showChapter) this.hud.setup(this.view!.source, this.levelIndex);
-    else this.hud.setMode(this.view!.source);
+    if (index !== undefined || source.replay) this.hud.setup(source, this.levelIndex);
+    else this.hud.setMode(source);
   }
 
   private go(): void {
-    const s = this.planningSession;
-    if (!s) return;
-    this.swap({ plan: this.savePlan(s) });
+    if (!this.planningSession) return;
+    this.showGame({ plan: this.savePlan(this.session) });
     this.input.select(null);
     this.input.hover = null;
-    this.showGame();
     this.sound.play('wave');
   }
 
-  /** 回到布置阶段，保留这一局的布置 */
   private adjust(): void {
-    if (!this.session) return;
-    for (const id of ['end', 'menu']) $(id).classList.add('hidden');
-    this.swap({ planning: true, plan: this.record?.plan ?? this.session.placements });
-    this.showGame();
+    this.showGame({ planning: true, plan: this.session.placements });
   }
 
   private startReplay(): void {
-    if (!this.record || !this.session) return;
-    $('end').classList.add('hidden');
-    this.swap({ replay: this.record.log, plan: this.record.plan });
-    this.showGame(true);
+    if (this.record) this.showGame({ replay: this.record.log, plan: this.record.plan });
   }
 
   private finish(won: boolean): void {
-    const s = this.session!;
+    const s = this.session;
     if (this.endShown) return;
     this.endShown = true;
     // 记录下这一刻：命令日志 + 步数 + 状态哈希，回放时逐位核对
     this.record = { ...s.driver.captureReplay(), plan: snapshotPlan(s.placements), won };
     if (won && !this.saved.done.includes(s.level.spec.id)) { this.saved.done.push(s.level.spec.id); this.save(); }
     this.sound.play(won ? 'win' : 'lose');
-    setTimeout(() => this.showEnd(won), 1800);
+    setTimeout(() => {
+      if (this.session === s && this.screen === 'game') this.showEnd(won);
+    }, 1800);
   }
 
   private showEnd(won: boolean, verify?: string): void {
-    const s = this.session!;
+    const s = this.session;
+    const stats = s.stats;
     $('endTitle').textContent = won ? '守住了' : '心核破碎';
-    $('endSub').textContent = won ? `第 ${this.levelIndex + 1} 章 · ${s.level.spec.name} · 用了 ${s.stats.devices} 件装置` : '调整布置再试一次：同样的布置，总会得到同样的结局';
-    $('stKills').textContent = String(s.stats.kills);
-    $('stBlasts').textContent = String(s.stats.explosions);
-    $('stFire').textContent = String(s.stats.peakBurning);
+    $('endSub').textContent = won ? `第 ${this.levelIndex + 1} 章 · ${s.level.spec.name} · 用了 ${stats.devices} 件装置` : '调整布置再试一次：同样的布置，总会得到同样的结局';
+    $('stKills').textContent = String(stats.kills);
+    $('stBlasts').textContent = String(stats.explosions);
+    $('stFire').textContent = String(stats.peakBurning);
     $('verify').textContent = verify ?? '';
     $('endNext').classList.toggle('hidden', !won);
     $('endReplay').classList.toggle('hidden', !this.record);
@@ -432,44 +388,41 @@ class App {
     this.last = now;
     this.time += dt;
     const v = this.view;
-    if (v) {
-      const s = this.session!;
-      const inGame = this.screen === 'game';
-      if (!this.paused && !s.planning && this.screen !== 'select') {
-        if (s.replay && this.record && s.tick >= this.record.tick) {
-          if (!this.endShown) {
-            this.endShown = true;
-            const hash = s.driver.hash();
-            const ok = hash === this.record.hash;
-            this.showEnd(this.record.won, ok ? `回放与原局逐位一致 · 第 ${s.tick} 步 · 状态哈希 ${hash}` : `哈希不一致：${hash} ≠ ${this.record.hash}`);
-          }
-        } else {
-          const slow = this.slowmo > 0 ? 0.35 : 1;
-          this.slowmo -= dt;
-          s.update(dt, this.screen === 'title' ? 1 : this.speed * slow, s.replay ? this.record?.tick : undefined);
+    const s = this.session;
+    const inGame = this.screen === 'game';
+    if (!this.paused && !s.planning && this.screen !== 'select') {
+      if (s.replay && this.record && s.tick >= this.record.tick) {
+        if (!this.endShown) {
+          this.endShown = true;
+          const hash = s.driver.hash();
+          const ok = hash === this.record.hash;
+          this.showEnd(this.record.won, ok ? `回放与原局逐位一致 · 第 ${s.tick} 步 · 状态哈希 ${hash}` : `哈希不一致：${hash} ≠ ${this.record.hash}`);
         }
+      } else {
+        const slow = this.slowmo > 0 ? 0.35 : 1;
+        this.slowmo -= dt;
+        s.update(dt, this.screen === 'title' ? 1 : this.speed * slow, s.replay ? this.record?.tick : undefined);
       }
-      if (this.screen === 'title') this.attract(dt);
-      if (inGame) {
-        if (!s.planning && performance.now() - this.input.lastCamera >= 8000) v.follow(dt);
-        this.hud.update(v.source, dt);
-      }
-      this.input.update(dt);
-      const { tool, hover, from } = this.input;
-      v.overlay.preview(inGame && s.planning && tool && hover ? this.preview(tool, hover, from) : null);
-      v.frame(dt, this.time);
-      this.sound.tick(dt);
-      const theme = v.theme;
-      this.sound.ambience(Math.min(1, v.source.burning.size / 40), theme.weather === 'rain' ? 1 : 0, theme.weather === 'snow' || theme.cloudSea ? 0.8 : 0.25);
     }
+    if (this.screen === 'title') this.attract(dt);
+    if (inGame) {
+      if (!s.planning && performance.now() - this.input.lastCamera >= 8000) v.follow(dt);
+      this.hud.update(v.source, dt);
+    }
+    this.input.update(dt);
+    const { tool, hover, from } = this.input;
+    v.overlay.preview(inGame && s.planning && tool && hover ? this.preview(tool, hover, from) : null);
+    v.frame(dt, this.time);
+    this.sound.tick(dt);
+    const theme = v.theme;
+    this.sound.ambience(Math.min(1, v.source.burning.size / 40), theme.weather === 'rain' ? 1 : 0, theme.weather === 'snow' || theme.cloudSea ? 0.8 : 0.25);
     requestAnimationFrame(() => this.frame());
   }
 
   /** 标题画面：参考布置自己守一局，镜头缓慢环绕 */
   private attract(dt: number): void {
-    const s = this.session!, v = this.view!;
-    v.rig.rotate(dt * 0.05);
-    if (s.state !== 'playing' || s.tick > PHYSICS_HZ * 180) this.showTitle();
+    this.view.rig.rotate(dt * 0.05);
+    if (this.session.state !== 'playing' || this.session.tick > PHYSICS_HZ * 180) this.showTitle();
   }
 }
 
