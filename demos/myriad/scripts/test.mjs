@@ -13,6 +13,7 @@ const { wasm, module: api } = await buildHeadless('session', {
   stdin: { resolveDir: join(here, 'src'), contents: `
     export { Scene, BoxGeometry, MeshBasicMaterial, Matrix4 } from 'three';
     export { PointBatch } from '@ningine/renderer-three';
+    export { motionData, progress, actionClock } from '@ningine/presets/behaviors';
     export { StateTexture } from './render/state';
     export { Overlay } from './render/overlay';
     export { Creatures } from './render/creatures';
@@ -137,10 +138,13 @@ function checkObjects(s) {
 
 const planner = new Session(defs, level, { planning: true });
 try {
+  const clocks = planner.driver.entities.column(api.actionClock);
   planner.placeMany([keg, wall]);
+  assert.deepEqual([planner.devices.size, clocks.size], [2, 1]);
   const ids = planner.view.events.filter(e => e.kind === 'object-spawned').map(e => e.object);
   assert.deepEqual(ids.map(o => planner.placementOf(o)), [0, 1]);
   planner.unplace(0);
+  assert.deepEqual([planner.devices.size, clocks.size], [1, 0]);
   assert.equal(planner.placementOf(ids[1]), 0);
   planner.setPlan([keg]);
   assert.equal(planner.view.objectAlive(ids[1]), false);
@@ -149,6 +153,8 @@ try {
   assert.deepEqual(spring.map(p => planner.materialAt(p)), ['SpringWater']);
   planner.unplace(0);
   assert.deepEqual([...planner.springs()], []);
+  assert.equal(planner.driver.entities.part(spring[0]), undefined);
+  assert.equal(planner.devices.size, 0);
   checkObjects(planner);
 } finally {
   planner.destroy();
@@ -226,6 +232,10 @@ try {
   assert.equal(bytes[point * 8 + 6], 0);
   while (live.tick < 300) live.step();
   assert.equal(live.view.pointAlive[point], 0);
+  // 退场同步删除活动状态，结算与回放仍使用开战时的完整布置。
+  assert.equal(live.devices.size, 0);
+  assert.equal(live.driver.entities.column(api.actionClock).size, 0);
+  assert.deepEqual([live.placements.length, live.stats.devices], [1, 1]);
   assert.ok(live.stats.explosions > 0);
   checkObjects(live);
   assert.ok(!live.burning.has(point));
@@ -283,6 +293,9 @@ try {
   const [foe] = battle.foes.values();
   assert.equal(battle.view.events.find(e => e.kind === 'object-spawned').label, 'wyvern');
   assert.equal(foe.kind, 'wyvern');
+  const poses = battle.driver.entities.column(api.motionData), paths = battle.driver.entities.column(api.progress);
+  assert.equal(poses.get(foe.core), foe.pose);
+  assert.equal(paths.size, 1);
   const pts = battle.view.objectPoints(foe.pose.object);
   const { body, wingL, wingR } = defs.parts('Wyvern');
   assert.deepEqual([foe.core, ...foe.wings], [pts[body], pts[wingL], pts[wingR]]);
@@ -294,7 +307,7 @@ try {
   write(defs.attr.Health, 0);
   while (battle.tick < 2 * ruleStep) battle.step();
   assert.ok(battle.view.events.some(e => e.kind === 'object-split'));
-  assert.equal(battle.foes.size, 0);
+  assert.deepEqual([battle.foes.size, poses.size, paths.size], [0, 0, 0]);
   for (const o of battle.driver.liveObjects) assert.ok(!battle.view.objectPoints(o).some(battle.isFoeCore));
   checkObjects(battle);
 } finally {
@@ -370,6 +383,8 @@ try {
   assert.equal(baseline.driver.hash(), noisy.driver.hash());
 } finally {
   baseline.destroy();
+  assert.deepEqual([baseline.foes.size, baseline.burning.size, baseline.charged.size], [0, 0, 0]);
+  assert.ok(noisy.foes.size > 0);
   noisy.destroy();
 }
 console.log('表现随机数隔离通过');

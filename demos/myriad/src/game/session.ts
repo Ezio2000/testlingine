@@ -21,7 +21,6 @@ export interface SessionOptions {
 }
 
 export class Session extends GameSession<GameEvent> {
-  readonly changes = this.driver.watchPoints({ attributes: ['Health', 'Speed', 'Charge'] });
   readonly nav: Nav;
   readonly rng: Rng;
   readonly foes: EntityInstances<Foe>;
@@ -29,14 +28,14 @@ export class Session extends GameSession<GameEvent> {
   get burning(): ReadonlySet<number> { return this.effects.burning; }
   get charged(): ReadonlySet<number> { return this.effects.charged; }
   readonly planning: boolean;
-  heartHp: number;
-  readonly heartMax: number;
+  get heartHp() { return this.effects.heartHp; }
+  get heartMax() { return this.effects.heartMax; }
   waveIndex = -1;
   nextWaveAt: number;
   state: 'playing' | 'won' | 'lost' = 'playing';
   private readonly pendingWaves;
   private readonly planner = new Planner(this);
-  private readonly effects = new GameEvents(this);
+  private readonly effects: GameEvents;
   private readonly environment: Hazards;
   /** 按生成顺序保存布置，沙盘中可修改。 */
   get placements(): readonly Placement[] { return this.planner.items; }
@@ -64,7 +63,7 @@ export class Session extends GameSession<GameEvent> {
     this.visualRng = new Rng(level.spec.seed * 17 + 13);
     this.rng = new Rng(level.spec.seed * 31 + 7);
     this.nav = new Nav(level, defs, this.driver.view);
-    this.heartHp = this.heartMax = this.driver.view.attribute(this.heartPoint, defs.attr.Health) ?? 100;
+    this.effects = new GameEvents(this);
     this.nextWaveAt = level.spec.lead ?? 3;
     this.cruise = Math.max(0, level.maxY) + 2.2;
     this.environment = new Hazards(this);
@@ -114,15 +113,7 @@ export class Session extends GameSession<GameEvent> {
     return this.defs.materialName(this.view.pointMaterial[point]!);
   }
 
-  // ------------------------------------------------------------------ 规律步之后的检查（10 Hz）
-
   private ruleTick(tick: number): void {
-    const v = this.view, A = this.defs.attr;
-    if (this.changes.pending.has(this.heartPoint)) {
-      const hp = v.pointAlive[this.heartPoint] ? (v.attribute(this.heartPoint, A.Health) ?? 0) : 0;
-      if (hp < this.heartHp - 1e-3) this.emit({ type: 'heartHit', damage: this.heartHp - hp, hp });
-      this.heartHp = hp;
-    }
     this.effects.update();
     if (this.replay) return;
     this.environment.sinkAndFall();

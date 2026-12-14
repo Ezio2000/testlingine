@@ -3,7 +3,21 @@ import { MODIFIER_APPLIED, OBJECT_SPLIT, POINT_REMOVED, PHYSICS_HZ, type SimEven
 import { visibleDamage } from '../contracts';
 
 export class GameEvents {
-  constructor(private readonly session: Session) {}
+  private readonly changes;
+  readonly heartMax: number;
+  heartHp: number;
+
+  constructor(private readonly session: Session) {
+    this.changes = session.driver.watchPoints({ attributes: ['Health', 'Speed', 'Charge'] });
+    this.heartHp = this.heartMax = session.driver.attribute(session.heartPoint, 'Health') ?? 100;
+  }
+
+  dispose(): void {
+    this.changes.dispose();
+    this.burning.clear();
+    this.charged.clear();
+    this.frozen.clear();
+  }
 
   explosions = 0;
   peakBurning = 0;
@@ -69,7 +83,7 @@ export class GameEvents {
 
   syncPoints(): void {
     const v = this.session.view, A = this.session.defs.attr, T = this.session.defs.tag;
-    for (const p of this.session.changes.pending) {
+    for (const p of this.changes.pending) {
       const alive = !!v.pointAlive[p];
       const foe = this.session.foes.get(p);
       if (foe) {
@@ -95,12 +109,17 @@ export class GameEvents {
       } else this.frozen.delete(p);
       if (alive && v.hasTag(p, T.Crust) && this.session.materialAt(p) === 'Lava') this.session.discover('crust');
     }
-    this.session.changes.pending.clear();
+    this.changes.pending.clear();
   }
 
   update(): void {
+    const { view: v, heartPoint } = this.session;
+    if (this.changes.pending.has(heartPoint)) {
+      const hp = v.pointAlive[heartPoint] ? this.session.driver.attribute(heartPoint, 'Health') ?? 0 : 0;
+      if (hp < this.heartHp - 1e-3) this.session.emit({ type: 'heartHit', damage: this.heartHp - hp, hp });
+      this.heartHp = hp;
+    }
     this.syncPoints();
-    const v = this.session.view;
     this.peakBurning = Math.max(this.peakBurning, this.burning.size);
     if (this.burning.size > 24) this.session.discover('wildfire');
     if (this.charged.size > 3) {

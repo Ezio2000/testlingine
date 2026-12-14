@@ -4,6 +4,7 @@ import type { EnemyKind } from '../catalog';
 import type { Session } from './session';
 import { KINDS, type KindInfo } from './kinds';
 
+// hp 和 pose.speed 是上个规律步的观测值，命令只写模拟属性。
 export interface Foe extends Mobile {
   kind: EnemyKind;
   info: KindInfo;
