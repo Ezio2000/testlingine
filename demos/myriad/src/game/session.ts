@@ -54,7 +54,7 @@ export class Session {
   private readonly effects: GameEvents;
   private readonly environment: Hazards;
   /** 按生成顺序保存布置，沙盘中可修改。 */
-  readonly placements: Placement[] = [];
+  get placements(): readonly Placement[] { return this.planner.items; }
   /** 开战后的装置（画面读它们的瞄准方向） */
   readonly devices: Device[] = [];
   private readonly listeners = new Set<(e: GameEvent) => void>();
@@ -65,7 +65,11 @@ export class Session {
   private tmp = [0, 0, 0];
   get heartPoint() { return this.level.heart.point; }
   readonly kills: Record<string, number> = {};
-  readonly stats = { kills: 0, explosions: 0, devices: 0, peakBurning: 0 };
+  get stats() {
+    const kills = Object.values(this.kills).reduce((sum, n) => sum + n, 0);
+    const { explosions, peakBurning } = this.effects;
+    return { kills, explosions, devices: this.planning ? 0 : this.placements.length, peakBurning };
+  }
 
   constructor(readonly defs: Defs, readonly level: BuiltLevel, opts: SessionOptions = {}) {
     this.replay = !!opts.replay;
@@ -87,7 +91,6 @@ export class Session {
       this.setPlan(plan);
     } else {
       this.planner.queue(plan);
-      this.stats.devices = plan.length;
       this.refreshNavigation();
     }
   }

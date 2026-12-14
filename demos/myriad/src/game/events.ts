@@ -5,6 +5,8 @@ export type { GameEvent } from '../contracts';
 export class GameEvents {
   constructor(private readonly session: Session) {}
 
+  explosions = 0;
+  peakBurning = 0;
   readonly burning = new Set<number>();
   readonly charged = new Set<number>();
   private readonly frozen = new Set<number>();
@@ -26,7 +28,6 @@ export class GameEvents {
         return;
       }
       const reward = foe.info.reward;
-      this.session.stats.kills++;
       this.session.kills[foe.kind] = (this.session.kills[foe.kind] ?? 0) + 1;
       this.session.emit({ type: 'kill', x: r.x, y: r.y, z: r.z, kind: foe.kind, reward });
       if (v.hasTag(r.point, T.Frozen)) this.session.discover('shatter');
@@ -37,7 +38,7 @@ export class GameEvents {
       const big = cataclysm;
       // 桶和陨星的物理冲击范围大于伤害半径，炮弹两者一致。
       const radius = big ? 5 : shell ? this.session.defs.radius('ShellBlast') : 3.3;
-      this.session.stats.explosions++;
+      this.explosions++;
       this.session.emit({ type: 'explosion', x: r.x, y: r.y, z: r.z, radius, big });
       if (!this.session.replay) this.blast(r.x, r.y, r.z, radius, big ? 16 : shell ? 7 : 10, r.object);
       this.recentBlasts.push(this.session.tick);
@@ -89,7 +90,7 @@ export class GameEvents {
   update(): void {
     this.syncPoints();
     const v = this.session.view;
-    this.session.stats.peakBurning = Math.max(this.session.stats.peakBurning, this.burning.size);
+    this.peakBurning = Math.max(this.peakBurning, this.burning.size);
     if (this.burning.size > 24) this.session.discover('wildfire');
     if (this.charged.size > 3) {
       let wet = 0;

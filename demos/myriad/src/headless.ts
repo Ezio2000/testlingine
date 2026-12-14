@@ -46,9 +46,10 @@ export function runLevel(defs: Defs, level: BuiltLevel, plan: readonly Placement
     if (trace && s.state === 'playing') {
       for (const f of s.foes.values()) trace(`  仍在场 ${f.kind} (${f.x.toFixed(2)}, ${f.y.toFixed(2)}, ${f.z.toFixed(2)}) speed=${f.speed} node=${f.node} lastProgress=${(s.tick - f.bestTick) / PHYSICS_HZ}s`);
     }
+    const { kills, explosions, peakBurning } = s.stats;
     return {
-      won: s.state === 'won', result: s.state === 'playing' ? 'timeout' : s.state, heart: Math.round(s.heartHp), wave: s.waveIndex + 1, kills: s.stats.kills, explosions: s.stats.explosions,
-      peakFire: s.stats.peakBurning, time: Math.round(s.time), stepMs, maxStep,
+      won: s.state === 'won', result: s.state === 'playing' ? 'timeout' : s.state, heart: Math.round(s.heartHp), wave: s.waveIndex + 1, kills, explosions,
+      peakFire: peakBurning, time: Math.round(s.time), stepMs, maxStep,
       log: s.driver.log.commands.length, events, discoveries,
     };
   } finally { s.destroy(); }

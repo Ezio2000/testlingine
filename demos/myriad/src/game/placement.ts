@@ -16,13 +16,17 @@ export function snapshotPlan(placements: readonly Placement[]): Placement[] {
 type Location = Pick<Placement, 'x' | 'y' | 'z'>;
 export interface Gesture { tool: ToolId; at: Location; from?: Location | null; yaw?: number; rayY?: number }
 export class Planner {
+  readonly items: Placement[] = [];
   private last?: { key: string; result: Preview };
   constructor(private readonly session: Session) {}
 
   // 编号绑定到布置项，删除一项不会改变其他装置的归属。
   private readonly objects = new WeakMap<Placement, number>();
-  bind(index: number, object: number): void { this.objects.set(this.session.placements[index]!, object); }
-  placementOf(object: number): number { return this.session.placements.findIndex(p => this.objects.get(p) === object); }
+  bind(index: number, object: number): void {
+    const item = this.items[index];
+    if (item) this.objects.set(item, object);
+  }
+  placementOf(object: number): number { return this.items.findIndex(p => this.objects.get(p) === object); }
 
   /** 沙盘和实战共用生成顺序与姿态。回放直接消费已有命令。 */
   queue(additions: readonly Placement[]): void {
@@ -30,17 +34,17 @@ export class Planner {
     for (const p of additions) {
       if (!s.replay) {
         const desc = s.prefab(TOOLS[p.tool].prefab, [p.x, p.y + 0.02, p.z]);
-        s.driver.spawn({ ...desc, rotation: quatY(p.yaw) }, { requestId: s.placements.length });
+        s.driver.spawn({ ...desc, rotation: quatY(p.yaw) }, { requestId: this.items.length });
       }
-      s.placements.push({ ...p });
+      this.items.push({ ...p });
     }
   }
 
   /** 放置、拿取、撤销和读档都只结算一次沙盘，并同步障碍和路线。 */
   edit(index: number, remove: number, additions: readonly Placement[] = []): Placement | undefined {
     const s = this.session;
-    if (!s.planning || index < 0 || index + remove > s.placements.length) return;
-    const removed = s.placements.splice(index, remove);
+    if (!s.planning || index < 0 || index + remove > this.items.length) return;
+    const removed = this.items.splice(index, remove);
     for (const p of removed) s.driver.remove(this.objects.get(p)!);
     this.queue(additions);
     s.driver.settle();
@@ -51,7 +55,7 @@ export class Planner {
 
   remaining(tool: ToolId): number {
     let left = this.session.level.spec.kit[tool] ?? 0;
-    for (const p of this.session.placements) if (p.tool === tool) left--;
+    for (const p of this.items) if (p.tool === tool) left--;
     return left;
   }
 
@@ -96,7 +100,7 @@ export class Planner {
     const h = L.heart;
     if (Math.hypot(x - h.x, z - h.z) < 2.2 && Math.abs(y - h.y) < 2.5) return false;
     for (const r of L.rifts) if (!r.air && Math.hypot(x - r.x, z - r.z) < 2.0) return false;
-    for (const group of [this.session.placements, batch]) for (const p of group) {
+    for (const group of [this.items, batch]) for (const p of group) {
       const gap = info.size + TOOLS[p.tool].size - (tool === 'wall' && p.tool === 'wall' ? 0.06 : 0);
       if (Math.hypot(p.x - x, p.z - z) < gap && Math.abs(p.y - y) < 1.2) return false;
     }
