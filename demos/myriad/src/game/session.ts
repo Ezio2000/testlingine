@@ -11,7 +11,7 @@ import { Defs } from '../core/defs';
 import type { Overrides } from '../core/defs';
 import { Driver } from '../core/driver';
 import { Rng } from '../core/rng';
-import type { BuiltLevel, EnemyKind, ToolId } from '../levels/types';
+import { ENEMY_KINDS, type BuiltLevel, type EnemyKind, type ToolId } from '../levels/types';
 import { KINDS, TOOLS } from './kinds';
 import { Nav } from './navigation';
 import { Devices, type Device } from './devices';
@@ -47,7 +47,6 @@ export class Session {
   waveIndex = -1;
   nextWaveAt: number;
   state: 'playing' | 'won' | 'lost' = 'playing';
-  private readonly coreKinds = new Map<number, EnemyKind>();
   private readonly waveManager = new Waves(this);
   private readonly planner = new Planner(this);
   private readonly enemyAI = new Enemies(this);
@@ -84,11 +83,6 @@ export class Session {
     for (const s of level.surfaces) maxY = Math.max(maxY, s.y);
     this.cruise = maxY + 2.2;
     this.environment.init();
-    for (const kind of Object.keys(KINDS) as EnemyKind[]) {
-      const { points, parts } = defs.project.prefabs[KINDS[kind].prefab]!;
-      const core = points[parts.core ?? parts.body!]!;
-      this.coreKinds.set(core.material, kind);
-    }
     this.effects.observeRules();
     const plan = opts.plan ?? [];
     if (this.planning) {
@@ -123,8 +117,11 @@ export class Session {
     this.emit({ type: 'discovery', key });
   }
 
-  isFoeCore(point: number): boolean {
-    return this.foes.has(point);
+  readonly isFoeCore = (point: number) => this.foes.has(point);
+
+  spawnEnemy(kind: EnemyKind, position: Vec3, over?: Overrides): void {
+    // 同种敌人共用负请求号，实例由生成回执中的物体和点区分。
+    this.driver.spawn(this.prefab(KINDS[kind].prefab, position, over), -1 - ENEMY_KINDS.indexOf(kind));
   }
 
   foeRadius(kind: EnemyKind): number {
@@ -180,7 +177,7 @@ export class Session {
     const v = this.view;
     for (const e of v.events) {
       if (e.kind === OBJECT_SPAWNED && e.points) {
-        if (e.requestId !== undefined) {
+        if (e.requestId !== undefined && e.requestId >= 0) {
           const i = e.requestId;
           if (this.planning) this.planner.bind(i, e.object);
           else this.deviceAI.bindDevice(i, e.points);
@@ -189,11 +186,8 @@ export class Session {
             const { parts } = this.defs.project.prefabs[TOOLS[placement.tool].prefab]!;
             if (parts.water !== undefined) this.springs.add(e.points[parts.water]!);
           }
-        }
-        if (this.planning) continue;
-        for (const core of e.points) {
-          const kind = this.coreKinds.get(v.pointMaterial[core]!);
-          if (kind) this.enemyAI.addFoe(kind, e.object, e.points, core);
+        } else if (!this.planning && (e.requestId !== undefined || this.replay)) {
+          this.enemyAI.bind(e.requestId, e.object, e.points);
         }
       } else if (e.kind === OBJECT_SPLIT) {
         v.pointPosition(e.point, this.tmp);
@@ -246,9 +240,7 @@ export class Session {
     this.emit({ type: 'end', won });
   }
 
-  readonly foeObjects = new Set<number>();
-
-  refreshObstacles(): void { this.nav.refreshObstacles(this.view, this.driver.liveObjects, this.foeObjects); }
+  refreshObstacles(): void { this.nav.refreshObstacles(this.view, this.driver.liveObjects, this.isFoeCore); }
   liquidAt(x: number, z: number) { return this.environment.liquidAt(x, z); }
   startWave(): void { this.waveManager.startWave(); }
   place(p: Placement): void { this.planner.place(p); }

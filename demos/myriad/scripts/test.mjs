@@ -58,7 +58,7 @@ try {
   const y = keg.y + 12;
   discharge.driver.spawn(discharge.prefab('Lightning', [keg.x, y, keg.z]));
   for (const [dx, Charge] of [[1, 0], [-1, 90], [2.5, 0]]) {
-    discharge.driver.spawn(discharge.prefab('Slime', [keg.x + dx, y, keg.z], { attrs: { Charge } }));
+    discharge.spawnEnemy('slime', [keg.x + dx, y, keg.z], { attrs: { Charge } });
   }
   while (discharge.tick < ruleStep) discharge.step();
   const arc = arcs.find(e => Math.abs(e.y - y) < 0.1);
@@ -106,9 +106,13 @@ try {
   state.update(live.view, defs, 0);
   assert.equal(state.texture.version, version);
   for (const [dx, dz] of [[1, 0], [0, 1], [0, -1]]) {
-    live.driver.spawn(live.prefab('Slime', [keg.x + dx, keg.y + 0.4, keg.z + dz]));
+    live.spawnEnemy('slime', [keg.x + dx, keg.y + 0.4, keg.z + dz]);
   }
   live.step();
+  const requests = live.view.events.filter(e => e.kind === 'object-spawned').map(e => e.requestId);
+  assert.equal(requests[0], 0);
+  assert.ok(requests.slice(1).every(id => id === requests[1] && id < 0));
+  assert.equal(live.foes.size, 3);
   const point = live.devices[0].point;
   const object = live.view.pointObject[point];
   while (live.tick < ruleStep) live.step();
@@ -154,11 +158,57 @@ try {
   } finally {
     copy.destroy();
   }
+  const legacy = structuredClone(live.driver.log);
+  for (const { command } of legacy.commands) {
+    if (command.type === 'spawn' && command.requestId < 0) delete command.requestId;
+  }
+  const old = new Session(defs, level, { plan, replay: legacy });
+  try {
+    old.step();
+    assert.deepEqual([...old.foes.values()].map(f => f.kind), ['slime', 'slime', 'slime']);
+    while (old.tick < live.tick) old.step();
+    assert.equal(old.driver.hash(), live.driver.hash());
+    assert.deepEqual(old.stats, live.stats);
+  } finally {
+    old.destroy();
+  }
 } finally {
   state.dispose();
   live.destroy();
 }
-console.log('布置与撤销、原地点火、逐步回放通过');
+console.log('布置与撤销、原地点火、新旧日志回放通过');
+
+// 即使两种敌人使用同一份预制体，带 requestId 的生成和回放也应识别为不同种类。
+const shared = structuredClone(project);
+shared.prefabs.Goblin = shared.prefabs.Slime;
+const sharedDefs = new Defs(shared);
+const mixed = new Session(sharedDefs, level);
+try {
+  mixed.spawnEnemy('slime', [keg.x, keg.y + 6, keg.z]);
+  mixed.spawnEnemy('goblin', [keg.x + 2, keg.y + 6, keg.z]);
+  mixed.step();
+  const kinds = s => [...s.foes.values()].map(f => f.kind);
+  assert.deepEqual(kinds(mixed), ['slime', 'goblin']);
+  const first = [...mixed.foes.values()][0];
+  mixed.driver.command({ type: 'remove', object: first.object });
+  mixed.step();
+  assert.deepEqual(kinds(mixed), ['goblin']);
+  assert.equal(mixed.view.objectAlive(first.object), false);
+  const log = structuredClone(mixed.driver.log);
+  log.commands[1].command.requestId -= 256; // 兼容曾将生成序号写入高位的日志
+  const replay = new Session(sharedDefs, level, { replay: log });
+  try {
+    replay.step();
+    assert.deepEqual(kinds(replay), ['slime', 'goblin']);
+    replay.step();
+    assert.deepEqual(kinds(replay), kinds(mixed));
+  } finally {
+    replay.destroy();
+  }
+} finally {
+  mixed.destroy();
+}
+console.log('同材质敌人绑定与移除通过');
 
 // 弩塔射程按水平距离计算。高处目标在射程球外，另一个更近的目标超出高度限制。
 const tower = new Session(defs, level, { plan: [{ ...keg, tool: 'ballista' }] });
@@ -169,8 +219,8 @@ try {
   tower.view.pointPosition(head, center);
   const [x, y, z] = center;
   const range = tower.view.attribute(point, defs.attr.TriggerRadius);
-  tower.driver.spawn(tower.prefab('Slime', [x + 1, y + 8, z]));
-  tower.driver.spawn(tower.prefab('Slime', [x + range - 0.1, y + 7, z]));
+  tower.spawnEnemy('slime', [x + 1, y + 8, z]);
+  tower.spawnEnemy('slime', [x + range - 0.1, y + 7, z]);
   const shots = [];
   tower.on(e => { if (e.type === 'shot') shots.push(e); });
   tower.step();
@@ -185,7 +235,7 @@ console.log('空间候选、水平射程与高度限制通过');
 // 动态属性、按名字绑定的翅膀、主体消失后的物体拆分。
 const battle = new Session(defs, level);
 try {
-  battle.driver.spawn(battle.prefab('Wyvern', [keg.x, keg.y + 8, keg.z]));
+  battle.spawnEnemy('wyvern', [keg.x, keg.y + 8, keg.z]);
   battle.step();
   const [foe] = battle.foes.values();
   const pts = battle.view.objectPoints(foe.object);
@@ -199,7 +249,10 @@ try {
   write(defs.attr.Health, 0);
   while (battle.tick < 2 * ruleStep) battle.step();
   assert.ok(battle.view.events.some(e => e.kind === 'object-split'));
-  assert.equal(battle.foeObjects.size, 0);
+  assert.equal(battle.foes.size, 0);
+  for (const wing of foe.wings) {
+    assert.ok(!battle.view.objectPoints(battle.view.pointObject[wing]).some(battle.isFoeCore));
+  }
   checkObjects(battle);
 } finally {
   battle.destroy();
@@ -215,8 +268,8 @@ try {
   const deaths = [];
   edge.on(e => { if (e.type === 'devoured' || e.type === 'kill') deaths.push(e.type); });
   const [x, y, z] = center;
-  edge.driver.spawn(edge.prefab('Slime', [x - radius + 0.1, y, z]));
-  edge.driver.spawn(edge.prefab('Slime', [x + radius + 0.1, y, z], { attrs: { Health: 0 } }));
+  edge.spawnEnemy('slime', [x - radius + 0.1, y, z]);
+  edge.spawnEnemy('slime', [x + radius + 0.1, y, z], { attrs: { Health: 0 } });
   while (edge.tick < ruleStep) edge.step();
   assert.deepEqual(deaths, ['devoured', 'kill']);
   assert.equal(edge.stats.kills, 1);

@@ -41,11 +41,9 @@ export class Waves {
 
   private spawnFoe(p: Pending): void {
     const rift = this.session.level.rifts[p.rift] ?? this.session.level.rifts[0]!;
-    const info = KINDS[p.kind];
     const scale = this.session.level.spec.hpScale;
     const jx = this.session.rng.range(-0.5, 0.5), jz = this.session.rng.range(-0.5, 0.5);
     const y = rift.air ? rift.y : rift.y + this.session.foeRadius(p.kind) + 0.2;
-    const desc = this.session.prefab(info.prefab, [rift.x + jx, y, rift.z + jz], { hpScale: scale });
-    this.session.driver.spawn(desc);
+    this.session.spawnEnemy(p.kind, [rift.x + jx, y, rift.z + jz], { hpScale: scale });
   }
 }

@@ -1,6 +1,6 @@
 import type { Session } from './session';
 import { PHYSICS_HZ, TRANSFORM_STRIDE } from '@ningine/core';
-import type { EnemyKind } from '../levels/types';
+import { ENEMY_KINDS, type EnemyKind } from '../levels/types';
 import { KINDS, type KindInfo } from './kinds';
 
 const G = 9.81;
@@ -12,7 +12,6 @@ export interface Foe {
   core: number;
   wings: number[];
   mass: number;
-  born: number;
   lastHop: number;
   phase: number;
   x: number; y: number; z: number;
@@ -21,48 +20,54 @@ export interface Foe {
   hp: number;
   hpMax: number;
   hit: number;
-  grounded: boolean;
   speed: number;
   node: number;
   best: number;
   bestTick: number;
   kickTick?: number;
-  alive: boolean;
 }
 
 export class Enemies {
   constructor(private readonly session: Session) {}
 
   private tmp = [0, 0, 0];
-  addFoe(kind: EnemyKind, object: number, points: readonly number[], core: number): void {
+  bind(requestId: number | undefined, object: number, points: readonly number[]): void {
     const v = this.session.view, d = this.session.defs;
+    // 早期日志没有敌人请求号，过渡版本则在高位附加了序号。
+    const kind = requestId === undefined ? this.legacyKind(points) : ENEMY_KINDS[(-1 - requestId) % 256];
+    if (!kind) return;
     const info = KINDS[kind];
     const { parts } = d.project.prefabs[info.prefab]!;
-    if (points[parts.core ?? parts.body!] !== core) return;
+    const core = points[parts.core ?? parts.body!];
+    if (core === undefined) throw new Error('缺少敌人核心 ' + info.prefab);
     const mass = v.objectMass(object);
     const hp = v.attribute(core, d.attr.Health) ?? 1;
     const o = object * TRANSFORM_STRIDE;
-    this.session.foeObjects.add(object);
     this.session.foes.set(core, {
       kind, info, object, core,
       wings: [parts.wingL, parts.wingR].flatMap(index => index === undefined ? [] : [points[index]!]),
-      mass, born: this.session.tick, lastHop: this.session.tick, phase: Math.floor(this.session.rng.next() * 12),
+      mass, lastHop: this.session.tick, phase: Math.floor(this.session.rng.next() * 12),
       x: v.transforms[o]!, y: v.transforms[o + 1]!, z: v.transforms[o + 2]!, vx: 0, vy: 0, vz: 0,
-      yaw: this.session.visualRng.range(-Math.PI, Math.PI), hp, hpMax: hp, hit: -10, grounded: false, speed: 1,
-      node: -1, best: Infinity, bestTick: this.session.tick, alive: true,
+      yaw: this.session.visualRng.range(-Math.PI, Math.PI), hp, hpMax: hp, hit: -10, speed: 1,
+      node: -1, best: Infinity, bestTick: this.session.tick,
     });
     this.session.emit({ type: 'spawn', kind, x: v.transforms[o]!, y: v.transforms[o + 1]!, z: v.transforms[o + 2]! });
+  }
+
+  private legacyKind(points: readonly number[]): EnemyKind | undefined {
+    const { view, defs } = this.session;
+    if (!points.some(p => view.hasTag(p, defs.tag.Enemy))) return;
+    return ENEMY_KINDS.find(kind => {
+      const { parts, points: prefab } = defs.project.prefabs[KINDS[kind].prefab]!;
+      const i = parts.core ?? parts.body!;
+      return view.pointMaterial[points[i]!] === prefab[i]!.material;
+    });
   }
 
   sync(): void {
     const v = this.session.view;
     for (const foe of this.session.foes.values()) {
-      const object = v.pointObject[foe.core]!;
-      if (foe.object !== object) {
-        this.session.foeObjects.delete(foe.object);
-        this.session.foeObjects.add(object);
-        foe.object = object;
-      }
+      foe.object = v.pointObject[foe.core]!;
       foe.mass = v.objectMass(foe.object);
       v.pointPosition(foe.core, this.tmp);
       foe.x = this.tmp[0]!; foe.y = this.tmp[1]!; foe.z = this.tmp[2]!;
@@ -79,7 +84,6 @@ export class Enemies {
   }
 
   control(foe: Foe, tick: number): void {
-    if (!foe.alive || !this.session.view.pointAlive[foe.core]) return;
     const info = foe.info;
     const speed = foe.speed;
     if (speed <= 0.02) { foe.bestTick = tick; return; }
@@ -100,8 +104,7 @@ export class Enemies {
     const hit = { body: -1, distance: 0 };
     const down = this.session.view.raycast(foe.x, foe.y - r * 0.98 - 0.02, foe.z, 0, -1, 0, 1.5, hit);
     const gap = down ? hit.distance : 99;
-    foe.grounded = gap < 0.16 && Math.abs(foe.vy) < 1.2;
-    if (!foe.grounded) return;
+    if (gap >= 0.16 || Math.abs(foe.vy) >= 1.2) return;
     foe.lastHop = tick + Math.floor(this.session.rng.next() * 4);
     const node = this.session.nav.locate(foe.x, foe.y, foe.z, r);
     foe.node = node;
