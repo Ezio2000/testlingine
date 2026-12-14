@@ -28,6 +28,21 @@ function preview(id, project, tool, style, models) {
   }).sort((a, b) => a.position[1] - b.position[1]);
 }
 
+function resolveAppearance(entries, item) {
+  const { id, kind } = item;
+  let appearance = item.appearance;
+  const seen = new Set([id]);
+  while (typeof appearance === 'string') {
+    if (seen.has(appearance)) throw new Error(`实体 ${id} / 外观循环引用 ${appearance}`);
+    seen.add(appearance);
+    const ref = entries.get(appearance);
+    if (ref?.kind !== kind) throw new Error(`实体 ${id} / 未知同类外观 ${appearance}`);
+    appearance = ref.appearance;
+  }
+  if (!appearance) throw new Error(`实体 ${id} / 缺少外观`);
+  return { appearance, chain: [...seen].slice(1) };
+}
+
 export function catalog(compiled, display = true) {
   const { entities, resources } = compiled;
   const tools = Object.create(null), enemies = Object.create(null);
@@ -50,19 +65,11 @@ export function catalog(compiled, display = true) {
     if (!['models', 'forms', 'parts'].includes(group)) throw new Error('未知资源组 ' + group);
   }
   const cues = content('cues'), bursts = content('bursts'), sounds = content('sounds');
-  const badges = Object.create(null), actors = Object.create(null), bindings = Object.create(null);
+  const visuals = new Map(), badges = Object.create(null), actors = Object.create(null), bindings = Object.create(null);
   for (const item of entities) {
     const { id, kind, feedback = {} } = item;
-    let appearance = item.appearance;
-    const seen = new Set([id]);
-    while (typeof appearance === 'string') {
-      if (seen.has(appearance)) throw new Error(`实体 ${id} / 外观循环引用 ${appearance}`);
-      seen.add(appearance);
-      const ref = entries.get(appearance);
-      if (ref?.kind !== kind) throw new Error(`实体 ${id} / 未知同类外观 ${appearance}`);
-      appearance = ref.appearance;
-    }
-    if (!appearance) throw new Error(`实体 ${id} / 缺少外观`);
+    const { appearance, chain } = resolveAppearance(entries, item);
+    visuals.set(id, { appearance, chain });
     const { models: aliases, ...visual } = appearance;
     for (const [name, model] of Object.entries(aliases ?? {})) {
       const { parts } = compiled.project.prefabs[item.logic.prefab];
@@ -97,12 +104,13 @@ export function catalog(compiled, display = true) {
     if (cue.burst) requireRef(name, 'burst', bursts, cue.burst);
     if (cue.sound && !['explosion', 'zap'].includes(cue.sound)) requireRef(name, 'sound', sounds, cue.sound);
   }
-  return { logic, display: { actors, badges, bindings, models, forms } };
+  return { logic, display: { actors, badges, bindings, models, forms }, visuals };
 }
 
 export function compileCatalog(display = true) {
   const compiled = compileContent(readProject(join(here, 'data')));
-  const tables = catalog(compiled, display);
+  const { logic, display: artwork } = catalog(compiled, display);
+  const tables = artwork ? { logic, display: artwork } : { logic };
   for (const [side, values] of Object.entries(tables)) {
     const path = join(folder, side);
     mkdirSync(path, { recursive: true });
