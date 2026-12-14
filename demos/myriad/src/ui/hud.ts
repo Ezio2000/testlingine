@@ -37,13 +37,11 @@ export class Hud {
   private chapter = $('chapter');
   private lastWave = -2;
   private hintTimer = 0;
-  private spec?: LevelSpec;
   mode: HudMode = 'plan';
 
   constructor(private onTool: (t: ToolId) => void) {}
 
   setup(spec: LevelSpec, index: number, mode: HudMode): void {
-    this.spec = spec;
     this.root.classList.remove('hidden');
     this.toolsEl.innerHTML = '';
     this.buttons.clear();
@@ -93,9 +91,8 @@ export class Hud {
 
   /** 布置阶段：每种装置还剩几件 */
   counts(s: Session): void {
-    const kit = this.spec?.kit ?? {};
     for (const [t, b] of this.buttons) {
-      const left = (kit[t] ?? 0) - s.used(t);
+      const left = s.remaining(t);
       (b.querySelector('.cost') as HTMLElement).textContent = String(left);
       b.classList.toggle('poor', left <= 0);
     }

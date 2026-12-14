@@ -119,7 +119,7 @@ node demos/myriad/scripts/simulate.mjs [章节id...] --search 8   # 随机生成
 - [事件处理](src/game/events.ts) 按变化更新生命、速度、燃烧、冻结和带电状态。按 `MODIFIER_APPLIED` 的来源和目标区分 Devour 吞噬与击杀、Arc 命中与 CoilVent 空放。点火提示与初始朝向使用独立的表现随机数。
 - [状态纹理](src/render/state.ts) 换局时初始化，之后只重新计算有变化的部位和受击闪光。粒子与音效共用对局的燃烧和带电集合。地形基座移除后只重建受影响的区块。
 - [装置](src/game/devices.ts) 预览用 Project.radius 读取范围规律，或用 initialValue 读取 TriggerRadius。战斗用 nearby 筛选候选敌人，再检查水平射程和高度。臼炮按水平距离统计敌群密度。爆炸源点已移除，冲量从移除事件的世界坐标计算，只检查存活的动态物体。
-- [布置](src/game/placement.ts) 用 requestId 将装置与生成回执关联。投射物在生成时直接携带初速度。火药桶通过 setAttribute 加热，湿度和燃点继续由 Ignite 判断。
+- [布置](src/game/placement.ts) 统一求解点放、拖墙、拖动定向和自动布置。预览和提交共享同一批有效落点，红色落点不会消耗库存。用 requestId 将装置与生成回执关联。投射物在生成时直接携带初速度。火药桶通过 setAttribute 加热，湿度和燃点继续由 Ignite 判断。
 - [导航](src/game/navigation.ts) 按支撑面、障碍和危险代价更新流场。[敌人](src/game/enemies.ts) 使用当前质量、速度和重心施加冲量，停滞后尝试侧跳和重新选择落脚点。提示箭头沿流场显示地面路线，碰撞、冲量和地形变化会影响实际轨迹。
 - 修改 [属性](data/attributes.jsonc)、材料或预制体可调整 Avoidance、TriggerRadius、TriggerCount、Cooldown、JumpHeight、MoveInterval 和各类环境代价。距离用米，时间用秒。执行 `node demos/myriad/scripts/build.mjs --data` 同步编译产物和名称类型。修改模拟定义后，旧日志会因内容指纹不匹配而拒绝回放。
 

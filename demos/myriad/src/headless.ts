@@ -101,9 +101,8 @@ export async function runHeadless(project: CompiledProject, wasm: Uint8Array, o:
 /** 一份“还算会摆”的布置：沿着敌人的预测路线，按装置的脾性挑位置，带随机扰动。 */
 export function planHeuristic(defs: Defs, level: BuiltLevel, rng: Rng): Placement[] {
   const s = new Session(defs, level, { planning: true });
-  const kit = { ...level.spec.kit } as Partial<Record<ToolId, number>>;
   const h = level.heart;
-  const left = (t: ToolId) => (kit[t] ?? 0) - s.used(t);
+  const left = (t: ToolId) => s.remaining(t);
 
   const routes = (): NavNode[][] => level.rifts.filter(r => !r.air)
     .map(r => s.nav.route(Math.floor(r.x), Math.floor(r.z), r.y - 0.6))
@@ -118,10 +117,9 @@ export function planHeuristic(defs: Defs, level: BuiltLevel, rng: Rng): Placemen
     return { n, x: n.x + 0.5, z: n.z + 0.5, y: n.y, dx, dz, px: -dz, pz: dx };
   };
   const tryPlace = (tool: ToolId, x: number, z: number, yHint: number, yaw = 0): boolean => {
-    if (left(tool) <= 0) return false;
-    const y = s.groundAt(x, z, yHint + 1.5);
-    if (y === null || !s.canPlace(tool, x, y, z)) return false;
-    s.place({ tool, x, y, z, yaw });
+    const { placements } = s.preview({ tool, at: { x, y: yHint, z }, yaw, rayY: yHint + 1.5 });
+    if (!placements.length) return false;
+    s.placeMany(placements);
     return true;
   };
   /** 在 t 附近的路线上，带侧向偏移地放一件，最多试若干次 */

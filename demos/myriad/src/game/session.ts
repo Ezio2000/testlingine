@@ -18,7 +18,7 @@ import { Devices, type Device } from './devices';
 import { Enemies, type Foe } from './enemies';
 import { GameEvents, type GameEvent } from './events';
 import { Hazards } from './hazards';
-import { Planner, type Placement } from './placement';
+import { Planner, type Gesture, type Placement } from './placement';
 import { Waves } from './waves';
 
 export type { Device, Foe, GameEvent, Placement };
@@ -241,16 +241,12 @@ export class Session {
   refreshObstacles(): void { this.nav.refreshObstacles(this.view, this.driver.liveObjects, this.isFoeCore); }
   liquidAt(x: number, z: number) { return this.environment.liquidAt(x, z); }
   startWave(): void { this.waveManager.startWave(); }
-  place(p: Placement): void { this.planner.place(p); }
+  preview(input: Gesture) { return this.planner.evaluate(input); }
   placeMany(list: readonly Placement[]): void { this.planner.placeMany(list); }
   setPlan(list: readonly Placement[]): void { this.planner.setPlan(list); }
   unplace(i: number) { return this.planner.unplace(i); }
   placementOf(object: number) { return this.planner.placementOf(object); }
-  used(tool: ToolId) { return this.planner.used(tool); }
-  canPlace(tool: ToolId, x: number, y: number, z: number, ignore = -1) {
-    return this.planner.canPlace(tool, x, y, z, ignore);
-  }
-  wallCells(x: number, z: number, x2: number, z2: number) { return this.planner.wallCells(x, z, x2, z2); }
+  remaining(tool: ToolId) { return this.planner.remaining(tool); }
 
   prefab(name: string, position: Vec3, over?: Overrides): ObjectDesc {
     return this.defs.prefab(name, position, { climate: this.level.spec.climate, ...over });

@@ -7,7 +7,12 @@ import { TOOLS } from './kinds';
 /** 一件布置好的装置：放在哪、朝哪（鼓风机） */
 export interface Placement { tool: ToolId; x: number; y: number; z: number; yaw: number }
 
+type Location = Pick<Placement, 'x' | 'y' | 'z'>;
+export interface Gesture { tool: ToolId; at: Location; from?: Location | null; yaw?: number; rayY?: number }
+export interface Preview { placements: readonly Placement[]; blocked: readonly Placement[] }
+
 export class Planner {
+  private last?: { key: string; result: Preview };
   constructor(private readonly session: Session) {}
 
   private placedObjects: number[] = [];
@@ -22,13 +27,6 @@ export class Planner {
   spawnPlacement(p: Placement): void {
     this.session.driver.spawn(this.placementDesc(p), { requestId: this.session.placements.length });
     this.session.placements.push({ ...p });
-  }
-
-  /** 规划：放下一件装置，立即出现在沙盘里，路线随之重算 */
-  place(p: Placement): void {
-    if (!this.session.planning) return;
-    this.spawnPlacement(p);
-    this.settle();
   }
 
   /** 规划：一次放下好几件（比如一道墙），只结算一次 */
@@ -72,18 +70,41 @@ export class Planner {
     this.session.nav.update(this.session.view);
   }
 
-  /** 每种装置已经用了几件 */
-  used(tool: ToolId): number {
-    let n = 0;
-    for (const p of this.session.placements) if (p.tool === tool) n++;
-    return n;
+  remaining(tool: ToolId): number {
+    let left = this.session.level.spec.kit[tool] ?? 0;
+    for (const p of this.session.placements) if (p.tool === tool) left--;
+    return left;
+  }
+
+  /** 预览与松手使用同一份结果。输入、相机朝向或沙盘变化时重新求落点。 */
+  evaluate({ tool, at, from, yaw = 0, rayY }: Gesture): Preview {
+    const start = from ?? at;
+    const dx = at.x - start.x, dz = at.z - start.z, distance = Math.hypot(dx, dz);
+    const line = tool === 'wall' && !!from;
+    if (line || (TOOLS[tool].mode === 'aim' && distance > 0.5)) yaw = Math.atan2(dx, dz);
+    const top = rayY ?? (tool === 'wall' ? Math.max(start.y, at.y) + 1.2 : start.y + 0.4);
+    const key = [this.session.planVersion, tool, start.x, start.y, start.z, dx, dz, top, yaw].join('|');
+    if (this.last?.key === key) return this.last.result;
+    const placements: Placement[] = [], blocked: Placement[] = [];
+    const count = line ? Math.min(8, Math.round(distance) + 1) : 1;
+    const left = this.remaining(tool);
+    for (let i = 0; i < count; i++) {
+      const t = count === 1 ? 0 : i / (count - 1);
+      const x = start.x + dx * t, z = start.z + dz * t;
+      const y = this.session.groundAt(x, z, top);
+      const ok = placements.length < left && y !== null && this.canPlace(tool, x, y, z, placements);
+      (ok ? placements : blocked).push({ tool, x, y: y ?? start.y, z, yaw });
+    }
+    const result = { placements, blocked };
+    this.last = { key, result };
+    return result;
   }
 
   /**
    * 这里能不能放：必须落在可站立的表面上（地面、桥面、平台），不能压着深水或熔岩，
    * 不能贴着心核和裂隙，也不能和别的装置挤在一起。
    */
-  canPlace(tool: ToolId, x: number, y: number, z: number, ignore = -1): boolean {
+  private canPlace(tool: ToolId, x: number, y: number, z: number, batch: readonly Placement[]): boolean {
     const L = this.session.level, info = TOOLS[tool];
     if (x < 0.3 || z < 0.3 || x > L.width - 0.3 || z > L.depth - 0.3) return false;
     const node = this.session.nav.locate(x, y + 0.05, z, 0.05);
@@ -95,24 +116,10 @@ export class Planner {
     const h = L.heart;
     if (Math.hypot(x - h.x, z - h.z) < 2.2 && Math.abs(y - h.y) < 2.5) return false;
     for (const r of L.rifts) if (!r.air && Math.hypot(x - r.x, z - r.z) < 2.0) return false;
-    for (let i = 0; i < this.session.placements.length; i++) {
-      if (i === ignore) continue;
-      const p = this.session.placements[i]!;
+    for (const group of [this.session.placements, batch]) for (const p of group) {
       const gap = info.size + TOOLS[p.tool].size - (tool === 'wall' && p.tool === 'wall' ? 0.06 : 0);
       if (Math.hypot(p.x - x, p.z - z) < gap && Math.abs(p.y - y) < 1.2) return false;
     }
     return true;
-  }
-
-  /** 拖出来的一道墙：沿拖动方向每隔 1 米一块，最多 8 块 */
-  wallCells(x: number, z: number, x2: number, z2: number): [number, number][] {
-    const len = Math.hypot(x2 - x, z2 - z);
-    const n = Math.max(1, Math.min(8, Math.round(len) + 1));
-    const cells: [number, number][] = [];
-    for (let i = 0; i < n; i++) {
-      const t = n === 1 ? 0 : i / (n - 1);
-      cells.push([x + (x2 - x) * t, z + (z2 - z) * t]);
-    }
-    return cells;
   }
 }

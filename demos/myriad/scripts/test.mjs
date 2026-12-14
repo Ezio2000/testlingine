@@ -97,6 +97,39 @@ try {
   planner.destroy();
 }
 
+// 预览与提交共用落点。库存耗尽、沙盘变化和短拖动不得沿用之前的有效结果。
+const sandbox = new Session(defs, { ...level, spec: { ...level.spec, kit: { wall: 2, pad: 1, gust: 1, keg: 1 } } }, { planning: true });
+const overlay = new Overlay(new Scene(), sandbox);
+try {
+  const from = { x: 5.5, z: 6.5, y: sandbox.groundAt(5.5, 6.5) };
+  for (const [tool, dx, count, yaw] of [['keg', 0, 1, 0], ['wall', 3, 2, Math.PI / 2],
+      ['pad', 0.1, 1, -1], ['gust', 2, 1, Math.PI / 2]]) {
+    const input = { tool, from, at: { ...from, x: from.x + dx }, yaw: ['pad', 'gust'].includes(tool) ? -1 : 0 };
+    const result = sandbox.preview(input);
+    overlay.preview(result);
+    assert.equal(result.placements.length, count);
+    assert.equal(result.placements[0].yaw, yaw);
+    if (tool === 'wall') {
+      assert.equal(result.blocked.length, 2);
+      assert.equal(overlay.wall.children.filter(m => m.material === overlay.badMat).length, 2);
+    } else assert.equal(overlay.ghost.rotation.y, yaw);
+    assert.equal(sandbox.preview(structuredClone(input)), result);
+    sandbox.placeMany(result.placements);
+    assert.deepEqual(sandbox.placements, result.placements);
+    assert.equal(sandbox.remaining(tool), 0);
+    assert.equal(sandbox.preview(input).placements.length, 0);
+    sandbox.setPlan([]);
+    assert.equal(sandbox.preview(input).placements.length, count);
+  }
+  const close = sandbox.preview({ tool: 'wall', from, at: { ...from, x: from.x + 0.6 } });
+  assert.deepEqual([close.placements.length, close.blocked.length], [1, 1]);
+  assert.equal(sandbox.preview({ tool: 'keg', at: rift }).placements.length, 0);
+} finally {
+  overlay.dispose();
+  sandbox.destroy();
+}
+console.log('单点、库存、拖墙间距、定向与布置预览通过');
+
 // 让敌群触发火药桶，验证物体身份、规律点火、移除和逐步回放。
 const plan = [keg];
 const live = new Session(defs, level, { plan });
