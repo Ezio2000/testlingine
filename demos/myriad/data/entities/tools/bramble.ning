@@ -1,0 +1,36 @@
+entity {
+  order: 11,
+  kind: tool,
+  body: {prefab: Bramble, anchor: a},
+  behavior: {components: []},
+  gameplay: {mode: place, effect: Prick, size: 0.62, search: {order: 11, start: 0.55, end: 0.95, offset: 0, max: 0.6}},
+  appearance: {
+    name: "荆棘",
+    hint: "刺伤并缠住经过的敌人；极易燃",
+    tint: "#9ae07a",
+    badge: 1.2,
+    icon: "<svg viewBox=\"0 0 32 32\"><path d=\"M4 24c6-2 8-8 12-12s10-4 12-2\" stroke=\"#4d7a35\" stroke-width=\"3\" fill=\"none\" stroke-linecap=\"round\"/><path d=\"M9 20l-3-4M14 15l-1-5M19 12l3-3M23 10l2 4M12 18l4 2\" stroke=\"#7aa850\" stroke-width=\"2\" stroke-linecap=\"round\"/><circle cx=\"24\" cy=\"21\" r=\"3\" fill=\"#d84a6a\"/></svg>",
+    scale: [1.1666666666666667, 1, 1.1666666666666667],
+    parts: 1
+  }
+}
+
+prefab Bramble fixed {
+  point a Bramble sphere(0.36) at [0, 0.34, 0]
+  point b Bramble sphere(0.28) at [0.42, 0.26, 0.16]
+  point c Bramble sphere(0.27) at [-0.36, 0.24, -0.22]
+  connect a -> b
+  connect a -> c
+}
+
+material Bramble {
+  attributes: {Avoidance: 9},
+  traits: {Tinder: {Ignition: 210, Fuel: 5, BurnRate: 0.8}, Construct: {Health: 70, Hardness: 2}},
+  tags: [Thorny, Consumable]
+}
+
+resources {
+  models: {
+    Bramble: {form: bramble, args: [3], layer: Leaves, tint: "#4a7a30", extra: [1.15, 1, 1.15], finish: foliage, motion: sway}
+  }
+}

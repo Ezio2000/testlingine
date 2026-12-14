@@ -1,0 +1,7 @@
+entity {
+  abstract: true,
+  kind: enemy,
+  body: {anchor: body},
+  behavior: {components: [motion, recover, fly]},
+  feedback: {spawn: spawn, kill: kill}
+}

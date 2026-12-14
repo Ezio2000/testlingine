@@ -1,0 +1,61 @@
+// 十二块星岩位于正二十面体的顶点上。
+entity {
+  order: 11,
+  extends: roll,
+  body: {prefab: Titan, anchor: core},
+  behavior: {speed: 1.2},
+  gameplay: {reward: 60, radius: 1.6, large: true},
+  appearance: {
+    glow: "#d0a0ff",
+    parts: [
+      {shape: ico, args: [1, 1], color: "#c09aff", finish: fire},
+      {shape: torus, args: [1.25, 0.06, 6, 40], color: "#ffd36b", finish: fire},
+      {shape: torus, args: [1.25, 0.06, 6, 40], rotation: [1.5707963267948966, 0, 0], color: "#ffd36b", finish: fire}
+    ]
+  }
+}
+
+prefab Titan {
+  point core TitanCore sphere(0.85) at [0, 0, 0] {attributes: {JumpHeight: 0.5, MoveInterval: 0.3}}
+  point s00 TitanStone sphere(0.46) at [0, 0.6046, 0.9782]
+  point s01 TitanStone sphere(0.46) at [0, -0.6046, 0.9782]
+  point s02 TitanStone sphere(0.46) at [0, 0.6046, -0.9782]
+  point s03 TitanStone sphere(0.46) at [0, -0.6046, -0.9782]
+  point s04 TitanStone sphere(0.46) at [0.6046, 0.9782, 0]
+  point s05 TitanStone sphere(0.46) at [-0.6046, 0.9782, 0]
+  point s06 TitanStone sphere(0.46) at [0.6046, -0.9782, 0]
+  point s07 TitanStone sphere(0.46) at [-0.6046, -0.9782, 0]
+  point s08 TitanStone sphere(0.46) at [0.9782, 0, 0.6046]
+  point s09 TitanStone sphere(0.46) at [-0.9782, 0, 0.6046]
+  point s10 TitanStone sphere(0.46) at [0.9782, 0, -0.6046]
+  point s11 TitanStone sphere(0.46) at [-0.9782, 0, -0.6046]
+  connect core -> s00
+  connect core -> s01
+  connect core -> s02
+  connect core -> s03
+  connect core -> s04
+  connect core -> s05
+  connect core -> s06
+  connect core -> s07
+  connect core -> s08
+  connect core -> s09
+  connect core -> s10
+  connect core -> s11
+}
+
+material TitanCore {traits: {Creature: {Health: 700, Speed: 0.5, Power: 40}}, tags: [Core, FireProof, ColdProof]}
+material TitanStone {attributes: {Health: 120, Bond: 1, Life: 9999, Hardness: 8}, tags: [Enemy, FireProof, ColdProof]}
+
+resources {
+  models: {
+    TitanStone: {
+      form: boulder,
+      args: [21, 2, 0.6],
+      layer: Granite,
+      glow: "#9a7aff",
+      tint: "#5a5478",
+      extra: [1.08, 1.08, 1.08],
+      finish: rune
+    }
+  }
+}

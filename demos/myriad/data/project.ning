@@ -1,0 +1,5 @@
+// 万象守望的模拟数据。全部化学与物理交互都在这里用 ningine 的 DSL 描述：
+// 属性、标签、特性、材料、规律（modifiers）、预制体与一个实验室场景。
+// 游戏宿主只通过 spawn / impulse / remove 命令和读取只读视图与模拟交互。
+// 这个目录本身也是合法的 ningine 项目：npm run dev -- --project demos/myriad/data
+defaultScene Laboratory

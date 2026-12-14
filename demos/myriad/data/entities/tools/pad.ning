@@ -1,0 +1,39 @@
+entity {
+  order: 13,
+  kind: tool,
+  body: {prefab: LaunchPad, anchor: plate},
+  behavior: {components: [bounce], cadence: rule},
+  gameplay: {mode: aim, radius: 4.2, size: 0.6, search: {order: 2, start: 0.3, end: 0.85, offset: 0, max: 0}},
+  appearance: {
+    name: "弹射板",
+    hint: "拖动定向：踩上来的敌人被弹飞出去——弹下悬崖、弹进熔岩",
+    tint: "#ffd040",
+    badge: 0.75,
+    icon: "<svg viewBox=\"0 0 32 32\"><rect x=\"4\" y=\"22\" width=\"24\" height=\"5\" rx=\"2\" fill=\"#f2b830\"/><path d=\"M8 22l4-4 4 4 4-4 4 4\" stroke=\"#9a9aa2\" stroke-width=\"2\" fill=\"none\"/><path d=\"M16 2.5l7.5 8.5h-4.8v5h-5.4v-5H8.5z\" fill=\"#ffe08a\"/></svg>",
+    guide: gust,
+    width: 0.45,
+    lift: 0.1
+  }
+}
+
+prefab LaunchPad fixed {
+  point plate PadPlate box(0.5, 0.07, 0.5) at [0, 0.07, 0] {attributes: {TriggerRadius: 0.95, Cooldown: 0.8}}
+}
+
+material PadPlate {traits: {Construct: {Health: 120, Hardness: 6}}, tags: [Conductive]}
+
+resources {
+  models: {PadPlate: {form: pad, layer: Metal, metal: 0.55, tint: "#f2b830", texScale: 1.4}},
+  forms: {
+    pad: [
+      {shape: rounded, args: [1, 0.6, 1, 2, 0.12], position: [0, -0.2, 0]},
+      {
+        shape: cone,
+        args: [0.34, 0.5, 3],
+        position: [0, 0.2, 0.1],
+        rotation: [1.5707963267948966, 0, 3.141592653589793],
+        scale: [1, 0.5, 1]
+      }
+    ]
+  }
+}

@@ -1,0 +1,60 @@
+// 没有自身热源的点慢慢回到所处气候的温度
+rule Climate {
+  when !#Burning, !#HeatSource, !#ColdSource, !#Lava, Temperature != self.Ambient
+  Temperature += 0.35 * (self.Ambient - self.Temperature) perSecond
+}
+
+// 到达燃点、还有燃料、不够湿：着火
+rule Ignite {
+  when has Ignition, Temperature >= self.Ignition, Fuel > 0, Wet < 0.35, !#Burning, !#Charred
+  add #Burning
+}
+
+// 燃烧消耗燃料，并让自身保持在 650 度以上
+rule Combust {
+  when #Burning, Fuel > 0
+  Fuel -= self.BurnRate perSecond
+  Temperature = max(self.Temperature, 650)
+}
+
+// 火焰按温差加热 1.3 以内更冷的点：火沿着草地、木桥、敌人蔓延
+rule Radiate -> Nearby(1.3) {
+  when #Burning, Fuel > 0
+  where Temperature < self.Temperature, !#Water
+  Temperature += 0.6 * (self.Temperature - target.Temperature) perSecond
+}
+
+rule BurnOut {
+  when #Burning, Fuel <= 0
+  drop #Burning
+  add #Charred
+}
+
+// 可燃尽的部位烧完就消失：桥断、树倒、塔塌都由此而来
+rule BurnAway {
+  when #Burning, #Consumable, Fuel <= 0
+  remove
+}
+
+rule Douse {
+  when #Burning, Wet >= 0.5
+  drop #Burning
+  Temperature = 60
+}
+
+// 高温灼伤一切有生命值、不防火的东西
+rule Scald {
+  when has Health, Temperature > 110, !#FireProof
+  Health -= (self.Temperature - 110) * 0.05 perSecond
+}
+
+// 霜晶和霜灵会把自己拉回极寒
+rule Frostheart {
+  when #ColdSource
+  Temperature += 0.6 * (-60 - self.Temperature) perSecond
+}
+
+rule Wispcold {
+  when #Wisp
+  Temperature += 0.5 * (-60 - self.Temperature) perSecond
+}

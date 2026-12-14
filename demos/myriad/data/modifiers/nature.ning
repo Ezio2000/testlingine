@@ -1,0 +1,40 @@
+// 烧焦的草地慢慢长回来
+rule Regrow {
+  when #Charred, #Grass, !#Burning
+  Fuel += 0.2 perSecond
+}
+
+rule Recover {
+  when #Charred, #Grass, Fuel >= 2.5
+  drop #Charred
+}
+
+rule Prick -> Nearby(1) {
+  when #Thorny
+  where #Enemy, !#Flying, has Health
+  Health -= 22 perSecond
+}
+
+rule Snare -> Nearby(1) {
+  when #Thorny
+  where #Enemy, !#Flying, has Speed
+  modify Once Speed Multiply 0.4
+}
+
+rule LavaHeat {
+  when #Lava
+  Temperature += 0.5 * (1100 - self.Temperature) perSecond
+}
+
+rule LavaGlow -> Nearby(1.3) {
+  when #Lava, Temperature > 600
+  where !#Lava, Temperature < 600
+  Temperature += 0.9 * (self.Temperature - target.Temperature) perSecond
+}
+
+// 被霜晶冻到 380 度以下的熔岩凝成硬壳，变成路——对敌我都是
+rule Solidify {
+  when #Lava, Temperature < 380
+  drop #Lava
+  add #Crust
+}

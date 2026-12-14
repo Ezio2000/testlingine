@@ -1,0 +1,7 @@
+scene Reinforced {
+  bounds [-3.1, -0.2, -1.25] [3.1, 1.9, 1.25]
+  place Ground at [0, 0, 0]
+  place Pier at [-2.2, 0, 0]
+  place Pier at [2.2, 0, 0]
+  place Reinforced at [0, 1.62, 0] {overrides: {"center.Temperature": 500}}
+}

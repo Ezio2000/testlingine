@@ -1,0 +1,42 @@
+// 泡在水里的东西全湿
+rule Soak -> Nearby(0.95) {
+  when #Water, !#Frozen
+  where !#Water, Wet < 1
+  Wet = 1
+}
+
+rule Wade -> Nearby(0.95) {
+  when #Water, !#Frozen
+  where has Speed, !#Flying
+  modify Once Speed Multiply 0.55
+}
+
+// 深水会淹死不会飞的东西；冻住之后就成了冰桥
+rule Drown -> Nearby(0.95) {
+  when #Deep, !#Frozen
+  where has Health, !#Flying
+  Health -= 45 perSecond
+}
+
+// 雨夜：湿度高的环境会慢慢把一切打湿
+rule Moisten {
+  when Wet < self.Humidity
+  Wet += 0.25 perSecond
+}
+
+rule Dry {
+  when Wet > self.Humidity
+  Wet -= 0.04 + max(0, self.Temperature - 30) * 0.003 perSecond
+}
+
+rule Quench {
+  when #Quenchable, Wet >= 0.4, has Health
+  Health -= 40 perSecond
+}
+
+// 水球落地炸开，浇湿 2.3 以内的一切
+rule Splash -> Nearby(2.3) {
+  when #Splash
+  where Wet < 1
+  Wet = 1
+}

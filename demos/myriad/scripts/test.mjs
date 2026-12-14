@@ -1,4 +1,4 @@
-// 无头回归检查，使用正式构建的核心、JSONC 和 three，无需 WebGL 上下文。
+// 无头回归检查，使用正式构建的核心、.ning 和 three，无需 WebGL 上下文。
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -99,10 +99,10 @@ const rift = level.rifts.find(r => !r.air);
 const keg = { tool: 'keg', x: rift.x, y: rift.y, z: rift.z, yaw: 0 };
 const wall = { ...keg, tool: 'wall', x: keg.x + 2 };
 
-// 只改 JSONC 的作用距离和电量。预览与连线跟随真实规律，排除本来就带电和超出范围的点。
-const shock = join(here, 'data/modifiers/shock.jsonc');
+// 只改 .ning 的作用距离和电量。预览与连线跟随真实规律，排除本来就带电和超出范围的点。
+const shock = join(here, 'data/modifiers/shock.ning');
 const tuned = new Defs(compileProject({ ...sources, [shock]: sources[shock]
-  .replace('"radius": 3.2', '"radius": 2').replace('"value": 90', '"value": 45') }));
+  .replace('Nearby(3.2)', 'Nearby(2)').replace('Charge = 90', 'Charge = 45') }));
 const discharge = new Session(tuned, buildLevel(tuned, LEVELS[0]));
 const ranges = api.present(discharge);
 try {

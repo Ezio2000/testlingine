@@ -99,10 +99,11 @@ async function web() {
   const out = join(root, custom ? 'dist/custom-renderer' : 'dist/web');
   async function compile() {
     const data = compileProject(readProject(directory));
+    if (!process.argv.includes('--validate')) {
+      await mkdir(out, { recursive: true });
+      await writeFile(join(out, 'project.json'), JSON.stringify(data));
+    }
     console.log(directory, '✓', data.scenes.map(s => s.name).join(', '));
-    if (process.argv.includes('--validate')) return;
-    await mkdir(out, { recursive: true });
-    await writeFile(join(out, 'project.json'), JSON.stringify(data));
   }
   await compile();
   if (process.argv.includes('--validate')) return;
@@ -118,7 +119,7 @@ async function web() {
   await context.watch();
   let timer;
   watch(directory, { recursive: true }, (_, path) => {
-    if (path && !path.endsWith('.jsonc')) return;
+    if (path && !path.endsWith('.ning')) return;
     clearTimeout(timer);
     timer = setTimeout(() => compile().catch(error => console.error(error.message)), 100);
   });

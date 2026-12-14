@@ -1,0 +1,24 @@
+rule Age {
+  when Life > 0
+  Life -= 1 perSecond
+}
+
+rule Expire {
+  when Life <= 0
+  remove
+}
+
+rule Perish {
+  when Health <= 0, !#Heart
+  remove
+}
+
+rule StunWear {
+  when Stun > 0
+  Stun -= 1 perSecond
+}
+
+rule Stunned {
+  when Stun > 0, has Speed
+  modify Once Speed AtMost 0
+}

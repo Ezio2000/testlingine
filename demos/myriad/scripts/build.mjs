@@ -75,7 +75,7 @@ if (!serve) {
   });
   let timer;
   watch(join(here, 'data'), { recursive: true }, (_, path) => {
-    if (path && !path.endsWith('.jsonc')) return;
+    if (path && !path.endsWith('.ning')) return;
     clearTimeout(timer);
     timer = setTimeout(() => compileData().catch(error => console.error(error.message)), 100);
   });

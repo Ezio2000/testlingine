@@ -1,0 +1,58 @@
+rule CoilCharge {
+  when #Coil, !#Frozen, Charge < 100
+  Charge += 45 perSecond
+}
+
+// 线圈充满后放电：3.2 以内的敌人、导体、水和湿透的东西同时带电
+rule Arc -> Nearby(3.2) {
+  when #Coil, Charge >= 100
+  where !#Coil, Charge < 60, any(#Enemy, #Conductive, #Water, Wet >= 0.5)
+  Charge = 90
+}
+
+rule CoilVent {
+  when #Coil, Charge >= 100
+  Charge = 0
+}
+
+// 沿着连接传导：金属结构整片带电
+rule Conduct -> Connected {
+  when #Conductive, Charge > 25
+  where #Conductive, !#Coil, Charge < self.Charge * 0.7
+  Charge = self.Charge * 0.85
+}
+
+// 隔空传导：水面、湿透的敌人、相邻的金属，一个接一个
+rule Spread -> Nearby(1.15) {
+  when Charge > 25, any(#Conductive, #Water, Wet >= 0.5)
+  where !#Coil, Charge < self.Charge * 0.6, any(#Conductive, #Water, Wet >= 0.5)
+  Charge = self.Charge * 0.75
+}
+
+rule Bleed {
+  when !#Coil, Charge > 0
+  Charge -= 75 perSecond
+}
+
+rule Shock {
+  when has Health, Charge > 12, !#Insulated
+  Health -= self.Charge * 0.7 perSecond
+  Stun = max(self.Stun, 0.7)
+}
+
+// 闪电点燃干燥的可燃物，也会引爆火药
+rule Spark {
+  when Charge > 50, has Ignition, Fuel > 0, !#Burning
+  Temperature += 350
+}
+
+rule Overload {
+  when #Levitator, Charge > 40, has Health
+  Health -= 70 perSecond
+}
+
+rule Resonate -> Nearby(2.2) {
+  when #Resonant, Charge > 40
+  where #Enemy, has Health
+  Health -= 30 perSecond
+}

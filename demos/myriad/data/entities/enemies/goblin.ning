@@ -1,0 +1,27 @@
+entity {
+  order: 2,
+  extends: hop,
+  body: {prefab: Goblin},
+  behavior: {speed: 2.1},
+  gameplay: {reward: 2.25},
+  appearance: {
+    base: goblinBody,
+    glow: "#c8ff6a",
+    palette: {skin: "#6fa23a", iris: "#3a2408", belt: "#6b4a2a"},
+    parts: [
+      {
+        shape: cylinder,
+        args: [0.07, 0.12, 0.9, 6],
+        rotation: [0, 0, -0.5],
+        position: [0.95, 0.05, 0.25],
+        color: "#7a5232"
+      }
+    ]
+  }
+}
+
+prefab Goblin {
+  point body GoblinHide sphere(0.3) at [0, 0, 0] {attributes: {JumpHeight: 0.32, MoveInterval: 0.3}}
+}
+
+material GoblinHide {traits: {Creature: {Health: 45, Speed: 1.15, Power: 5}, Tinder: {Ignition: 220, Fuel: 3, BurnRate: 1}}}

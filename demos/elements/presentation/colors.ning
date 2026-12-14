@@ -1,0 +1,6 @@
+presentation {
+  materials {Wood: "#d49355", Iron: "#a6c3cf", Stone: "#587080"}
+
+  when #Burning -> "#ff591b"
+  when Temperature >= 150 -> "#ffbd45"
+}

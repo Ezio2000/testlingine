@@ -1,0 +1,95 @@
+// 石拱先放柱脚，相邻格相连。两座木塔共用前三层，每层四柱承托楼板和屋檐。
+// 塔尖连接最高一层，失去下层支撑后上部可以整体坠落。
+prefab HighArch {
+  point block00 Sandrock box(0.495, 0.495, 0.495) at [0, 0, 0]
+  point block01 Sandrock box(0.495, 0.495, 0.495) at [0, 1, 0]
+  point block02 Sandrock box(0.495, 0.495, 0.495) at [0, 2, 0]
+  point block03 Sandrock box(0.495, 0.495, 0.495) at [0, 3, 0]
+  point block04 Sandrock box(0.495, 0.495, 0.495) at [0, 3, 1]
+  point block05 Sandrock box(0.495, 0.495, 0.495) at [0, 3, 2]
+  point block06 Sandrock box(0.495, 0.495, 0.495) at [0, 3, 3]
+  point block07 Sandrock box(0.495, 0.495, 0.495) at [0, 0, 4]
+  point block08 Sandrock box(0.495, 0.495, 0.495) at [0, 1, 4]
+  point block09 Sandrock box(0.495, 0.495, 0.495) at [0, 2, 4]
+  point block10 Sandrock box(0.495, 0.495, 0.495) at [0, 3, 4]
+  connect block00 -> block01 -> block02 -> block03 -> block04 -> block05 -> block06 -> block10
+  connect block07 -> block08 -> block09 -> block10
+}
+
+prefab LowArch {
+  point block00 Sandrock box(0.495, 0.495, 0.495) at [0, 0, 0]
+  point block01 Sandrock box(0.495, 0.495, 0.495) at [0, 1, 0]
+  point block02 Sandrock box(0.495, 0.495, 0.495) at [0, 2, 0]
+  point block03 Sandrock box(0.495, 0.495, 0.495) at [0, 2, 1]
+  point block04 Sandrock box(0.495, 0.495, 0.495) at [0, 2, 2]
+  point block05 Sandrock box(0.495, 0.495, 0.495) at [0, 0, 3]
+  point block06 Sandrock box(0.495, 0.495, 0.495) at [0, 1, 3]
+  point block07 Sandrock box(0.495, 0.495, 0.495) at [0, 2, 3]
+  connect block00 -> block01 -> block02 -> block03 -> block04 -> block07
+  connect block05 -> block06 -> block07
+}
+
+prefab TempleBase {
+  point level1_beam1 Beam box(0.09, 0.425, 0.09) at [-1.05, 0.425, -1.05]
+  point level1_beam2 Beam box(0.09, 0.425, 0.09) at [1.05, 0.425, -1.05]
+  point level1_beam3 Beam box(0.09, 0.425, 0.09) at [-1.05, 0.425, 1.05]
+  point level1_beam4 Beam box(0.09, 0.425, 0.09) at [1.05, 0.425, 1.05]
+  point level1_floor Plank box(1.25, 0.08, 1.25) at [0, 0.9299999999999999, 0]
+  point level1_roof Roof box(1.57, 0.1, 1.57) at [0, 1.1099999999999999, 0]
+  point level2_beam1 Beam box(0.09, 0.425, 0.09) at [-0.8300000000000001, 1.635, -0.8300000000000001]
+  point level2_beam2 Beam box(0.09, 0.425, 0.09) at [0.8300000000000001, 1.635, -0.8300000000000001]
+  point level2_beam3 Beam box(0.09, 0.425, 0.09) at [-0.8300000000000001, 1.635, 0.8300000000000001]
+  point level2_beam4 Beam box(0.09, 0.425, 0.09) at [0.8300000000000001, 1.635, 0.8300000000000001]
+  point level2_floor Plank box(1.03, 0.08, 1.03) at [0, 2.14, 0]
+  point level2_roof Roof box(1.35, 0.1, 1.35) at [0, 2.3200000000000003, 0]
+  point level3_beam1 Beam box(0.09, 0.425, 0.09) at [-0.6100000000000001, 2.8449999999999998, -0.6100000000000001]
+  point level3_beam2 Beam box(0.09, 0.425, 0.09) at [0.6100000000000001, 2.8449999999999998, -0.6100000000000001]
+  point level3_beam3 Beam box(0.09, 0.425, 0.09) at [-0.6100000000000001, 2.8449999999999998, 0.6100000000000001]
+  point level3_beam4 Beam box(0.09, 0.425, 0.09) at [0.6100000000000001, 2.8449999999999998, 0.6100000000000001]
+  point level3_floor Plank box(0.81, 0.08, 0.81) at [0, 3.35, 0]
+  point level3_roof Roof box(1.1300000000000001, 0.1, 1.1300000000000001) at [0, 3.5300000000000002, 0]
+  connect level1_beam1 -> level1_floor
+  connect level1_beam2 -> level1_floor
+  connect level1_beam3 -> level1_floor
+  connect level1_beam4 -> level1_floor -> level1_roof
+  connect level2_beam1 -> level2_floor
+  connect level2_beam2 -> level2_floor
+  connect level2_beam3 -> level2_floor
+  connect level2_beam4 -> level2_floor -> level2_roof
+  connect level2_beam1 -> level1_roof
+  connect level2_beam2 -> level1_roof
+  connect level2_beam3 -> level1_roof
+  connect level2_beam4 -> level1_roof
+  connect level3_beam1 -> level3_floor
+  connect level3_beam2 -> level3_floor
+  connect level3_beam3 -> level3_floor
+  connect level3_beam4 -> level3_floor -> level3_roof
+  connect level3_beam1 -> level2_roof
+  connect level3_beam2 -> level2_roof
+  connect level3_beam3 -> level2_roof
+  connect level3_beam4 -> level2_roof
+}
+
+prefab Temple extends TempleBase {
+  point spire Roof box(0.08, 0.4, 0.08) at [0, 3.9299999999999997, 0]
+  connect spire -> level3_roof
+}
+
+prefab Pagoda extends TempleBase {
+  point level4_beam1 Beam box(0.09, 0.425, 0.09) at [-0.38999999999999996, 4.055, -0.38999999999999996]
+  point level4_beam2 Beam box(0.09, 0.425, 0.09) at [0.38999999999999996, 4.055, -0.38999999999999996]
+  point level4_beam3 Beam box(0.09, 0.425, 0.09) at [-0.38999999999999996, 4.055, 0.38999999999999996]
+  point level4_beam4 Beam box(0.09, 0.425, 0.09) at [0.38999999999999996, 4.055, 0.38999999999999996]
+  point level4_floor Plank box(0.59, 0.08, 0.59) at [0, 4.56, 0]
+  point level4_roof Roof box(0.9099999999999999, 0.1, 0.9099999999999999) at [0, 4.739999999999999, 0]
+  point spire Roof box(0.08, 0.4, 0.08) at [0, 5.14, 0]
+  connect level4_beam1 -> level4_floor
+  connect level4_beam2 -> level4_floor
+  connect level4_beam3 -> level4_floor
+  connect level4_beam4 -> level4_floor -> level4_roof
+  connect level4_beam1 -> level3_roof
+  connect level4_beam2 -> level3_roof
+  connect level4_beam3 -> level3_roof
+  connect level4_beam4 -> level3_roof
+  connect spire -> level4_roof
+}

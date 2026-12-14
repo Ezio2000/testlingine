@@ -1,0 +1,51 @@
+rule Chill -> Nearby(2.4) {
+  when #ColdSource
+  where Temperature > self.Temperature, !#ColdProof
+  Temperature += 0.6 * (self.Temperature - target.Temperature) perSecond
+}
+
+// 霜灵只冻结环境，不冻同伴
+rule WispChill -> Nearby(1.7) {
+  when #Wisp
+  where !#Enemy, Temperature > self.Temperature
+  Temperature += 0.7 * (self.Temperature - target.Temperature) perSecond
+}
+
+rule Freeze {
+  when !#Frozen, !#ColdProof, Temperature <= -10, any(#Water, #Enemy, Wet >= 0.3)
+  add #Frozen
+}
+
+// 结冰在 -10 度，解冻在 -8 度：留一点滞后，也让冰原上（气温 -6 度）冻住的东西能慢慢化开
+rule Thaw {
+  when #Frozen, Temperature > -8
+  drop #Frozen
+}
+
+// 冰制的东西（薄冰、霜晶）升温就化
+rule Melt {
+  when #Ice, Temperature > 3
+  remove
+}
+
+rule Chilled {
+  when has Speed, Temperature < 2, !#ColdProof
+  modify Once Speed Multiply 0.45
+}
+
+rule FrozenSolid {
+  when #Frozen, has Speed
+  modify Once Speed Multiply 0
+}
+
+// 冻住的敌人一碰就碎
+rule Shatter -> Nearby(1.05) {
+  when #Heavy
+  where #Frozen, has Health
+  Health -= 500
+}
+
+rule ColdBite {
+  when has Health, Temperature < -20, !#ColdProof
+  Health -= 5 perSecond
+}

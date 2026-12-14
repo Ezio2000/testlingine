@@ -1,7 +1,6 @@
 {
   "type": "object",
   "properties": {
-    "$schema": {"type": "string"},
     "entity": {"$ref": "#/definitions/entity"},
     "resources": {"type": "object", "additionalProperties": {"type": "object"}},
     "defaultScene": {"$ref": "#/definitions/name"},

@@ -1,4 +1,4 @@
-// npm run example。只读 JSONC 源项目，通过游戏接口生成一根火炬并加热它。
+// npm run example。只读 .ning 源项目，通过游戏接口生成一根火炬并加热它。
 import { readFileSync } from 'node:fs';
 import { compileProject, readProject } from '@ningine/compiler';
 import { Game, initPhysics, RAPIER_WASM_FILE, OBJECT_SPAWNED, MODIFIER_APPLIED } from '../dist/game/index.mjs';

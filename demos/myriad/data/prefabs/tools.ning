@@ -1,0 +1,24 @@
+// 地形、灾害和多种装置共用。
+prefab Boulder {
+  point rock Granite sphere(0.55) at [0, 0, 0] {attributes: {Avoidance: 5}}
+}
+
+prefab Ember {
+  point ember Ember sphere(0.2) at [0, 0, 0]
+}
+
+prefab WaterOrb {
+  point orb WaterOrb sphere(0.3) at [0, 0, 0]
+}
+
+prefab LavaBomb {
+  point ember Ember sphere(0.3) at [0, 0, 0] {attributes: {Fuel: 4}}
+}
+
+prefab Starfall {
+  point rock Granite sphere(0.45) at [0, 0, 0] {attributes: {Fuel: 5, BurnRate: 1, Ignition: 100, Temperature: 900, Life: 14}, tags: [Burning, Consumable]}
+}
+
+prefab Lightning fixed {
+  point coil TeslaCoil sphere(0.05) at [0, 0, 0] {attributes: {Charge: 100, Life: 0.25}}
+}

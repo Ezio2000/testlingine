@@ -1,0 +1,3 @@
+material Wood {traits: {Flammable: {}}}
+material Iron {}
+material Stone {}

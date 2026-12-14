@@ -1,0 +1,40 @@
+// 核心连接六块石头，破坏后分离。
+entity {
+  order: 9,
+  extends: roll,
+  body: {prefab: Golem, anchor: core},
+  behavior: {speed: 1.5},
+  gameplay: {reward: 9, radius: 0.75, large: true},
+  appearance: {
+    glow: "#ffc860",
+    parts: [
+      {shape: ico, args: [1, 1], color: "#ffb340", finish: fire},
+      {shape: ico, args: [0.35, 2], position: [0, 0, 0.9], scale: [1, 1, 0.5], color: "#fff4c0", finish: eye}
+    ]
+  }
+}
+
+prefab Golem {
+  point core GolemCore sphere(0.42) at [0, 0, 0] {attributes: {JumpHeight: 0.4, MoveInterval: 0.25}}
+  point s0 GolemStone sphere(0.25) at [0.52, 0, 0]
+  point s1 GolemStone sphere(0.25) at [-0.52, 0, 0]
+  point s2 GolemStone sphere(0.25) at [0, 0, 0.52]
+  point s3 GolemStone sphere(0.25) at [0, 0, -0.52]
+  point s4 GolemStone sphere(0.25) at [0, 0.5, 0]
+  point s5 GolemStone sphere(0.25) at [0, -0.5, 0]
+  connect core -> s0
+  connect core -> s1
+  connect core -> s2
+  connect core -> s3
+  connect core -> s4
+  connect core -> s5
+}
+
+material GolemCore {traits: {Creature: {Health: 180, Speed: 0.7, Power: 14}}, tags: [Core, FireProof]}
+material GolemStone {attributes: {Health: 70, Bond: 1, Life: 9999, Hardness: 6}, tags: [Enemy, FireProof]}
+
+resources {
+  models: {
+    GolemStone: {form: boulder, args: [9, 2, 0.55], layer: Granite, glow: "#ffb24a", extra: [1.08, 1.08, 1.08], finish: rune}
+  }
+}

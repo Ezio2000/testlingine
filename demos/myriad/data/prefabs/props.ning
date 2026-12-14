@@ -1,0 +1,64 @@
+// 树是动态物体：被炸、被撞会倒；树冠先烧光，树干随后
+prefab Tree {
+  point root Root box(0.32, 0.06, 0.32) at [0, 0.06, 0]
+  point trunk Trunk box(0.13, 0.405, 0.13) at [0, 0.525, 0]
+  point crown Leaves sphere(0.62) at [0, 1.55, 0]
+  connect root -> trunk -> crown
+}
+
+prefab Pine {
+  point root Root box(0.3, 0.06, 0.3) at [0, 0.06, 0]
+  point trunk Trunk box(0.11, 0.24, 0.11) at [0, 0.36, 0]
+  point lower Leaves sphere(0.55) at [0, 1.15, 0]
+  point upper Leaves sphere(0.36) at [0, 2.06, 0]
+  connect root -> trunk -> lower -> upper
+}
+
+prefab Bamboo fixed {
+  point a Bamboo box(0.07, 1.2, 0.07) at [0, 1.2, 0]
+  point b Bamboo box(0.06, 1, 0.06) at [0.28, 1, 0.18]
+  point c Bamboo box(0.06, 1.4, 0.06) at [-0.22, 1.4, 0.2]
+  point d Bamboo box(0.055, 0.85, 0.055) at [0.1, 0.85, -0.28]
+  connect a -> b
+  connect a -> c
+  connect a -> d
+}
+
+prefab Barrel {
+  point keg Barrel box(0.3, 0.38, 0.3) at [0, 0.38, 0]
+}
+
+prefab Crate {
+  point box Crate box(0.38, 0.38, 0.38) at [0, 0.38, 0]
+}
+
+// 石灯笼：火在顶上。推倒它，火就落进草里
+// 火焰离地 1.5：立着的时候烤不到地面（热辐射半径 1.3），倒下才会点燃草地
+prefab Lantern {
+  point foot Stone box(0.42, 0.12, 0.42) at [0, 0.12, 0]
+  point base Stone box(0.2, 0.5, 0.2) at [0, 0.74, 0]
+  point flame Flame sphere(0.17) at [0, 1.5, 0]
+  connect foot -> base -> flame
+}
+
+prefab SporeCap fixed {
+  point stem Stone box(0.09, 0.4, 0.09) at [0, 0.4, 0]
+  point pod SporePod sphere(0.34) at [0, 0.95, 0]
+  connect stem -> pod
+}
+
+prefab CrystalCluster fixed {
+  point spire Crystal box(0.2, 0.7, 0.2) at [0, 0.7, 0]
+  point shard Crystal box(0.13, 0.35, 0.13) at [0.3, 0.35, 0.12]
+  connect spire -> shard
+}
+
+prefab Levitator fixed {
+  point stone Levistone box(0.32, 0.5, 0.32) at [0, 0, 0]
+}
+
+prefab Heart fixed {
+  point pedestal Pedestal box(0.7, 0.35, 0.7) at [0, 0.35, 0]
+  point heart HeartStone sphere(0.45) at [0, 1.3, 0]
+  connect pedestal -> heart
+}
