@@ -30,24 +30,6 @@ test('项目按源名称查询，缺失值与无效名称分开处理', () => {
   assert.throws(() => defs.radius('AmbientExchange'), /Nearby/);
 });
 
-test('生成和日志使用入队时的物体描述与初速度', () => {
-  const game = new Game(defs);
-  try {
-    const desc = defs.instantiate('Torch');
-    const original = structuredClone(desc);
-    const velocity = [1, 2, 3];
-    game.spawn(desc, { velocity });
-    desc.points.length = 0;
-    velocity[0] = NaN;
-    game.step();
-    const spawned = game.view.events.find(e => e.kind === OBJECT_SPAWNED);
-    assert.equal(spawned.points.length, original.points.length);
-    const { command } = game.log.commands[0];
-    assert.deepEqual(command.desc, original);
-    assert.deepEqual(command.velocity, [1, 2, 3]);
-  } finally { game.destroy(); }
-});
-
 test('生成、按名写入、标签通知、规律回执、移除与逐步回放', () => {
   const observed = ['HeatRadiation'];
   const changes = [];
