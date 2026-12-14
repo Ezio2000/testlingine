@@ -1,3 +1,4 @@
+import type { Blocker } from '@ningine/navigation';
 import type { ObjectDesc, SceneData } from '@ningine/core';
 import type { ThemeName } from './themes';
 
@@ -89,7 +90,7 @@ export interface Surface {
   liquid?: LiquidTile['kind'];
 }
 
-export interface Blocker { minX: number; maxX: number; minZ: number; maxZ: number; top: number; bottom: number }
+export type { Blocker };
 
 export interface BuiltLevel {
   spec: LevelSpec;
