@@ -158,8 +158,9 @@ export class LevelBuilder {
       if (!this.column(x, z) && !this.liquids.some(l => l.x === x && l.z === z)) this.col(x, z, y - 0.16, 'Cobble', 'Bedrock', { bottom: y - 1.4 });
     }
     const alongX = z0 === z1;
-    const n = alongX ? Math.abs(x1 - x0) + 1 : Math.abs(z1 - z0) + 1;
-    const dir = alongX ? Math.sign(x1 - x0) || 1 : Math.sign(z1 - z0) || 1;
+    const span = alongX ? x1 - x0 : z1 - z0;
+    const n = Math.abs(span) + 1;
+    const dir = Math.sign(span) || 1;
     const w = opts.width ?? 0.48;
     const material = opts.material ?? 'Plank';
     const points: PointDesc[] = [];
@@ -239,15 +240,12 @@ export class LevelBuilder {
   }
 
   /** 浮空平台：一块动态石板压在一两块浮空石上。浮空石碎了，平台连同上面的东西一起坠落。 */
-  floater(x0: number, z0: number, x1: number, z1: number, top: number, cap = 'Cobble'): void {
-    // 平台四周至少要挨着一块地面：缺的补成悬空石阶
-    void cap;
+  floater(x0: number, z0: number, x1: number, z1: number, top: number, _cap = 'Cobble'): void {
     const t = 0.25;
-    const { first } = this.slab(x0, z0, x1, z1, top, cap === 'Grass' ? 'Stone' : 'Stone', { fixed: false, thick: t, hint: 'floater' });
-    void first;
+    this.slab(x0, z0, x1, z1, top, 'Stone', { fixed: false, thick: t, hint: 'floater' });
     const cx = (x0 + x1 + 1) / 2, cz = (z0 + z1 + 1) / 2;
-    const stones = (x1 - x0 + 1) * (z1 - z0 + 1) > 4 ? [[cx - 0.6, cz - 0.6], [cx + 0.6, cz + 0.6]] : [[cx, cz]];
-    for (const [sx, sz] of stones) this.prefab('Levitator', sx!, top - 2 * t - 0.5, sz!, { hint: 'levistone' });
+    const stones: [number, number][] = (x1 - x0 + 1) * (z1 - z0 + 1) > 4 ? [[cx - 0.6, cz - 0.6], [cx + 0.6, cz + 0.6]] : [[cx, cz]];
+    for (const [sx, sz] of stones) this.prefab('Levitator', sx, top - 2 * t - 0.5, sz, { hint: 'levistone' });
   }
 
   /** 木楼板：动态木板搭在四根木柱上。柱子烧掉，楼板塌下来。 */
@@ -262,11 +260,10 @@ export class LevelBuilder {
 
   /** 宝塔：每层四根柱子、一层楼板、一圈屋檐，全部连成一个动态物体，烧掉底层的柱子就会整体塌落。 */
   pagoda(x: number, z: number, tiers: number): void {
-    const c = this.column(x, z);
-    const ground = c ? c.top : 0;
+    const ground = this.column(x, z)?.top ?? 0;
     const points: PointDesc[] = [];
     const conn: [number, number][] = [];
-    let below: number[] = [];
+    let below: number | undefined;
     let y = 0;
     for (let k = 0; k < tiers; k++) {
       const w = 1.25 - k * 0.22, h = 0.85;
@@ -281,13 +278,13 @@ export class LevelBuilder {
       points.push(this.point('Roof', { kind: 'box', hx: w + 0.32, hy: 0.1, hz: w + 0.32 }, [0, y + h + 0.26, 0]));
       for (const p of posts) conn.push([p, floor]);
       conn.push([floor, roof]);
-      if (below.length) for (const p of posts) conn.push([p, below[0]!]);
-      below = [roof];
+      if (below !== undefined) for (const p of posts) conn.push([p, below]);
+      below = roof;
       y += h + 0.36;
     }
     const spire = points.length;
     points.push(this.point('Roof', { kind: 'box', hx: 0.08, hy: 0.4, hz: 0.08 }, [0, y + 0.3, 0]));
-    conn.push([spire, below[0]!]);
+    conn.push([spire, below!]);
     this.add({ position: [this.cx(x), ground, this.cx(z)], points, connections: conn }, {
       hint: i => this.defs.materialName(points[i]!.material) === 'Roof' ? 'roof' : this.defs.materialName(points[i]!.material) === 'Beam' ? 'post' : 'plank',
     });

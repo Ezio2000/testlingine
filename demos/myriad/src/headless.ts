@@ -5,7 +5,6 @@ import type { CompiledProject } from '@ningine/core';
 import { initPhysics, PHYSICS_HZ } from '@ningine/core';
 import { Defs } from './core/defs';
 import { Rng } from './core/rng';
-import { TOOLS } from './game/kinds';
 import type { NavNode } from './game/navigation';
 import { type Placement, Session } from './game/session';
 import { buildLevel, LEVELS } from './levels';
@@ -122,43 +121,39 @@ export function planHeuristic(defs: Defs, level: BuiltLevel, rng: Rng): Placemen
     s.placeMany(placements);
     return true;
   };
-  /** 在 t 附近的路线上，带侧向偏移地放一件，最多试若干次 */
-  const near = (tool: ToolId, t0: number, t1: number, off0: number, off1: number, filter?: (p: ReturnType<typeof at>) => boolean, yaw?: (p: ReturnType<typeof at>, side: number) => number): boolean => {
+  type Range = [tool: ToolId, start: number, end: number, minOffset: number, maxOffset: number];
+  /** 在指定路段内带侧向偏移地放一件 */
+  const near = ([tool, t0, t1, off0, off1]: Range): boolean => {
+    const preferGrass = tool === 'ember' && rng.chance(0.8);
     const rs = routes();
     if (!rs.length) return false;
     for (let k = 0; k < 24; k++) {
       const route = rng.pick(rs);
       const p = at(route, rng.range(t0, t1));
-      if (filter && !filter(p)) continue;
+      if (preferGrass && !s.view.hasTag(p.n.support, defs.tag.Grass)) continue;
       const side = rng.chance(0.5) ? 1 : -1;
       const off = rng.range(off0, off1) * side;
       const x = p.x + p.px * off + rng.range(-0.25, 0.25), z = p.z + p.pz * off + rng.range(-0.25, 0.25);
-      if (tryPlace(tool, x, z, p.y, yaw ? yaw(p, side) : 0)) return true;
+      if (tryPlace(tool, x, z, p.y)) return true;
     }
     return false;
   };
-  const flammable = (p: ReturnType<typeof at>) => s.view.hasTag(p.n.support, defs.tag.Grass);
-  const liquidKind = (x: number, z: number) => s.liquidAt(x, z)?.kind;
   /** 路线一侧 2~3 米处是悬空、深水或熔岩 */
   const dropSide = (p: ReturnType<typeof at>): number => {
     for (const side of [1, -1]) {
-      let bad = 0;
       for (const d of [2, 3]) {
         const x = p.x + p.px * d * side, z = p.z + p.pz * d * side;
-        const k = liquidKind(x, z);
-        if (k === 'deep' || k === 'lava') { bad++; continue; }
+        const k = s.liquidAt(x, z)?.kind;
+        if (k === 'deep' || k === 'lava') return side;
         const g = s.groundAt(x, z, p.y + 2);
-        if (g === null || g < p.y - 2.5) bad++;
+        if (g === null || g < p.y - 2.5) return side;
       }
-      if (bad >= 1) return side;
     }
     return 0;
   };
 
-  // 1. 墙：在路线中段横着拦一道或两道
-  let lines = 0;
-  while (left('wall') > 0 && lines < 4) {
-    lines++;
+  // 墙：在路线中段横着拦一道或两道
+  for (let lines = 0; lines < 4 && left('wall') > 0; lines++) {
     const rs = routes();
     if (!rs.length) break;
     const p = at(rng.pick(rs), rng.range(0.38, 0.7));
@@ -169,41 +164,35 @@ export function planHeuristic(defs: Defs, level: BuiltLevel, rng: Rng): Placemen
       tryPlace('wall', x, z, p.y, yaw);
     }
   }
-  // 2. 鼓风机：找路边的悬崖、深水或熔岩，从另一侧往那边吹；找不到就迎着敌人吹
-  for (let k = 0; k < 40 && left('gust') > 0; k++) {
-    const rs = routes();
-    if (!rs.length) break;
-    const p = at(rng.pick(rs), rng.range(0.25, 0.85));
-    const side = dropSide(p);
-    if (side) {
-      tryPlace('gust', p.x - p.px * side * 1.6, p.z - p.pz * side * 1.6, p.y, Math.atan2(p.px * side, p.pz * side));
-    } else if (k > 25) {
-      tryPlace('gust', p.x + p.dx * 1.6 + p.px * 0.6, p.z + p.dz * 1.6 + p.pz * 0.6, p.y, Math.atan2(-p.dx, -p.dz));
+  // 先放鼓风机，再放弹射板。优先朝向险地，找不到时朝向来路。
+  for (const tool of ['gust', 'pad'] as const) {
+    const gust = tool === 'gust';
+    for (let k = 0; k < 40 && left(tool) > 0; k++) {
+      const rs = routes();
+      if (!rs.length) break;
+      const p = at(rng.pick(rs), rng.range(gust ? 0.25 : 0.3, 0.85));
+      const side = dropSide(p);
+      if (!side && k <= 25) continue;
+      const yaw = side ? Math.atan2(p.px * side, p.pz * side) : Math.atan2(-p.dx, -p.dz);
+      if (!gust) tryPlace(tool, p.x, p.z, p.y, yaw);
+      else if (side) tryPlace(tool, p.x - p.px * side * 1.6, p.z - p.pz * side * 1.6, p.y, yaw);
+      else tryPlace(tool, p.x + p.dx * 1.6 + p.px * 0.6, p.z + p.dz * 1.6 + p.pz * 0.6, p.y, yaw);
     }
   }
-  // 3. 弹射板：踩在路上，朝悬崖、水、熔岩弹；没有就朝裂隙方向弹回去
-  for (let k = 0; k < 40 && left('pad') > 0; k++) {
-    const rs = routes();
-    if (!rs.length) break;
-    const p = at(rng.pick(rs), rng.range(0.3, 0.85));
-    const side = dropSide(p);
-    if (side) tryPlace('pad', p.x, p.z, p.y, Math.atan2(p.px * side, p.pz * side));
-    else if (k > 25) tryPlace('pad', p.x, p.z, p.y, Math.atan2(-p.dx, -p.dz));
-  }
-  // 4. 其余装置
-  const plan: [ToolId, () => boolean][] = [
-    ['ballista', () => near('ballista', 0.35, 0.9, 1.4, 3.0)],
-    ['mortar', () => near('mortar', 0.55, 0.95, 3.5, 6.0)],
-    ['flamer', () => near('flamer', 0.45, 0.9, 1.1, 1.9)],
-    ['well', () => near('well', 0.4, 0.8, 1.5, 2.5)],
-    ['ember', () => near('ember', 0.12, 0.55, 0, 0.9, rng.chance(0.8) ? flammable : undefined)],
-    ['keg', () => near('keg', 0.3, 0.8, 0.3, 1.2)],
-    ['boulder', () => near('boulder', 0.4, 0.85, 1.8, 3.0)],
-    ['frost', () => near('frost', 0.5, 0.9, 1.0, 1.8)],
-    ['tesla', () => near('tesla', 0.5, 0.92, 1.2, 2.2)],
-    ['water', () => near('water', 0.45, 0.85, 0.6, 1.6)],
-    ['bramble', () => near('bramble', 0.55, 0.95, 0, 0.6)],
-    ['meteor', () => near('meteor', 0.4, 0.8, 1.0, 2.0)],
+  // 其余装置沿路线轮流放置
+  const ranges: Range[] = [
+    ['ballista', 0.35, 0.9, 1.4, 3.0],
+    ['mortar', 0.55, 0.95, 3.5, 6.0],
+    ['flamer', 0.45, 0.9, 1.1, 1.9],
+    ['well', 0.4, 0.8, 1.5, 2.5],
+    ['ember', 0.12, 0.55, 0, 0.9],
+    ['keg', 0.3, 0.8, 0.3, 1.2],
+    ['boulder', 0.4, 0.85, 1.8, 3.0],
+    ['frost', 0.5, 0.9, 1.0, 1.8],
+    ['tesla', 0.5, 0.92, 1.2, 2.2],
+    ['water', 0.45, 0.85, 0.6, 1.6],
+    ['bramble', 0.55, 0.95, 0, 0.6],
+    ['meteor', 0.4, 0.8, 1.0, 2.0],
   ];
   // 有飞行敌人时，留一座雷塔守在心核边上
   const air = level.spec.waves.some(w => w.groups.some(g => g.kind === 'bat' || g.kind === 'wyvern'));
@@ -216,11 +205,12 @@ export function planHeuristic(defs: Defs, level: BuiltLevel, rng: Rng): Placemen
   let progress = true;
   while (progress) {
     progress = false;
-    for (const [tool, go] of plan) if (left(tool) > 0 && go()) progress = true;
+    for (const range of ranges) {
+      if (left(range[0]) > 0 && near(range)) progress = true;
+    }
   }
   const out = s.placements.map(p => ({ tool: p.tool, x: r3(p.x), y: r3(p.y), z: r3(p.z), yaw: r3(p.yaw) }));
   s.destroy();
-  void TOOLS;
   return out;
 }
 
