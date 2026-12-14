@@ -7,7 +7,8 @@ import { Defs } from './core/defs';
 import { Rng } from './core/rng';
 import { KINDS } from './game/kinds';
 import type { NavNode } from './game/navigation';
-import { type Placement, Session } from './game/session';
+import { type Placement, snapshotPlan } from './game/placement';
+import { Session } from './game/session';
 import { buildLevel, LEVELS } from './levels';
 import { SOLUTIONS } from './levels/solutions';
 import type { BuiltLevel, ToolId } from './levels/types';
@@ -210,9 +211,7 @@ export function planHeuristic(defs: Defs, level: BuiltLevel, rng: Rng): Placemen
       if (left(range[0]) > 0 && near(range)) progress = true;
     }
   }
-  const out = s.placements.map(p => ({ tool: p.tool, x: r3(p.x), y: r3(p.y), z: r3(p.z), yaw: r3(p.yaw) }));
+  const out = snapshotPlan(s.placements);
   s.destroy();
   return out;
 }
-
-const r3 = (n: number) => Math.round(n * 1000) / 1000;

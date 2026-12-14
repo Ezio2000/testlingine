@@ -85,8 +85,7 @@ export class Session {
     this.environment.init();
     const plan = opts.plan ?? [];
     if (this.planning) {
-      for (const p of plan) this.planner.spawnPlacement(p);
-      this.planner.settle();
+      this.planner.setPlan(plan);
     } else {
       // 回放里的布置来自日志，物体生成后再从视图绑定装置的部位点。
       if (!this.replay) plan.forEach((p, i) => this.driver.spawn(this.planner.placementDesc(p), { requestId: i }));

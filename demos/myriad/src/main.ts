@@ -4,16 +4,17 @@ import { initPhysics, PHYSICS_HZ, RAPIER_WASM_FILE, type CommandLog, type Compil
 import { Vector3 } from 'three';
 import { Defs } from './core/defs';
 import { TOOLS } from './game/kinds';
-import { type Placement, Session } from './game/session';
+import { type Placement, snapshotPlan } from './game/placement';
+import { Session, type SessionOptions } from './game/session';
 import { buildLevel, LEVELS } from './levels';
 import { SOLUTIONS } from './levels/solutions';
-import type { BuiltLevel, ToolId } from './levels/types';
+import type { ToolId } from './levels/types';
 import { THEMES } from './levels/themes';
 import { detectQuality, type Quality, Stage } from './render/stage';
 import { P } from './render/fx';
 import { GameView } from './render/view';
 import { Sound } from './ui/audio';
-import { Hud, kitTools } from './ui/hud';
+import { chapterLabel, Hud, type HudMode, kitTools } from './ui/hud';
 import { emblem } from './ui/icons';
 import { Input } from './ui/input';
 
@@ -32,10 +33,7 @@ function loadSaved(): Saved {
   } catch { return base; }
 }
 
-const round = (n: number) => Math.round(n * 1000) / 1000;
-const tidy = (p: Placement): Placement => ({ tool: p.tool, x: round(p.x), y: round(p.y), z: round(p.z), yaw: round(p.yaw) });
-
-type Mode = 'title' | 'select' | 'plan' | 'watch' | 'replay';
+type Mode = 'title' | 'select' | HudMode;
 
 class App {
   private stage: Stage;
@@ -45,7 +43,6 @@ class App {
   private session?: Session;
   private view?: GameView;
   private levelIndex = 0;
-  private level?: BuiltLevel;
   private mode: Mode = 'title';
   private speed = 1;
   private paused = false;
@@ -54,26 +51,24 @@ class App {
   private saved: Saved;
   private endShown = false;
   private record?: { log: CommandLog; tick: number; hash: string; plan: Placement[]; won: boolean };
-  private routeAlpha = 0.55;
   /** 撤销栈：每次改动前的整份布置 */
   private history: Placement[][] = [];
   /** 大爆炸后的慢镜头（真实秒数） */
   private slowmo = 0;
   private recentBooms: number[] = [];
-  private plan: Placement[] = [];
 
   constructor(private defs: Defs, quality: Quality, saved: Saved) {
     this.saved = saved;
-    this.stage = new Stage($('view') as HTMLCanvasElement, saved.quality ?? quality);
+    const canvas = $<HTMLCanvasElement>('view');
+    this.stage = new Stage(canvas, saved.quality ?? quality);
     this.stage.adaptive = !new URLSearchParams(location.search).has('fixed');
     this.hud = new Hud(t => this.selectTool(t));
-    this.input = new Input($('view') as HTMLCanvasElement, () => (this.session && this.view ? { session: this.session, view: this.view } : null), {
+    this.input = new Input(canvas, () => (this.session && this.view ? { session: this.session, view: this.view } : null), {
       place: (tool, at, from) => this.place(tool, at, from),
       pick: object => this.pickUp(object),
       changed: () => this.hud.select(this.input.tool),
     });
     this.sound.setVolume(saved.volume);
-    this.routeAlpha = saved.routes ? 0.55 : 0;
     addEventListener('resize', () => this.stage.resize(innerWidth, innerHeight));
     this.stage.resize(innerWidth, innerHeight);
     this.bindUi();
@@ -112,7 +107,7 @@ class App {
     q.addEventListener('change', () => { this.saved.quality = q.value as Quality; this.save(); location.reload(); });
     const routes = $('routes') as HTMLSelectElement;
     routes.value = this.saved.routes ? 'on' : 'off';
-    routes.addEventListener('change', () => { this.saved.routes = routes.value === 'on'; this.routeAlpha = this.saved.routes ? 0.55 : 0; this.applyRouteAlpha(); this.save(); });
+    routes.addEventListener('change', () => { this.saved.routes = routes.value === 'on'; this.applyRouteAlpha(); this.save(); });
     addEventListener('keydown', e => {
       const k = e.key;
       if (this.mode === 'plan') {
@@ -121,8 +116,8 @@ class App {
         else if ((k === 'z' || k === 'Z') && !e.altKey) { e.preventDefault(); this.undo(); }
         else if (k === 'Enter') this.go();
         else if (k === 'r' || k === 'R') this.view?.rig.reset();
-        else if (/^[0-9]$/.test(k) && this.level) {
-          const t = kitTools(this.level.spec)[(Number(k) + 9) % 10];
+        else if (/^[0-9]$/.test(k) && this.session) {
+          const t = kitTools(this.session.level.spec)[(Number(k) + 9) % 10];
           if (t) this.selectTool(t);
         }
         return;
@@ -149,19 +144,20 @@ class App {
     return this.session!.preview({ tool, at, from, yaw });
   }
 
-  private remember(): void {
-    const s = this.session;
-    if (!s) return;
-    this.history.push(s.placements.map(tidy));
+  private remember(s: Session): void {
+    this.history.push(snapshotPlan(s.placements));
     if (this.history.length > 80) this.history.shift();
   }
 
-  private changed(): void {
-    const s = this.session;
-    if (!s || !this.level) return;
-    this.plan = s.placements.map(tidy);
-    this.saved.layouts[this.level.spec.id] = this.plan;
+  private savePlan(s: Session): Placement[] {
+    const plan = snapshotPlan(s.placements);
+    this.saved.layouts[s.level.spec.id] = plan;
     this.save();
+    return plan;
+  }
+
+  private changed(s: Session): void {
+    this.savePlan(s);
     this.hud.counts(s);
   }
 
@@ -179,11 +175,11 @@ class App {
     if (!s || this.mode !== 'plan') return;
     const { placements } = this.preview(tool, at, from);
     if (!placements.length) { this.sound.play('ui'); return; }
-    this.remember();
+    this.remember(s);
     s.placeMany(placements);
     for (const p of placements) this.puff(tool, p.x, p.y, p.z);
     this.sound.play('place');
-    this.changed();
+    this.changed(s);
   }
 
   /** 点中已摆的装置：拿起来，顺手选中它，方便换个地方再放 */
@@ -192,13 +188,13 @@ class App {
     if (!s || this.mode !== 'plan') return;
     const i = s.placementOf(object);
     if (i < 0) return;
-    this.remember();
+    this.remember(s);
     const p = s.unplace(i);
     if (!p) return;
     this.view?.fx.burst(P.Smoke, p.x, p.y + 0.3, p.z, 5, 1, 0.6, 0.25, 0xc8c0b0, 0xffffff, false, { alpha: 0.35 });
     this.sound.play('tool');
     if (this.input.tool !== p.tool) this.input.select(p.tool);
-    this.changed();
+    this.changed(s);
   }
 
   private undo(): void {
@@ -208,16 +204,16 @@ class App {
     if (!prev) { this.sound.play('ui'); return; }
     s.setPlan(prev);
     this.sound.play('tool');
-    this.changed();
+    this.changed(s);
   }
 
   private clear(): void {
     const s = this.session;
     if (!s || this.mode !== 'plan' || !s.placements.length) return;
-    this.remember();
+    this.remember(s);
     s.setPlan([]);
     this.sound.play('tool');
-    this.changed();
+    this.changed(s);
   }
 
   // ---------------------------------------------------------------- 阶段切换
@@ -241,15 +237,16 @@ class App {
 
   private applyRouteAlpha(): void {
     if (!this.view) return;
-    this.view.overlay.routeAlpha = this.mode === 'plan' ? Math.max(this.routeAlpha, 0.85) : this.routeAlpha;
+    this.view.overlay.routeAlpha = this.mode === 'plan' ? 0.85 : this.saved.routes ? 0.55 : 0;
   }
 
   /** 换绑到新的一局，旧的那局随即销毁 */
-  private swap(next: Session): void {
-    const old = this.session;
+  private swap(options: SessionOptions): void {
+    const old = this.session!;
+    const next = new Session(this.defs, old.level, options);
     this.session = next;
     this.view!.bind(next);
-    old?.destroy();
+    old.destroy();
   }
 
   private teardown(): void {
@@ -258,16 +255,14 @@ class App {
     this.view = undefined;
     this.session = undefined;
     this.input.select(null);
-    this.input.tool = null;
   }
 
   /** 新的关卡：建好地形，画面初始化到给定的这一局 */
-  private load(index: number, make: (level: BuiltLevel) => Session): void {
+  private load(index: number, options: SessionOptions): void {
     this.teardown();
     this.levelIndex = index;
     const spec = LEVELS[index]!;
-    this.level = buildLevel(this.defs, spec);
-    this.session = make(this.level);
+    this.session = new Session(this.defs, buildLevel(this.defs, spec), options);
     this.view = new GameView(this.stage, this.session, this.defs);
     this.view.onEvent = e => this.onEvent(e);
     this.sound.music(THEMES[spec.theme]);
@@ -320,7 +315,7 @@ class App {
     $('title').classList.remove('hidden');
     const index = 0;
     const plan = SOLUTIONS[LEVELS[index]!.id] ?? [];
-    this.load(index, level => new Session(this.defs, level, { plan }));
+    this.load(index, { plan });
     this.input.enabled = false;
     this.input.planning = false;
     this.view!.overlay.routeAlpha = 0;
@@ -337,12 +332,11 @@ class App {
     this.hud.hide();
     const cards = $('cards');
     cards.innerHTML = '';
-    const numerals = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
     LEVELS.forEach((l, i) => {
       const b = document.createElement('button');
       b.className = 'card';
       const tags = kitTools(l).map(t => TOOLS[t].name).join(' · ');
-      b.innerHTML = `${emblem(l.theme)}<span class="no">第${numerals[i]}章</span><span class="name">${l.name}</span><span class="tag">${tags}</span>${this.saved.done.includes(l.id) ? '<span class="done">已守住</span>' : ''}`;
+      b.innerHTML = `${emblem(l.theme)}<span class="no">${chapterLabel(i)}</span><span class="name">${l.name}</span><span class="tag">${tags}</span>${this.saved.done.includes(l.id) ? '<span class="done">已守住</span>' : ''}`;
       b.addEventListener('click', () => this.startLevel(i));
       cards.append(b);
     });
@@ -354,11 +348,11 @@ class App {
     this.sound.start();
     for (const id of ['title', 'select', 'end', 'menu']) $(id).classList.add('hidden');
     const spec = LEVELS[index]!;
-    this.plan = (this.saved.layouts[spec.id] ?? []).filter(p => (spec.kit[p.tool] ?? 0) > 0);
+    const plan = (this.saved.layouts[spec.id] ?? []).filter(p => (spec.kit[p.tool] ?? 0) > 0);
     this.history = [];
-    this.load(index, level => new Session(this.defs, level, { planning: true, plan: this.plan }));
+    this.load(index, { planning: true, plan });
     this.enterPlanMode();
-    this.hud.setup(this.level!.spec, index, 'plan');
+    this.hud.setup(spec, index, 'plan');
     this.hud.counts(this.session!);
     this.record = undefined;
   }
@@ -376,12 +370,8 @@ class App {
 
   /** 开战：用这份布置从头新建一局，之后只需观看 */
   private go(): void {
-    if (this.mode !== 'plan' || !this.session || !this.level) return;
-    const plan = this.session.placements.map(tidy);
-    this.plan = plan;
-    this.saved.layouts[this.level.spec.id] = plan;
-    this.save();
-    this.swap(new Session(this.defs, this.level, { plan }));
+    if (this.mode !== 'plan' || !this.session) return;
+    this.swap({ plan: this.savePlan(this.session) });
     this.mode = 'watch';
     this.input.select(null);
     this.input.planning = false;
@@ -397,28 +387,26 @@ class App {
 
   /** 回到布置阶段，保留这一局的布置 */
   private adjust(): void {
-    if (!this.level || !this.view) return;
+    if (!this.session || !this.view) return;
     for (const id of ['end', 'menu']) $(id).classList.add('hidden');
-    const plan = this.record?.plan ?? this.plan;
-    this.plan = plan;
-    this.swap(new Session(this.defs, this.level, { planning: true, plan }));
+    this.swap({ planning: true, plan: this.record?.plan ?? this.session.placements });
     this.enterPlanMode();
     this.hud.setMode('plan');
     this.hud.counts(this.session!);
   }
 
   private startReplay(): void {
-    if (!this.record || !this.level || !this.view) return;
+    if (!this.record || !this.session || !this.view) return;
     const record = this.record;
     $('end').classList.add('hidden');
-    this.swap(new Session(this.defs, this.level, { replay: record.log, plan: record.plan }));
+    this.swap({ replay: record.log, plan: record.plan });
     this.mode = 'replay';
     this.stage.tilt = 0.5;
     this.input.enabled = true;
     this.input.planning = false;
     this.setSpeed(3);
     this.endShown = false;
-    this.hud.setup(this.level.spec, this.levelIndex, 'replay');
+    this.hud.setup(this.session.level.spec, this.levelIndex, 'replay');
   }
 
   private finish(won: boolean): void {
@@ -426,7 +414,7 @@ class App {
     if (this.endShown) return;
     this.endShown = true;
     // 记录下这一刻：命令日志 + 步数 + 状态哈希，回放时逐位核对
-    this.record = { log: JSON.parse(JSON.stringify(s.driver.log)) as CommandLog, tick: s.tick, hash: s.driver.hash(), plan: this.plan.map(tidy), won };
+    this.record = { log: JSON.parse(JSON.stringify(s.driver.log)) as CommandLog, tick: s.tick, hash: s.driver.hash(), plan: snapshotPlan(s.placements), won };
     if (won && !this.saved.done.includes(s.level.spec.id)) { this.saved.done.push(s.level.spec.id); this.save(); }
     this.sound.play(won ? 'win' : 'lose');
     setTimeout(() => this.showEnd(won), 1800);

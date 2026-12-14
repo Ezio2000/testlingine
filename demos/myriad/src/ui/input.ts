@@ -26,7 +26,7 @@ export class Input {
   planning = false;
   private ptrs = new Map<number, Ptr>();
   private mode: 'none' | 'tap' | 'pan' | 'rotate' | 'drag' | 'pinch' = 'none';
-  private pinch = { d: 0, a: 0, mx: 0, my: 0 };
+  private pinch = { distance: 0, angle: 0, x: 0, y: 0 };
   private o = new Vector3();
   private d = new Vector3();
   private keys = new Set<string>();
@@ -67,15 +67,20 @@ export class Input {
     return !!c && c.session.planning && c.session.placementOf(body) >= 0;
   }
 
+  private measurePinch() {
+    const [a, b] = [...this.ptrs.values()] as [Ptr, Ptr];
+    const dx = b.x - a.x, dy = b.y - a.y;
+    return { distance: Math.hypot(dx, dy), angle: Math.atan2(dy, dx), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  }
+
   private down(e: PointerEvent): void {
     if (!this.enabled) return;
     this.canvas.setPointerCapture?.(e.pointerId);
     this.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, button: e.button, touch: e.pointerType === 'touch' });
     if (this.ptrs.size === 2) {
-      const [a, b] = [...this.ptrs.values()] as [Ptr, Ptr];
       this.mode = 'pinch';
       this.from = null;
-      this.pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), a: Math.atan2(b.y - a.y, b.x - a.x), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
+      this.pinch = this.measurePinch();
       return;
     }
     if (e.button === 2) { this.mode = 'rotate'; return; }
@@ -105,15 +110,12 @@ export class Input {
     const h = this.canvas.clientHeight || 1;
     if (this.mode === 'pinch' || this.mode === 'rotate' || this.mode === 'pan') this.lastCamera = performance.now();
     if (this.mode === 'pinch' && this.ptrs.size >= 2) {
-      const [a, b] = [...this.ptrs.values()] as [Ptr, Ptr];
-      const d = Math.hypot(a.x - b.x, a.y - b.y), ang = Math.atan2(b.y - a.y, b.x - a.x);
-      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
-      if (this.pinch.d > 0) c.view.rig.zoom(this.pinch.d / Math.max(1, d));
-      let da = ang - this.pinch.a;
-      da = Math.atan2(Math.sin(da), Math.cos(da));
-      c.view.rig.rotate(-da);
-      c.view.rig.pan(mx - this.pinch.mx, my - this.pinch.my, h);
-      this.pinch = { d, a: ang, mx, my };
+      const prev = this.pinch, next = this.measurePinch();
+      if (prev.distance > 0) c.view.rig.zoom(prev.distance / Math.max(1, next.distance));
+      const da = next.angle - prev.angle;
+      c.view.rig.rotate(-Math.atan2(Math.sin(da), Math.cos(da)));
+      c.view.rig.pan(next.x - prev.x, next.y - prev.y, h);
+      this.pinch = next;
       return;
     }
     if (this.mode === 'rotate') { c.view.rig.rotate(-dx * 0.008); return; }

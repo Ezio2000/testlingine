@@ -5,7 +5,9 @@ import type { LevelSpec, ToolId } from '../levels/types';
 import { TOOL_ICONS } from './icons';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-const NUMERALS = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
+export function chapterLabel(index: number): string {
+  return `第${'一二三四五六七八九十'[index] ?? index + 1}章`;
+}
 
 export const DISCOVERIES: Record<string, [string, string]> = {
   wildfire: ['燎原', '火沿着草地一路蔓延'],
@@ -56,8 +58,7 @@ export class Hud {
       this.buttons.set(t, b);
     });
     this.wavesEl.innerHTML = spec.waves.map(() => '<b></b>').join('');
-    this.lastWave = -2;
-    $('chapterNo').textContent = `第${NUMERALS[index] ?? index + 1}章`;
+    $('chapterNo').textContent = chapterLabel(index);
     $('chapterName').textContent = spec.name;
     $('chapterHint').textContent = mode === 'replay' ? '回放 · 同一份命令日志，逐位重现' : spec.hint;
     this.chapter.style.opacity = '1';
@@ -68,9 +69,7 @@ export class Hud {
   setMode(mode: HudMode): void {
     this.mode = mode;
     const plan = mode === 'plan';
-    $('bottom').classList.toggle('hidden', !plan);
-    $('go').classList.toggle('hidden', !plan);
-    $('planTools').classList.toggle('hidden', !plan);
+    for (const id of ['bottom', 'go', 'planTools']) $(id).classList.toggle('hidden', !plan);
     $('speed').classList.toggle('hidden', plan);
     $('replayTag').classList.toggle('hidden', mode !== 'replay');
     if (!plan) this.select(null);

@@ -7,6 +7,14 @@ import { TOOLS } from './kinds';
 /** 一件布置好的装置：放在哪、朝哪（鼓风机） */
 export interface Placement { tool: ToolId; x: number; y: number; z: number; yaw: number }
 
+/** 存档、撤销、回放与无头搜索共用同一份布置精度。 */
+export function snapshotPlan(placements: readonly Placement[]): Placement[] {
+  const round = (v: number) => Math.round(v * 1000) / 1000;
+  return placements.map(({ tool, x, y, z, yaw }) => ({
+    tool, x: round(x), y: round(y), z: round(z), yaw: round(yaw),
+  }));
+}
+
 type Location = Pick<Placement, 'x' | 'y' | 'z'>;
 export interface Gesture { tool: ToolId; at: Location; from?: Location | null; yaw?: number; rayY?: number }
 export interface Preview { placements: readonly Placement[]; blocked: readonly Placement[] }
@@ -24,16 +32,10 @@ export class Planner {
     return { ...desc, rotation: quatY(p.yaw) };
   }
 
-  spawnPlacement(p: Placement): void {
-    this.session.driver.spawn(this.placementDesc(p), { requestId: this.session.placements.length });
-    this.session.placements.push({ ...p });
-  }
-
   /** 规划：一次放下好几件（比如一道墙），只结算一次 */
   placeMany(list: readonly Placement[]): void {
     if (!this.session.planning || !list.length) return;
-    for (const p of list) this.spawnPlacement(p);
-    this.settle();
+    this.settle(list);
   }
 
   /** 规划：整体换成另一份布置（撤销、清空、读档） */
@@ -42,8 +44,7 @@ export class Planner {
     for (const o of this.placedObjects) this.session.driver.remove(o);
     this.session.placements.length = 0;
     this.placedObjects.length = 0;
-    for (const p of list) this.spawnPlacement(p);
-    this.settle();
+    this.settle(list);
   }
 
   /** 规划：拿走第 i 件装置 */
@@ -62,7 +63,11 @@ export class Planner {
   }
 
   /** 规划沙盘：执行命令、只走一步物理（不跑规律，什么都不会烧起来），再重算障碍和路线 */
-  settle(): void {
+  private settle(additions: readonly Placement[] = []): void {
+    for (const p of additions) {
+      this.session.driver.spawn(this.placementDesc(p), { requestId: this.session.placements.length });
+      this.session.placements.push({ ...p });
+    }
     this.session.driver.settle();
     this.session.processEvents();
     this.session.planVersion++;
@@ -80,9 +85,10 @@ export class Planner {
   evaluate({ tool, at, from, yaw = 0, rayY }: Gesture): Preview {
     const start = from ?? at;
     const dx = at.x - start.x, dz = at.z - start.z, distance = Math.hypot(dx, dz);
-    const line = tool === 'wall' && !!from;
-    if (line || (TOOLS[tool].mode === 'aim' && distance > 0.5)) yaw = Math.atan2(dx, dz);
-    const top = rayY ?? (tool === 'wall' ? Math.max(start.y, at.y) + 1.2 : start.y + 0.4);
+    const mode = TOOLS[tool].mode;
+    const line = mode === 'line' && !!from;
+    if (line || (mode === 'aim' && distance > 0.5)) yaw = Math.atan2(dx, dz);
+    const top = rayY ?? (mode === 'line' ? Math.max(start.y, at.y) + 1.2 : start.y + 0.4);
     const key = [this.session.planVersion, tool, start.x, start.y, start.z, dx, dz, top, yaw].join('|');
     if (this.last?.key === key) return this.last.result;
     const placements: Placement[] = [], blocked: Placement[] = [];

@@ -7,7 +7,7 @@ import {
 import { TRANSFORM_STRIDE } from '@ningine/core';
 import { TOOL_ICONS } from '../ui/icons';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { Preview } from '../game/placement';
+import type { Placement, Preview } from '../game/placement';
 import type { Session } from '../game/session';
 import type { ToolId } from '../levels/types';
 import { mainPart } from '../game/devices';
@@ -159,6 +159,12 @@ export class Overlay {
     return g;
   }
 
+  private aimWedge(mesh: Mesh, p: Placement, lift: number): void {
+    mesh.position.set(p.x, p.y + lift, p.z);
+    mesh.rotation.y = p.yaw;
+    mesh.scale.set(p.tool === 'pad' ? 0.45 : 1, 1, this.range(p.tool) / this.range('gust'));
+  }
+
   /** 只绘制已经求解的落点，库存不足或位置非法时显示红色。 */
   preview(result: Preview | null): void {
     this.ring.visible = this.inner.visible = this.ghost.visible = this.fan.visible = false;
@@ -186,9 +192,7 @@ export class Overlay {
     if (TOOLS[tool].mode === 'aim') {
       this.fan.visible = true;
       this.fanMat.color.set(ok ? '#f0f8ff' : '#ff7a6a');
-      this.fan.position.set(x, y + (tool === 'pad' ? 0.1 : 0.08), z);
-      this.fan.rotation.y = yaw;
-      this.fan.scale.set(tool === 'pad' ? 0.45 : 1, 1, this.range(tool) / this.range('gust'));
+      this.aimWedge(this.fan, base, tool === 'pad' ? 0.1 : 0.08);
       return;
     }
     const radius = Math.max(0.5, this.range(tool));
@@ -243,19 +247,16 @@ export class Overlay {
       icon.scale.setScalar(0.034);
       icon.renderOrder = 40;
       this.marks.add(icon);
-      const mat = new MeshBasicMaterial({ color: TINT[p.tool], transparent: true, opacity: p.tool === 'gust' || p.tool === 'pad' ? 0.1 : 0.32, depthWrite: false, side: DoubleSide, blending: AdditiveBlending });
-      if (p.tool === 'gust' || p.tool === 'pad') {
-        const m = new Mesh(this.wedgeGeo, mat);
-        m.position.set(p.x, p.y + 0.07, p.z);
-        m.rotation.y = p.yaw;
-        if (p.tool === 'pad') m.scale.set(0.45, 1, this.range('pad') / this.range('gust'));
-        this.marks.add(m);
-        continue;
+      const aimed = TOOLS[p.tool].mode === 'aim';
+      const mat = new MeshBasicMaterial({ color: TINT[p.tool], transparent: true, opacity: aimed ? 0.1 : 0.32, depthWrite: false, side: DoubleSide, blending: AdditiveBlending });
+      const m = new Mesh(aimed ? this.wedgeGeo : this.ringGeo, mat);
+      if (aimed) {
+        this.aimWedge(m, p, 0.07);
+      } else {
+        m.rotation.x = -Math.PI / 2;
+        m.position.set(p.x, p.y + 0.05, p.z);
+        m.scale.setScalar(this.range(p.tool));
       }
-      const m = new Mesh(this.ringGeo, mat);
-      m.rotation.x = -Math.PI / 2;
-      m.position.set(p.x, p.y + 0.05, p.z);
-      m.scale.setScalar(this.range(p.tool));
       this.marks.add(m);
     }
   }
