@@ -11,7 +11,7 @@ const allowed = {
   player: ['@ningine/core', '@ningine/game/clock'],
   navigation: [],
   'renderer-three': [
-    '@ningine/core', '@ningine/game', 'three',
+    '@ningine/game', 'three',
     ...['EffectComposer', 'RenderPass', 'UnrealBloomPass', 'OutputPass', 'ShaderPass']
       .map(name => `three/examples/jsm/postprocessing/${name}.js`),
   ],

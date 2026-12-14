@@ -17,7 +17,7 @@ export { runSteps } from './headless';
 export { Project, GameQuery, PrefabInstance, type PrefabOptions };
 export { Rng, hash2, noise2, fbm2 } from './random';
 export {
-  initPhysics, RAPIER_WASM_FILE, PHYSICS_HZ, PHYSICS_DT, MODIFIER_APPLIED,
+  initPhysics, RAPIER_WASM_FILE, TRANSFORM_STRIDE, PHYSICS_HZ, PHYSICS_DT, MODIFIER_APPLIED,
   OBJECT_SPAWNED, OBJECT_SPLIT, OBJECT_REMOVED, POINT_REMOVED,
   type SimEvent, type SimView, type Vec3, type CommandLog,
 } from '@ningine/core';

@@ -5,7 +5,6 @@
   "type": "module",
   "exports": "./index.ts",
   "dependencies": {
-    "@ningine/core": "0.2.0",
     "@ningine/game": "0.2.0"
   },
   "peerDependencies": { "three": "0.187.0" },

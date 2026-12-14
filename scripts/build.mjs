@@ -122,6 +122,13 @@ async function web() {
 
 if (process.argv.includes('--test')) {
   await bundle('dist/test', testOptions);
+} else if (process.argv.includes('--navigation') || process.argv.includes('--renderer-three')) {
+  const pkg = process.argv.includes('--navigation') ? 'navigation' : 'renderer-three';
+  await esbuild.build({
+    ...common, plugins: [], entryPoints: [join(root, 'packages', pkg, 'index.ts')],
+    outfile: join(root, 'dist', pkg, 'index.mjs'), platform: 'neutral',
+    external: ['three', '@ningine/game'],
+  });
 } else if (process.argv.includes('--renderer-webgl')) {
   await esbuild.build({
     ...common, plugins: [], entryPoints: [rendererEntry],

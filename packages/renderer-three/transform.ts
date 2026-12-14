@@ -1,6 +1,5 @@
-import { TRANSFORM_STRIDE } from '@ningine/core';
 import { Quaternion, type Vector3 } from 'three';
-import type { Game } from '@ningine/game';
+import { type Game, TRANSFORM_STRIDE } from '@ningine/game';
 
 const previous = new Quaternion();
 
