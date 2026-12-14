@@ -1,7 +1,7 @@
 // 每一章的参考布置：由无头模拟搜索得到、确认能守住的一种摆法（node demos/myriad/scripts/simulate.mjs --search N）。
 // 用于标题画面的演示，也是平衡性测试的基准：什么都不摆必须输，参考布置必须赢。
 // 玩家看不到它们；同一章往往有很多种不同的守法。
-import type { Placement } from '../game/session';
+import type { Placement } from '../contracts';
 
 const p = (tool: Placement['tool'], x: number, y: number, z: number, yaw = 0): Placement => ({ tool, x, y, z, yaw });
 

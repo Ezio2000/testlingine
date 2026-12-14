@@ -46,7 +46,7 @@ export class Nav extends Navigation<Support> {
     for (const o of live) {
       const fixed = v.objectFixed(o);
       // 关卡里的固定物体已经在静态导航里处理过；动态的和玩家造的固定物体（荆棘）在这里登记
-      if (fixed && o < this.level.objectCount) continue;
+      if (fixed && o < this.level.scene.objects.length) continue;
       const pts = v.objectPoints(o);
       if (pts.some(isFoeCore)) continue;
       for (const pt of pts) {

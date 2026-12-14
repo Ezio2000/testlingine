@@ -1,7 +1,6 @@
 import type { Session } from './session';
 import { MODIFIER_APPLIED, OBJECT_SPLIT, POINT_REMOVED, PHYSICS_HZ, type SimEvent } from '@ningine/core';
 import { visibleDamage } from '../contracts';
-export type { GameEvent } from '../contracts';
 
 export class GameEvents {
   constructor(private readonly session: Session) {}

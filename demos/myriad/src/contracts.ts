@@ -16,8 +16,8 @@ export interface Landscape {
   columns: (Column | null)[];
   liquids: LiquidTile[];
   hints: Map<number, string>;
-  heart: { x: number; y: number; z: number; point: number; pedestal: number };
-  rifts: { x: number; y: number; z: number; air: boolean }[];
+  heart: Position & { point: number; pedestal: number };
+  rifts: (Position & { air: boolean })[];
   /** 地形柱和液面占用点区间 [0, terrainEnd)。 */
   terrainEnd: number;
   decor: Decor[];
@@ -26,33 +26,21 @@ export interface Landscape {
 export type CapMaterial = 'Grass' | 'DryGrass' | 'Moss' | 'Sand' | 'Snow' | 'Cobble' | 'Ash' | null;
 export type BaseMaterial = 'Bedrock' | 'Sandstone';
 
-export interface Column {
-  x: number; z: number;
-  bottom: number;
-  top: number;
-  cap: CapMaterial;
-  base: BaseMaterial;
-  capPoint: number;
-  basePoint: number;
+interface Cell { x: number; z: number }
+export interface Column extends Cell {
+  top: number; bottom: number;
+  cap: CapMaterial; capPoint: number;
+  base: BaseMaterial; basePoint: number;
 }
 
-export interface LiquidTile {
-  x: number; z: number;
-  /** 液面高度 */
-  level: number;
-  /** 水底/河床高度（仅用于绘制） */
-  bed: number;
+/** level 是液面高度，bed 是用于绘制的河床高度。 */
+export interface LiquidTile extends Cell {
+  level: number; bed: number;
   kind: 'shallow' | 'deep' | 'lava' | 'ice';
   point: number;
 }
 
-/** 纯装饰（不进模拟）：远景岩柱、云、灯光等，由主题渲染。 */
-export interface Decor extends Position {
-  kind: string;
-  scale?: number;
-  rot?: number;
-  color?: number;
-}
+export interface Decor extends Position { kind: string; scale?: number; rot?: number; color?: number }
 
 export interface Chapter {
   id: ChapterId;

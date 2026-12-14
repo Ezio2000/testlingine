@@ -1,18 +1,18 @@
 // 无头运行：不渲染，按给定的布置把关卡从头跑到尾，检查逻辑、平衡与性能。
 //   空布置（--idle）必须输；参考布置（--solution）必须赢；--search N 随机生成 N 份启发式布置，
 //   逐一模拟，打印最好的一份，供 src/levels/solutions.ts 使用。
-import type { CompiledProject } from '@ningine/core';
-import { initPhysics, PHYSICS_HZ } from '@ningine/core';
+import { initPhysics, PHYSICS_HZ, type CompiledProject } from '@ningine/core';
 import { Defs } from './core/defs';
 import { Rng, runSteps } from '@ningine/game';
 import { gait, KINDS } from './game/kinds';
-import { TOOL_ORDER, TOOLS } from './catalog';
+import { TOOL_ORDER, TOOLS, type ToolId } from './catalog';
 import type { NavNode } from './game/navigation';
-import { type Placement, snapshotPlan } from './game/placement';
+import type { Placement } from './contracts';
+import { snapshotPlan } from './game/placement';
 import { Session } from './game/session';
 import { buildLevel, LEVELS } from './levels';
 import { SOLUTIONS } from './levels/solutions';
-import type { BuiltLevel, ToolId } from './levels/types';
+import type { BuiltLevel } from './levels/types';
 
 export interface HeadlessOptions {
   levels: string[];

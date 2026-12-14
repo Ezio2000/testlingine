@@ -1,6 +1,7 @@
+import type { EnemyKind } from '../catalog';
 import type { Session } from './session';
 import { PHYSICS_DT, TickQueue, ticks } from '@ningine/game';
-import type { BuiltLevel, EnemyKind, WaveGroup } from '../levels/types';
+import type { BuiltLevel, WaveGroup } from '../levels/types';
 import { gait, KINDS } from './kinds';
 
 interface Pending { kind: EnemyKind; rift: number }

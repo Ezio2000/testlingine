@@ -7,7 +7,6 @@ import { enemies, type EnemyRegistry, type Foe } from '../game/enemies';
 import { devices, type Device, type DeviceRegistry } from '../game/devices';
 import type { Session } from '../game/session';
 import type { AttrName, TagName } from './names.generated';
-export type { AttrName, TagName } from './names.generated';
 
 export interface Overrides {
   attrs?: Partial<Record<AttrName, number>>;

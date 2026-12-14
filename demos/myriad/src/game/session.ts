@@ -1,30 +1,22 @@
-// 一局游戏：模拟 + 导航 + 敌人控制 + 装置 + 波次。
-// 先布置、后观战：规划阶段在一个只走物理、不跑规律的沙盘里摆放装置；开战时用同一份布置
-// 从头新建一局，装置在第 0 步生成，之后全部自行运作，玩家只需观看。
-// 宿主只做两件事：读只读视图、下命令（生成、冲量、属性修改、移除）。伤害、燃烧、冻结、导电、爆炸
-// 全由 data/ 里的规律决定。回放模式下不下任何命令，只按日志重放，画面由同样的状态推导。
 import { PHYSICS_HZ, type CommandLog, type ObjectDesc, type Vec3 } from '@ningine/core';
-import type { Discovery } from '../catalog';
+import type { GameEvent, Placement } from '../contracts';
+import type { Discovery, EnemyKind, ToolId } from '../catalog';
 import type { Defs, Overrides } from '../core/defs';
 import { Game, GameSession, Rng } from '@ningine/game';
-import type { BuiltLevel, EnemyKind, ToolId } from '../levels/types';
+import type { BuiltLevel } from '../levels/types';
 import { Nav } from './navigation';
 import { gait } from './kinds';
 import { mountDevices, type Device } from './devices';
 import { bindEnemies, type Foe } from './enemies';
-import { GameEvents, type GameEvent } from './events';
+import { GameEvents } from './events';
 import { Hazards } from './hazards';
-import { Planner, type Gesture, type Placement } from './placement';
+import { Planner, type Gesture } from './placement';
 import { Waves } from './waves';
 
-export type { Device, Foe, GameEvent, Placement };
-
 export interface SessionOptions {
-  /** 回放：只按日志喂命令 */
   replay?: CommandLog;
-  /** 这一局的布置：开战时在第 0 步生成 */
   plan?: readonly Placement[];
-  /** 规划沙盘：只走物理不跑规律，用来摆放和预览路线 */
+  /** 规划沙盘只走物理，开战时按同一份布置从头生成。 */
   planning?: boolean;
 }
 

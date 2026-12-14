@@ -1,9 +1,7 @@
 import type { Placement, Position, Preview } from '../contracts';
-export type { Placement } from '../contracts';
 import type { Session } from './session';
 import { quatY } from '@ningine/game';
-import type { ToolId } from '../levels/types';
-import { TOOLS } from '../catalog';
+import { TOOLS, type ToolId } from '../catalog';
 
 /** 存档、撤销、回放与无头搜索共用同一份布置精度。 */
 export function snapshotPlan(placements: readonly Placement[]): Placement[] {

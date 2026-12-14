@@ -5,11 +5,12 @@ import { initPhysics, PHYSICS_HZ, RAPIER_WASM_FILE, type CompiledProject } from 
 import type { Recording } from '@ningine/game';
 import type { Vector3 } from 'three';
 import { Defs } from './core/defs';
-import { type Placement, snapshotPlan } from './game/placement';
-import { Session, type GameEvent, type SessionOptions } from './game/session';
+import type { GameEvent, Placement } from './contracts';
+import { snapshotPlan } from './game/placement';
+import { Session, type SessionOptions } from './game/session';
 import { buildLevel, LEVELS } from './levels';
 import { SOLUTIONS } from './levels/solutions';
-import type { ToolId } from './levels/types';
+import type { ToolId } from './catalog';
 import { MapControls } from '@ningine/presets/controls';
 import { detectQuality, type Quality, Stage } from '@ningine/presets/lighting';
 import { GameView } from './render/view';

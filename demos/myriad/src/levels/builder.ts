@@ -3,9 +3,8 @@
 import type { ObjectDesc, PointDesc, Vec3 } from '@ningine/core';
 import type { Defs, Overrides } from '../core/defs';
 import { Rng, fbm2, panel, eachPartBounds, quatY, SceneBuilder } from '@ningine/game';
-import type {
-  BaseMaterial, Blocker, BuiltLevel, CapMaterial, Column, Decor, LevelSpec, LiquidTile, Surface,
-} from './types';
+import type { BaseMaterial, CapMaterial, Column, Decor, LiquidTile } from '../contracts';
+import type { BuiltLevel, LevelSpec, Surface } from './types';
 
 import layouts from '../content/layouts.json';
 type Cell = [x: number, z: number];
@@ -41,7 +40,7 @@ export class LevelBuilder {
   readonly cols: (Column | null)[];
   private readonly liquidGrid = new Map<number, LiquidTile>();
   readonly surfaces: Surface[] = [];
-  readonly blockers: Blocker[] = [];
+  readonly blockers: BuiltLevel['blockers'] = [];
   readonly hints = new Map<number, string>();
   readonly decor: Decor[] = [];
   private readonly structures: { desc: ObjectDesc; opts: AddOptions }[] = [];
@@ -297,7 +296,7 @@ export class LevelBuilder {
       spec: this.spec, scene, minY, maxY, width: this.width, depth: this.depth,
       columns: this.cols, liquids: [...this.liquidGrid.values()], liquidGrid: this.liquidGrid, surfaces: this.surfaces, blockers: this.blockers,
       hints: this.hints, heart, rifts: this.rifts, killY: Math.min(this.layout.killY ?? -6, this.bounds.minY - 4),
-      objectCount: scene.objects.length, terrainEnd, decor: this.decor,
+      terrainEnd, decor: this.decor,
     };
   }
 
