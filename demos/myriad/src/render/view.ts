@@ -5,7 +5,7 @@ import type { GameEvent, Session } from '../game/session';
 import { waveRifts } from '../game/waves';
 import type { EnemyKind } from '../levels/types';
 import { THEMES, type Layer, type Theme } from '../levels/themes';
-import { CameraRig, type Stage } from '@ningine/renderer-three';
+import { CameraRig, type Stage, type TextureSet } from '@ningine/renderer-three';
 import { Creatures } from './creatures';
 import { DecorView } from './decor';
 import { Fx, P } from './fx';
@@ -15,7 +15,7 @@ import { Liquids } from './liquids';
 import { Overlay } from './overlay';
 import { StateTexture } from './state';
 import { Terrain } from './terrain';
-import { generateTextures, type TextureSet } from './texgen';
+import { generateTextures } from './texgen';
 import { Things, type SharedUniforms } from './things';
 
 const KILL_COLOR: Record<string, number> = {

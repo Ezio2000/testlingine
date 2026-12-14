@@ -7,10 +7,9 @@ import type { Session } from '../game/session';
 import { TRANSFORM_STRIDE, type ShapeDesc } from '@ningine/core';
 import type { Theme } from '../levels/themes';
 import type { BuiltLevel } from '../levels/types';
-import { PointBatch, interpolate, NOISE, TRIPLANAR } from '@ningine/renderer-three';
+import { PointBatch, interpolate, NOISE, TRIPLANAR, type TextureSet } from '@ningine/renderer-three';
 import * as S from './shapes';
 import { STATE_GLSL } from './state';
-import type { TextureSet } from './texgen';
 
 export interface SharedUniforms {
   uAlbedo: { value: Texture };

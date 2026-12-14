@@ -7,3 +7,4 @@ export { PointBatch } from './batch';
 export { ChunkMeshes } from './chunks';
 export { PointTexture } from './point-texture';
 export { bakeTextures, type TextureLayer, type TextureSet } from './textures';
+export { surfaceBaker, surfaces } from './surfaces';
