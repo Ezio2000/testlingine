@@ -286,6 +286,7 @@ export class LevelBuilder {
       this.surfaces.push({ x: l.x, z: l.z, y: top, support: first, dynamic: false, liquid: l.kind });
       this.bounds.minY = Math.min(this.bounds.minY, l.bed);
     }
+    const terrainEnd = builder.pointCount;
     let heart: BuiltLevel['heart'] | undefined;
     for (const { desc, opts } of this.structures) {
       const { first } = builder.add(desc);
@@ -304,7 +305,7 @@ export class LevelBuilder {
       spec: this.spec, scene, minY, maxY, width: this.width, depth: this.depth,
       columns: this.cols, liquids: [...this.liquidGrid.values()], liquidGrid: this.liquidGrid, surfaces: this.surfaces, blockers: this.blockers,
       hints: this.hints, heart, rifts: this.rifts, killY: Math.min(this.killY, this.bounds.minY - 4),
-      objectCount: scene.objects.length, pointCount: builder.pointCount, decor: this.decor,
+      objectCount: scene.objects.length, terrainEnd, decor: this.decor,
     };
   }
 

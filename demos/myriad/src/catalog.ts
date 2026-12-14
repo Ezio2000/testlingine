@@ -1,7 +1,9 @@
 import tools from './content/tools.json';
 import type enemies from './content/enemies.json';
+import type discoveries from './content/discoveries.json';
 import type chapters from './content/chapters.json';
 
+export type Discovery = keyof typeof discoveries;
 export type ChapterId = keyof typeof chapters;
 export type EnemyKind = keyof typeof enemies;
 export type ToolId = keyof typeof tools;

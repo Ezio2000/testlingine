@@ -1,5 +1,5 @@
 // 关卡与表现共用的纯数据，不携带会话、物理世界、AI 或导航图。
-import type { ChapterId, EnemyKind, ToolId } from './catalog';
+import type { ChapterId, Discovery, EnemyKind, ToolId } from './catalog';
 
 /** 一件布置好的装置：放在哪、朝哪（鼓风机） */
 export interface Placement { tool: ToolId; x: number; y: number; z: number; yaw: number }
@@ -14,7 +14,8 @@ export interface Landscape {
   hints: Map<number, string>;
   heart: { x: number; y: number; z: number; point: number; pedestal: number };
   rifts: { x: number; y: number; z: number; air: boolean }[];
-  pointCount: number;
+  /** 地形柱和液面占用点区间 [0, terrainEnd)。 */
+  terrainEnd: number;
   decor: Decor[];
 }
 
@@ -67,6 +68,9 @@ export interface Panel {
   remaining(tool: ToolId): number;
 }
 
+// 闪光比较相邻规律步，血条比较相邻显示帧。二者共用同一个可见伤害阈值。
+export const visibleDamage = (before: number, after: number) => after < before - 0.5;
+
 export type GameEvent =
   | { type: 'explosion'; x: number; y: number; z: number; radius: number; big: boolean }
   | { type: 'kill'; x: number; y: number; z: number; kind: EnemyKind; reward: number }
@@ -88,5 +92,5 @@ export type GameEvent =
   | { type: 'pull'; x: number; y: number; z: number; radius: number }
   | { type: 'lightning'; x: number; y: number; z: number }
   | { type: 'wave'; index: number; total: number }
-  | { type: 'discovery'; key: string }
+  | { type: 'discovery'; key: Discovery }
   | { type: 'end'; won: boolean };

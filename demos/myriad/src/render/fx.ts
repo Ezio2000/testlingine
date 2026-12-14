@@ -1,8 +1,40 @@
 import { ParticleKind as P, ParticleEffects } from '@ningine/presets/effects';
+import type { Placement } from '../contracts';
+import bursts from '../content/bursts.json';
+import debris from '../content/debris.json';
 export { P };
 
+type Position = Pick<Placement, 'x' | 'y' | 'z'>;
+export type Burst = keyof typeof bursts;
+export interface Emission {
+  kind: keyof typeof P;
+  lift?: number;
+  count: number; speed: number; life: number; size: number;
+  start: string; end: string; additive: boolean;
+  options?: Parameters<ParticleEffects['burst']>[11];
+}
+const groups = bursts as Record<Burst, Emission[]>;
+const fragments = debris as Record<string, Burst>;
+
 export class Fx extends ParticleEffects {
-  // ------------------------------------------------------------------ 组合特效
+  scatter(name: Burst, { x, y, z }: Position): void {
+    for (const b of groups[name]) {
+      this.burst(P[b.kind], x, y + (b.lift ?? 0), z, b.count, b.speed, b.life, b.size,
+        parseInt(b.start.slice(1), 16), parseInt(b.end.slice(1), 16), b.additive, b.options);
+    }
+  }
+
+  place(p: Placement): void {
+    this.scatter('place', p);
+    if (p.tool === 'frost' || p.tool === 'tesla' || p.tool === 'meteor') this.scatter(p.tool, p);
+  }
+
+  debris(e: Position & { material: string; burned: boolean }): void {
+    const type = fragments[e.material];
+    if (!type) return;
+    this.scatter(e.burned && type === 'wood' ? 'char' : e.burned && type === 'leaves' ? 'ash' : type, e);
+    if (type === 'water') this.ring(e.x, e.y - 0.2, e.z, 2.3, 0.6, 0x9adcff);
+  }
 
   fire(x: number, y: number, z: number, scale: number, dt: number, spread = 0.4): void {
     const rate = 13 * scale;

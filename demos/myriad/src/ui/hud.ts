@@ -1,25 +1,13 @@
 // 极简 HUD。布置阶段：装置栏（剩余数量）、撤销、清空、开战；观战阶段：心核、波次、速度、暂停。
 import type { Panel } from '../contracts';
-import type { ToolId } from '../catalog';
+import discoveries from '../content/discoveries.json';
+import type { Discovery, ToolId } from '../catalog';
 import badges from '../content/badges.json';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 export function chapterLabel(index: number): string {
   return `第${'一二三四五六七八九十'[index] ?? index + 1}章`;
 }
-
-export const DISCOVERIES: Record<string, [string, string]> = {
-  wildfire: ['燎原', '火沿着草地一路蔓延'],
-  chain: ['连环爆破', '火药引爆了火药'],
-  bridge: ['断桥', '木桥烧断了'],
-  shatter: ['冰碎', '冻住的敌人被一击粉碎'],
-  icebridge: ['冰封', '水面冻成了路'],
-  shockwater: ['导电之水', '电流顺着水面蔓延'],
-  thinice: ['薄冰', '冰面融化，一切坠入湖底'],
-  levitator: ['坠空', '浮空石碎裂，浮岛坠落'],
-  crust: ['熔岩凝固', '霜冻把熔岩变成了路'],
-  meteor: ['星坠', '信标召来了陨星'],
-};
 
 export class Hud {
   readonly root = $('hud');
@@ -30,6 +18,7 @@ export class Hud {
   private hint = $('toolHint');
   private chapter = $('chapter');
   private lastWave = -2;
+  private chapterTimer?: number;
   private hintTimer = 0;
 
   constructor(private onTool: (t: ToolId) => void) {}
@@ -54,7 +43,8 @@ export class Hud {
     $('chapterName').textContent = spec.name;
     $('chapterHint').textContent = s.replay ? '回放 · 同一份命令日志，逐位重现' : spec.hint;
     this.chapter.style.opacity = '1';
-    setTimeout(() => { this.chapter.style.opacity = '0'; }, s.replay ? 2600 : 4600);
+    clearTimeout(this.chapterTimer);
+    this.chapterTimer = window.setTimeout(() => { this.chapter.style.opacity = '0'; }, s.replay ? 2600 : 4600);
     this.setMode(s);
   }
 
@@ -89,12 +79,11 @@ export class Hud {
     }
   }
 
-  toast(key: string): void {
-    const d = DISCOVERIES[key];
-    if (!d) return;
+  toast(key: Discovery): void {
+    const { title, hint } = discoveries[key];
     const el = document.createElement('div');
     el.className = 'toast glass';
-    el.innerHTML = `${d[0]}<small>${d[1]}</small>`;
+    el.innerHTML = `${title}<small>${hint}</small>`;
     $('toasts').append(el);
     setTimeout(() => el.remove(), 3800);
   }

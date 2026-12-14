@@ -7,6 +7,7 @@ import {
   OBJECT_SPAWNED, OBJECT_SPLIT, PHYSICS_DT, PHYSICS_HZ, POINT_REMOVED,
   type CommandLog, type ObjectDesc, type Vec3,
 } from '@ningine/core';
+import type { Discovery } from '../catalog';
 import { Defs } from '../core/defs';
 import type { Overrides } from '../core/defs';
 import { Game, GameClock, Rng, type PointSubscription } from '@ningine/game';
@@ -109,7 +110,7 @@ export class Session {
   }
   emit(e: GameEvent): void { for (const fn of this.listeners) fn(e); }
 
-  discover(key: string): void {
+  discover(key: Discovery): void {
     if (this.found.has(key)) return;
     this.found.add(key);
     this.emit({ type: 'discovery', key });

@@ -17,20 +17,29 @@ try {
   };
   const chapters = `import('~/catalog').ChapterId`;
   check('chapters', `Record<${chapters}, Omit<import('~/levels/types').LevelSpec, 'id'>>`);
+  check('cards', `Record<${chapters}, { top: string; bottom: string; art: string }>`);
+  check('discoveries', 'Record<string, { title: string; hint: string }>');
   check('themes', `Record<${chapters}, import('~/render/themes').Style>`);
   check('palette', `{ recipes: Record<string, import('~/render/texgen').Recipe>; common: import('~/render/themes').Palette }`);
   check('badges', `Record<import('~/catalog').ToolId, { name: string; hint: string; tint: string; badge: number; icon: string }>`);
+  check('bursts', `Record<string, import('~/render/fx').Emission[]>`);
+  check('debris', `Record<string, import('~/render/fx').Burst>`);
   check('sounds', `import('~/ui/audio').Cues`);
   check('actors', `import('~/render/creatures').Cast`);
   check('forms', `Record<string, import('~/render/shapes').Parts>`);
   check('models', `Record<string, import('~/render/things').Model>`);
   check('tools', `Record<string, import('~/catalog').ToolInfo>`);
   check('enemies', `Record<string, import('~/game/kinds').KindInfo>`);
-  writeFileSync(join(dir, 'tsconfig.json'), JSON.stringify({
-    extends: join(root, 'tsconfig.json'),
-    include: ['*.ts', src, join(root, '../../packages/core/rapier-bg.d.ts')],
-  }));
-  execFileSync('tsc', ['-p', dir], { stdio: 'inherit' });
+  function typecheck(include, compilerOptions = {}) {
+    writeFileSync(join(dir, 'tsconfig.json'), JSON.stringify({
+      extends: join(root, 'tsconfig.json'), compilerOptions,
+      include: [...include, join(root, '../../packages/core/rapier-bg.d.ts')],
+    }));
+    execFileSync('tsc', ['-p', dir], { stdio: 'inherit' });
+  }
+  // 单独检查玩法的类型图，直接使用 window、DOM 或 Web Audio 也会失败。
+  typecheck(['core', 'game', 'levels'].map(name => join(src, name)), { lib: ['ES2022', 'ESNext.Disposable'] });
+  typecheck(['*.ts', src]);
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

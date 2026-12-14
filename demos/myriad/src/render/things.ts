@@ -96,26 +96,17 @@ const effects = {
 };
 
 export class Things extends SurfaceMeshes {
-  private terrainPoints: Uint8Array;
-
   constructor(scene: Scene, private level: Scenery, theme: Theme, textures: TextureSet, shared: AtlasUniforms) {
     super(scene, shared, name => {
       const spec = model(name, theme);
       const layer = textures.index.get(spec.layer ?? name) ?? textures.index.get('Stone') ?? 0;
       return { ...spec, layer };
     }, effects);
-    this.terrainPoints = new Uint8Array(level.pointCount + 1);
-    for (const c of level.columns) {
-      if (!c) continue;
-      if (c.capPoint >= 0) this.terrainPoints[c.capPoint] = 1;
-      if (c.basePoint >= 0) this.terrainPoints[c.basePoint] = 1;
-    }
-    for (const l of level.liquids) this.terrainPoints[l.point] = 1;
   }
 
   private kindName(source: Picture, point: number): string | null {
     const mat = source.material(point);
-    const hint = point < this.level.pointCount ? this.level.hints.get(point) : undefined;
+    const hint = this.level.hints.get(point);
     switch (mat) {
       case 'Pedestal': case 'HeartStone': return null;
       case 'Millstone': return 'Granite';
@@ -132,6 +123,6 @@ export class Things extends SurfaceMeshes {
   }
 
   update(source: Picture): void {
-    this.sync(source, source.alpha, p => this.kindName(source, p), p => !!this.terrainPoints[p]);
+    this.sync(source, source.alpha, p => this.kindName(source, p), p => p < this.level.terrainEnd);
   }
 }

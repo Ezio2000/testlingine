@@ -1,0 +1,52 @@
+{
+  "vale": {
+    "top": "#7cc4ee",
+    "bottom": "#e8f4e0",
+    "art": "<path d=\"M0 230 Q70 190 140 220 T260 205 V420 H0z\" fill=\"#8cc85a\" opacity=\"1\"/><path d=\"M0 270 Q90 240 170 262 T260 250 V420 H0z\" fill=\"#5fa83a\" opacity=\"1\"/><path d=\"M120 262 Q130 330 105 420 H150 Q160 330 140 262z\" fill=\"#4fb0d0\" opacity=\"1\"/><path d=\"M0 320 Q60 300 110 318 V420 H0z\" fill=\"#3f8a2c\" opacity=\"1\"/><circle cx=\"205\" cy=\"232\" r=\"22\" fill=\"#3f8a2c\"/><rect x=\"202\" y=\"246\" width=\"6\" height=\"22\" fill=\"#6a4a2e\"/><circle cx=\"200\" cy=\"90\" r=\"26\" fill=\"#fff6d8\" opacity=\".85\"/>"
+  },
+  "canyon": {
+    "top": "#f2b27a",
+    "bottom": "#ffe0b0",
+    "art": "<path d=\"M0 200 H60 V160 H120 V210 H170 V150 H260 V420 H0z\" fill=\"#c86a3a\" opacity=\"1\"/><path d=\"M0 260 H40 V230 H100 V270 H180 V220 H260 V420 H0z\" fill=\"#9a4a26\" opacity=\"1\"/><path d=\"M0 330 H260 V420 H0z\" fill=\"#7a3418\" opacity=\"1\"/><path d=\"M80 260 Q130 190 180 260 H165 Q130 215 95 260z\" fill=\"#e89a62\" opacity=\"1\"/><circle cx=\"70\" cy=\"90\" r=\"30\" fill=\"#fff0c8\" opacity=\".9\"/>"
+  },
+  "frost": {
+    "top": "#9cc0e6",
+    "bottom": "#eef6fc",
+    "art": "<path d=\"M0 220 L60 140 L110 210 L160 120 L260 220 V420 H0z\" fill=\"#dfe9f4\" opacity=\"1\"/><path d=\"M0 300 Q130 270 260 300 V420 H0z\" fill=\"#bfe6f5\" opacity=\"1\"/><path d=\"M30 300 Q130 285 230 300\" fill=\"none\" opacity=\"1\"/><path d=\"M40 260 l14 -40 l14 40z M190 270 l12 -36 l12 36z M210 262 l10 -30 l10 30z\" fill=\"#2a5a4a\" opacity=\"1\"/><path d=\"M70 330 L140 320 L120 345z\" fill=\"#ffffff\" opacity=\"0.7\"/>"
+  },
+  "swamp": {
+    "top": "#0c1c26",
+    "bottom": "#244a4a",
+    "art": "<circle cx=\"185\" cy=\"95\" r=\"34\" fill=\"#cfe8f0\" opacity=\".85\"/><path d=\"M0 280 Q130 260 260 285 V420 H0z\" fill=\"#1f3a34\" opacity=\"1\"/><path d=\"M0 330 Q120 310 260 335 V420 H0z\" fill=\"#2d5a4e\" opacity=\"0.9\"/><path d=\"M30 330 V250 M40 330 V230 M210 330 V245 M222 330 V260\" fill=\"none\" opacity=\"1\"/><path d=\"M30 330V250M42 330V228M210 330V245M223 330V262\" stroke=\"#122420\" stroke-width=\"5\"/><path d=\"M110 140l-14 40h12l-10 34\" stroke=\"#bfe6ff\" stroke-width=\"3\" fill=\"none\"/><circle cx=\"80\" cy=\"300\" r=\"3\" fill=\"#cfff8a\"/><circle cx=\"160\" cy=\"280\" r=\"2.5\" fill=\"#cfff8a\"/>"
+  },
+  "sky": {
+    "top": "#6ab4f6",
+    "bottom": "#fff0f4",
+    "art": "<path d=\"M40 170 H130 L110 210 L90 250 L70 210z\" fill=\"#a49cbc\" opacity=\"1\"/><path d=\"M40 170 H130 V160 H40z\" fill=\"#78c050\" opacity=\"1\"/><path d=\"M150 240 H230 L210 280 L195 310 L175 280z\" fill=\"#a49cbc\" opacity=\"1\"/><path d=\"M150 240 H230 V230 H150z\" fill=\"#78c050\" opacity=\"1\"/><path d=\"M130 168 Q140 200 152 234\" stroke=\"#8a6a4a\" stroke-width=\"3\" fill=\"none\" stroke-dasharray=\"5 4\"/><path d=\"M0 360 Q40 330 80 350 Q120 320 170 345 Q210 325 260 350 V420 H0z\" fill=\"#ffffff\" opacity=\"0.95\"/>"
+  },
+  "forge": {
+    "top": "#1a0a08",
+    "bottom": "#6a1e10",
+    "art": "<path d=\"M30 260 L110 120 H150 L230 260z\" fill=\"#2a1a16\" opacity=\"1\"/><path d=\"M110 120 H150 L140 140 H120z\" fill=\"#ff6a1a\" opacity=\"1\"/><path d=\"M0 300 H260 V420 H0z\" fill=\"#1a1210\" opacity=\"1\"/><path d=\"M0 320 Q60 300 120 330 T260 320 V345 Q190 355 120 350 T0 340z\" fill=\"#ff5a10\" opacity=\"1\"/><circle cx=\"130\" cy=\"80\" r=\"6\" fill=\"#ffb04a\"/><circle cx=\"150\" cy=\"60\" r=\"4\" fill=\"#ff8a2a\"/><circle cx=\"118\" cy=\"50\" r=\"3\" fill=\"#ffd06a\"/>"
+  },
+  "citadel": {
+    "top": "#5f78b8",
+    "bottom": "#ffd4a0",
+    "art": "<path d=\"M20 300 H240 V420 H20z\" fill=\"#c49a6a\" opacity=\"1\"/><path d=\"M50 240 H210 V300 H50z\" fill=\"#d8b484\" opacity=\"1\"/><path d=\"M85 180 H175 V240 H85z\" fill=\"#ead0a0\" opacity=\"1\"/><path d=\"M115 120 H145 V180 H115z\" fill=\"#f6e4c0\" opacity=\"1\"/><path d=\"M112 120 L130 96 L148 120z\" fill=\"#9a5a4a\" opacity=\"1\"/><path d=\"M60 300 h20 v-22 h-20z M180 300 h20 v-22 h-20z\" fill=\"#8a6a4a\" opacity=\"1\"/><circle cx=\"200\" cy=\"80\" r=\"24\" fill=\"#fff0c0\" opacity=\".8\"/>"
+  },
+  "caverns": {
+    "top": "#04040c",
+    "bottom": "#141a36",
+    "art": "<path d=\"M0 0 H260 V70 L220 110 L180 80 L140 130 L100 90 L60 120 L0 80z\" fill=\"#0a0a16\" opacity=\"1\"/><path d=\"M0 300 Q130 280 260 305 V420 H0z\" fill=\"#141228\" opacity=\"1\"/><path d=\"M60 300 L75 220 L90 300z\" fill=\"#b066ff\" opacity=\"1\"/><path d=\"M82 300 L92 250 L102 300z\" fill=\"#d8a0ff\" opacity=\"1\"/><path d=\"M170 305 L184 240 L198 305z\" fill=\"#5fd8ff\" opacity=\"1\"/><circle cx=\"140\" cy=\"230\" r=\"3\" fill=\"#6ae8ff\"/><circle cx=\"120\" cy=\"200\" r=\"2\" fill=\"#ff7ad8\"/><circle cx=\"200\" cy=\"190\" r=\"2.5\" fill=\"#6ae8ff\"/>"
+  },
+  "sakura": {
+    "top": "#f4b8c8",
+    "bottom": "#ffeede",
+    "art": "<path d=\"M0 300 Q130 285 260 300 V420 H0z\" fill=\"#8ab05a\" opacity=\"1\"/><path d=\"M100 300 V190 H160 V300z\" fill=\"#6a3a2e\" opacity=\"1\"/><path d=\"M80 190 Q130 165 180 190 Z\" fill=\"#3a2a3e\" opacity=\"1\"/><path d=\"M90 230 Q130 210 170 230 Z\" fill=\"#3a2a3e\" opacity=\"1\"/><path d=\"M85 270 Q130 250 175 270 Z\" fill=\"#3a2a3e\" opacity=\"1\"/><circle cx=\"50\" cy=\"200\" r=\"34\" fill=\"#ffb7d0\"/><circle cx=\"215\" cy=\"215\" r=\"28\" fill=\"#ffc8dc\"/><rect x=\"47\" y=\"230\" width=\"6\" height=\"70\" fill=\"#5a3a2e\"/><rect x=\"212\" y=\"240\" width=\"6\" height=\"60\" fill=\"#5a3a2e\"/>"
+  },
+  "summit": {
+    "top": "#05040f",
+    "bottom": "#2a1c66",
+    "art": "<path d=\"M0 120 Q80 60 160 110 T260 90\" stroke=\"#6affc8\" stroke-width=\"10\" fill=\"none\" opacity=\".25\"/><path d=\"M0 150 Q90 100 170 140 T260 130\" stroke=\"#b07aff\" stroke-width=\"8\" fill=\"none\" opacity=\".22\"/><path d=\"M120 300 L130 160 L140 300z\" fill=\"#3a3a8a\" opacity=\"1\"/><circle cx=\"130\" cy=\"150\" r=\"9\" fill=\"#ffd36b\"/><path d=\"M60 280 H110 L95 300z M150 240 H210 L190 262z M40 200 H80 L70 215z\" fill=\"#4a46a0\" opacity=\"1\"/><circle cx=\"30\" cy=\"50\" r=\"1.6\" fill=\"#fff\"/><circle cx=\"200\" cy=\"40\" r=\"1.4\" fill=\"#fff\"/><circle cx=\"230\" cy=\"190\" r=\"1.2\" fill=\"#fff\"/><circle cx=\"90\" cy=\"70\" r=\"1\" fill=\"#fff\"/>"
+  }
+}

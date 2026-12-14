@@ -37,11 +37,11 @@ function preview(s: Session): StandIn[] {
 
 export function present(s: Session): Picture {
   const { view: v, level, driver, defs } = s, A = defs.attr, T = defs.tag;
-  const { width, depth, minY, maxY, columns, liquids, hints, heart, rifts, pointCount, decor } = level;
+  const { width, depth, minY, maxY, columns, liquids, hints, heart, rifts, terrainEnd, decor } = level;
   let standIns: StandIn[] | undefined;
   return {
     chapter: chapter(level.spec), planning: s.planning, replay: s.replay,
-    level: { width, depth, minY, maxY, columns, liquids, hints, heart, rifts, pointCount, decor },
+    level: { width, depth, minY, maxY, columns, liquids, hints, heart, rifts, terrainEnd, decor },
     get tick() { return s.tick; },
     get alpha() { return s.alpha; },
     get version() { return s.nav.version; },
@@ -90,7 +90,7 @@ export function present(s: Session): Picture {
         if (!v.pointAlive[f.core]) continue;
         const shape = v.pointShape(f.core);
         draw(f.kind, f.core, f.object, f.info.gait, f.yaw, f.vy, f.phase,
-          shape.kind === 'sphere' ? shape.radius : s.foeRadius(f.kind), f.hit, f.hpMax > 0 ? f.hp / f.hpMax : 0);
+          shape.kind === 'sphere' ? shape.radius : s.foeRadius(f.kind), f.hit, f.hp, f.hpMax);
       }
     },
     aims(draw) {

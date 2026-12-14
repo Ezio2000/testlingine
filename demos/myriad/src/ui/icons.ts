@@ -1,34 +1,13 @@
 // 章节卡片插画（内联 SVG）。
 import type { ChapterId } from '../catalog';
 
-const L = (d: string, fill: string, op = 1) => `<path d="${d}" fill="${fill}" opacity="${op}"/>`;
+import cards from '../content/cards.json';
 
 /** 章节卡片插画：竖版 260×420 */
 export function emblem(theme: ChapterId): string {
   // 每张卡片的渐变要有独立的 id，否则同一页面里会互相覆盖
-  const g = (id: string, a: string, b: string) => `<linearGradient id="${id}-${theme}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>`;
+  const { top, bottom, art } = cards[theme];
+  const sky = `<linearGradient id="a-${theme}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${top}"/><stop offset="1" stop-color="${bottom}"/></linearGradient>`;
   const shade = `<linearGradient id="shade-${theme}" x1="0" y1="0" x2="0" y2="1"><stop offset="0.45" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></linearGradient>`;
-  const wrap = (defs: string, body: string) => `<svg class="emblem" viewBox="0 0 260 420" preserveAspectRatio="xMidYMid slice"><defs>${defs}${shade}</defs>${body.replace(/url\(#a\)/g, `url(#a-${theme})`)}<rect width="260" height="420" fill="url(#shade-${theme})"/></svg>`;
-  switch (theme) {
-    case 'vale': return wrap(g('a', '#7cc4ee', '#e8f4e0'),
-      `<rect width="260" height="420" fill="url(#a)"/>${L('M0 230 Q70 190 140 220 T260 205 V420 H0z', '#8cc85a')}${L('M0 270 Q90 240 170 262 T260 250 V420 H0z', '#5fa83a')}${L('M120 262 Q130 330 105 420 H150 Q160 330 140 262z', '#4fb0d0')}${L('M0 320 Q60 300 110 318 V420 H0z', '#3f8a2c')}<circle cx="205" cy="232" r="22" fill="#3f8a2c"/><rect x="202" y="246" width="6" height="22" fill="#6a4a2e"/><circle cx="200" cy="90" r="26" fill="#fff6d8" opacity=".85"/>`);
-    case 'canyon': return wrap(g('a', '#f2b27a', '#ffe0b0'),
-      `<rect width="260" height="420" fill="url(#a)"/>${L('M0 200 H60 V160 H120 V210 H170 V150 H260 V420 H0z', '#c86a3a')}${L('M0 260 H40 V230 H100 V270 H180 V220 H260 V420 H0z', '#9a4a26')}${L('M0 330 H260 V420 H0z', '#7a3418')}${L('M80 260 Q130 190 180 260 H165 Q130 215 95 260z', '#e89a62')}<circle cx="70" cy="90" r="30" fill="#fff0c8" opacity=".9"/>`);
-    case 'frost': return wrap(g('a', '#9cc0e6', '#eef6fc'),
-      `<rect width="260" height="420" fill="url(#a)"/>${L('M0 220 L60 140 L110 210 L160 120 L260 220 V420 H0z', '#dfe9f4')}${L('M0 300 Q130 270 260 300 V420 H0z', '#bfe6f5')}${L('M30 300 Q130 285 230 300', 'none')}${L('M40 260 l14 -40 l14 40z M190 270 l12 -36 l12 36z M210 262 l10 -30 l10 30z', '#2a5a4a')}${L('M70 330 L140 320 L120 345z', '#ffffff', .7)}`);
-    case 'swamp': return wrap(g('a', '#0c1c26', '#244a4a'),
-      `<rect width="260" height="420" fill="url(#a)"/><circle cx="185" cy="95" r="34" fill="#cfe8f0" opacity=".85"/>${L('M0 280 Q130 260 260 285 V420 H0z', '#1f3a34')}${L('M0 330 Q120 310 260 335 V420 H0z', '#2d5a4e', .9)}${L('M30 330 V250 M40 330 V230 M210 330 V245 M222 330 V260', 'none')}<path d="M30 330V250M42 330V228M210 330V245M223 330V262" stroke="#122420" stroke-width="5"/><path d="M110 140l-14 40h12l-10 34" stroke="#bfe6ff" stroke-width="3" fill="none"/><circle cx="80" cy="300" r="3" fill="#cfff8a"/><circle cx="160" cy="280" r="2.5" fill="#cfff8a"/>`);
-    case 'sky': return wrap(g('a', '#6ab4f6', '#fff0f4'),
-      `<rect width="260" height="420" fill="url(#a)"/>${L('M40 170 H130 L110 210 L90 250 L70 210z', '#a49cbc')}${L('M40 170 H130 V160 H40z', '#78c050')}${L('M150 240 H230 L210 280 L195 310 L175 280z', '#a49cbc')}${L('M150 240 H230 V230 H150z', '#78c050')}<path d="M130 168 Q140 200 152 234" stroke="#8a6a4a" stroke-width="3" fill="none" stroke-dasharray="5 4"/>${L('M0 360 Q40 330 80 350 Q120 320 170 345 Q210 325 260 350 V420 H0z', '#ffffff', .95)}`);
-    case 'forge': return wrap(g('a', '#1a0a08', '#6a1e10'),
-      `<rect width="260" height="420" fill="url(#a)"/>${L('M30 260 L110 120 H150 L230 260z', '#2a1a16')}${L('M110 120 H150 L140 140 H120z', '#ff6a1a')}${L('M0 300 H260 V420 H0z', '#1a1210')}${L('M0 320 Q60 300 120 330 T260 320 V345 Q190 355 120 350 T0 340z', '#ff5a10')}<circle cx="130" cy="80" r="6" fill="#ffb04a"/><circle cx="150" cy="60" r="4" fill="#ff8a2a"/><circle cx="118" cy="50" r="3" fill="#ffd06a"/>`);
-    case 'citadel': return wrap(g('a', '#5f78b8', '#ffd4a0'),
-      `<rect width="260" height="420" fill="url(#a)"/>${L('M20 300 H240 V420 H20z', '#c49a6a')}${L('M50 240 H210 V300 H50z', '#d8b484')}${L('M85 180 H175 V240 H85z', '#ead0a0')}${L('M115 120 H145 V180 H115z', '#f6e4c0')}${L('M112 120 L130 96 L148 120z', '#9a5a4a')}${L('M60 300 h20 v-22 h-20z M180 300 h20 v-22 h-20z', '#8a6a4a')}<circle cx="200" cy="80" r="24" fill="#fff0c0" opacity=".8"/>`);
-    case 'caverns': return wrap(g('a', '#04040c', '#141a36'),
-      `<rect width="260" height="420" fill="url(#a)"/>${L('M0 0 H260 V70 L220 110 L180 80 L140 130 L100 90 L60 120 L0 80z', '#0a0a16')}${L('M0 300 Q130 280 260 305 V420 H0z', '#141228')}${L('M60 300 L75 220 L90 300z', '#b066ff')}${L('M82 300 L92 250 L102 300z', '#d8a0ff')}${L('M170 305 L184 240 L198 305z', '#5fd8ff')}<circle cx="140" cy="230" r="3" fill="#6ae8ff"/><circle cx="120" cy="200" r="2" fill="#ff7ad8"/><circle cx="200" cy="190" r="2.5" fill="#6ae8ff"/>`);
-    case 'sakura': return wrap(g('a', '#f4b8c8', '#ffeede'),
-      `<rect width="260" height="420" fill="url(#a)"/>${L('M0 300 Q130 285 260 300 V420 H0z', '#8ab05a')}${L('M100 300 V190 H160 V300z', '#6a3a2e')}${L('M80 190 Q130 165 180 190 Z', '#3a2a3e')}${L('M90 230 Q130 210 170 230 Z', '#3a2a3e')}${L('M85 270 Q130 250 175 270 Z', '#3a2a3e')}<circle cx="50" cy="200" r="34" fill="#ffb7d0"/><circle cx="215" cy="215" r="28" fill="#ffc8dc"/><rect x="47" y="230" width="6" height="70" fill="#5a3a2e"/><rect x="212" y="240" width="6" height="60" fill="#5a3a2e"/>`);
-    case 'summit': return wrap(g('a', '#05040f', '#2a1c66'),
-      `<rect width="260" height="420" fill="url(#a)"/><path d="M0 120 Q80 60 160 110 T260 90" stroke="#6affc8" stroke-width="10" fill="none" opacity=".25"/><path d="M0 150 Q90 100 170 140 T260 130" stroke="#b07aff" stroke-width="8" fill="none" opacity=".22"/>${L('M120 300 L130 160 L140 300z', '#3a3a8a')}<circle cx="130" cy="150" r="9" fill="#ffd36b"/>${L('M60 280 H110 L95 300z M150 240 H210 L190 262z M40 200 H80 L70 215z', '#4a46a0')}<circle cx="30" cy="50" r="1.6" fill="#fff"/><circle cx="200" cy="40" r="1.4" fill="#fff"/><circle cx="230" cy="190" r="1.2" fill="#fff"/><circle cx="90" cy="70" r="1" fill="#fff"/>`);
-  }
+  return `<svg class="emblem" viewBox="0 0 260 420" preserveAspectRatio="xMidYMid slice"><defs>${sky}${shade}</defs><rect width="260" height="420" fill="url(#a-${theme})"/>${art}<rect width="260" height="420" fill="url(#shade-${theme})"/></svg>`;
 }

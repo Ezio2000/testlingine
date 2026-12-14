@@ -30,5 +30,5 @@ export interface Picture extends Panel, PartSource {
   feet(draw: (tool: ToolId, x: number, y: number, z: number, size: number) => void): void;
   aims(draw: (head: number, yaw: number, target: number) => void): void;
   actors(draw: (kind: EnemyKind, point: number, object: number, gait: 'hop' | 'roll' | 'fly', yaw: number,
-    vy: number, phase: number, radius: number, hit: number, health: number) => void): void;
+    vy: number, phase: number, radius: number, hit: number, hp: number, hpMax: number) => void): void;
 }

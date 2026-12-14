@@ -6,11 +6,12 @@ import {
   type Scene, type Texture, TorusGeometry, Vector3, type BufferGeometry as BG,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { visibleDamage } from '../contracts';
 import type { Picture, StandIn } from '../picture';
 import type { EnemyKind } from '../catalog';
 import models from '../content/actors.json';
 import { SURFACE_STATE } from '@ningine/presets/materials';
-import { geometry, PointBatch, interpolate, NOISE } from '@ningine/renderer-three';
+import { disposeOwned, geometry, PointBatch, interpolate, NOISE } from '@ningine/renderer-three';
 
 /** 部件：0 身体 1 发光眼 2 翅膀 3 发光部件 4 凝胶 */
 function part(g: BG, color: string, kind = 0): BG {
@@ -105,7 +106,7 @@ export class Creatures {
   private v = new Vector3();
   private s = new Vector3();
   private up = new Vector3(0, 1, 0);
-  private barsShown = new Map<number, { hit: number; at: number }>();
+  private barsShown = new Map<number, { last: number; at: number }>();
 
   constructor(private scene: Scene, shared: { uState: { value: Texture }; uTime: { value: number } }) {
     const u = { ...shared };
@@ -204,7 +205,7 @@ export class Creatures {
 
   update(source: Picture, time: number, hit: Map<number, number>): void {
     let bars = 0;
-    source.actors((kind, point, object, gait, yaw, vy, phase, radius, damageTick, health) => {
+    source.actors((kind, point, object, gait, yaw, vy, phase, radius, damageTick, hp, hpMax) => {
       const h = this.herd(kind);
       if (h.count >= h.capacity) return;
       const roll = gait === 'roll';
@@ -215,21 +216,19 @@ export class Creatures {
       this.m.compose(this.v, this.q, this.s);
       const sq = gait === 'hop' ? Math.min(1.28, Math.max(0.74, 1 + vy * 0.07 + Math.sin(time * 7 + phase) * 0.03)) : 1;
       h.addFoe(this.m, point, sq, (phase % 12) / 12, kind);
-      // 闪光和血条共享受击时刻，掉帧时仍能接住上一次受击。
-      if (damageTick < 0) return;
       if (source.tick - damageTick <= 1) hit.set(point, 0.25);
+      // 只保留上次绘制的样本。跳过多步时，数次小伤害也可能合计超过阈值。
       let bar = this.barsShown.get(point);
-      if (bar?.hit !== damageTick) {
-        bar = { hit: damageTick, at: time };
-        this.barsShown.set(point, bar);
-      }
+      if (!bar) this.barsShown.set(point, bar = { last: hpMax, at: -99 });
+      if (visibleDamage(bar.last, hp)) bar.at = time;
+      bar.last = hp;
       const since = time - bar.at;
-      if (since < 3 && bars < 256) {
+      if (since < 3 && bars < 256 && hpMax > 0) {
         const fade = Math.min(1, (3 - since) * 2);
         const w = Math.max(0.45, radius * 1.8);
         this.m.compose(this.v.set(this.v.x, this.v.y + radius * 1.6 + 0.25, this.v.z), this.q.identity(), this.s.set(w, w, w));
         this.bars.setMatrixAt(bars, this.m);
-        (this.barData.array as Float32Array)[bars * 2] = Math.max(0, health);
+        (this.barData.array as Float32Array)[bars * 2] = Math.max(0, hp / hpMax);
         (this.barData.array as Float32Array)[bars * 2 + 1] = fade;
         bars++;
       }
@@ -268,10 +267,6 @@ export class Creatures {
 
   dispose(): void {
     for (const h of this.herds.values()) h.dispose();
-    this.material.dispose();
-    this.bars.removeFromParent();
-    this.bars.geometry.dispose();
-    (this.bars.material as MeshBasicMaterial).dispose();
-    this.bars.dispose();
+    disposeOwned(this.material, this.bars);
   }
 }

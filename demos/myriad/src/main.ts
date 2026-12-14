@@ -13,7 +13,6 @@ import { SOLUTIONS } from './levels/solutions';
 import type { ToolId } from './levels/types';
 import { MapControls } from '@ningine/presets/controls';
 import { detectQuality, type Quality, Stage } from '@ningine/presets/lighting';
-import { P } from './render/fx';
 import { GameView } from './render/view';
 import { Sound } from './ui/audio';
 import { chapterLabel, Hud } from './ui/hud';
@@ -49,7 +48,7 @@ class App {
   private paused = false;
   private time = 0;
   private last = performance.now();
-  private endShown = false;
+  private replayVerified = false;
   private record?: Recording & { plan: Placement[]; won: boolean };
   /** 撤销栈：每次改动前的整份布置 */
   private history: Placement[][] = [];
@@ -89,7 +88,6 @@ class App {
 
   private bindUi(): void {
     $('play').addEventListener('click', () => {
-      this.sound.start();
       const next = LEVELS.findIndex(l => !this.saved.done.includes(l.id));
       this.startLevel(Math.max(0, next));
     });
@@ -101,7 +99,7 @@ class App {
     $('undo').addEventListener('click', () => this.edit('undo'));
     $('clear').addEventListener('click', () => this.edit('clear'));
     $('menuResume').addEventListener('click', () => this.setPaused(false));
-    $('menuAdjust').addEventListener('click', () => { this.setPaused(false); this.adjust(); });
+    $('menuAdjust').addEventListener('click', () => this.adjust());
     $('menuExit').addEventListener('click', () => { this.setPaused(false); this.showSelect(); });
     $('endAdjust').addEventListener('click', () => this.adjust());
     $('endNext').addEventListener('click', () => this.startLevel((this.levelIndex + 1) % LEVELS.length));
@@ -160,14 +158,6 @@ class App {
     return plan;
   }
 
-  private puff(tool: ToolId, x: number, y: number, z: number): void {
-    const fx = this.view.fx;
-    fx.burst(P.Smoke, x, y + 0.1, z, 6, 1, 0.8, 0.28, 0x9a9080, 0xc8c0b0, false, { alpha: 0.4 });
-    if (tool === 'frost') fx.burst(P.Snow, x, y + 0.5, z, 16, 2, 0.8, 0.08, 0xffffff, 0x9ae8ff, true);
-    if (tool === 'tesla') fx.burst(P.Spark, x, y + 1.4, z, 10, 3, 0.3, 0.04, 0xffffff, 0x7ad0ff, true, { stretch: 0.06 });
-    if (tool === 'meteor') fx.burst(P.Star, x, y + 1, z, 12, 2, 0.8, 0.12, 0xffffff, 0xffd27a, true);
-  }
-
   /** 工具栏、键盘和画布共用同一个布置提交点。只有成功的改动才写历史和存档。 */
   private edit(action: 'clear' | 'undo' | { object: number } | { tool: ToolId; at: Vector3; from?: Vector3 }): void {
     const s = this.planningSession;
@@ -184,13 +174,13 @@ class App {
       } else if ('object' in action) {
         const p = s.unplace(s.placementOf(action.object));
         if (!p) return;
-        this.view.fx.burst(P.Smoke, p.x, p.y + 0.3, p.z, 5, 1, 0.6, 0.25, 0xc8c0b0, 0xffffff, false, { alpha: 0.35 });
+        this.view.fx.scatter('pickup', p);
         if (this.input.tool !== p.tool) this.input.select(p.tool);
       } else {
         const { placements } = this.preview(action.tool, action.at, action.from);
         if (!placements.length) return this.sound.play('ui');
         s.placeMany(placements);
-        for (const p of placements) this.puff(p.tool, p.x, p.y, p.z);
+        for (const p of placements) this.view.fx.place(p);
       }
       this.history.push(before);
       if (this.history.length > 80) this.history.shift();
@@ -247,13 +237,15 @@ class App {
       throw error;
     }
     old?.destroy();
-    this.endShown = this.paused = false;
-    this.slowmo = this.recentBooms.length = 0;
+    this.replayVerified = this.paused = false;
+    this.slowmo = 0;
+    this.recentBooms.length = 0;
   }
 
   private onEvent(e: GameEvent): void {
     const s = this.sound;
-    const watching = this.screen === 'game' && !this.session.planning && !this.session.replay;
+    const { planning, replay } = this.view.source;
+    const watching = this.screen === 'game' && !planning && !replay;
     switch (e.type) {
       case 'explosion': {
         s.play('explosion', e.big ? 1.4 : 1);
@@ -263,8 +255,10 @@ class App {
         if (watching && this.speed <= 2 && (e.big || this.recentBooms.length >= 3) && this.slowmo <= 0) this.slowmo = 0.9;
         break;
       }
-      case 'arc': s.play('zap'); break;
-      case 'lightning': s.play('zap'); s.play('thunder'); break;
+      case 'arc': case 'lightning':
+        s.play('zap');
+        if (e.type === 'lightning') s.play('thunder');
+        break;
       case 'kill': case 'splash': case 'freeze': case 'ignite': case 'spawn': s.play(e.type); break;
       case 'heartHit': s.play('heart'); break;
       case 'fuse': s.play('ignite', 1.3); break;
@@ -275,13 +269,8 @@ class App {
       case 'pull': s.play('hum'); break;
       case 'beacon': s.play('meteor'); if (watching) this.hud.toast('meteor'); break;
       case 'wave': if (watching) s.play('wave'); break;
-      case 'discovery':
-        if (watching) { this.hud.toast(e.key); s.play('discovery'); }
-        break;
-      case 'end':
-        if (watching) this.finish(e.won);
-        break;
-      default: break;
+      case 'discovery': if (watching) { this.hud.toast(e.key); s.play('discovery'); } break;
+      case 'end': if (watching) this.finish(e.won); break;
     }
   }
 
@@ -355,8 +344,6 @@ class App {
 
   private finish(won: boolean): void {
     const s = this.session;
-    if (this.endShown) return;
-    this.endShown = true;
     // 记录下这一刻：命令日志 + 步数 + 状态哈希，回放时逐位核对
     this.record = { ...s.driver.captureReplay(), plan: snapshotPlan(s.placements), won };
     if (won && !this.saved.done.includes(s.level.spec.id)) { this.saved.done.push(s.level.spec.id); this.save(); }
@@ -367,10 +354,9 @@ class App {
   }
 
   private showEnd(won: boolean, verify?: string): void {
-    const s = this.session;
-    const stats = s.stats;
+    const { stats, level } = this.session;
     $('endTitle').textContent = won ? '守住了' : '心核破碎';
-    $('endSub').textContent = won ? `第 ${this.levelIndex + 1} 章 · ${s.level.spec.name} · 用了 ${stats.devices} 件装置` : '调整布置再试一次：同样的布置，总会得到同样的结局';
+    $('endSub').textContent = won ? `第 ${this.levelIndex + 1} 章 · ${level.spec.name} · 用了 ${stats.devices} 件装置` : '调整布置再试一次：同样的布置，总会得到同样的结局';
     $('stKills').textContent = String(stats.kills);
     $('stBlasts').textContent = String(stats.explosions);
     $('stFire').textContent = String(stats.peakBurning);
@@ -387,24 +373,24 @@ class App {
     const dt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
     this.time += dt;
-    const v = this.view;
-    const s = this.session;
+    const s = this.session, record = s.replay ? this.record : undefined;
     const inGame = this.screen === 'game';
-    if (!this.paused && !s.planning && this.screen !== 'select') {
-      if (s.replay && this.record && s.tick >= this.record.tick) {
-        if (!this.endShown) {
-          this.endShown = true;
-          const hash = s.driver.hash();
-          const ok = hash === this.record.hash;
-          this.showEnd(this.record.won, ok ? `回放与原局逐位一致 · 第 ${s.tick} 步 · 状态哈希 ${hash}` : `哈希不一致：${hash} ≠ ${this.record.hash}`);
-        }
+    if (!this.paused && !s.planning && !this.replayVerified && this.screen !== 'select') {
+      if (record && s.tick >= record.tick) {
+        this.replayVerified = true;
+        const ok = s.driver.verifyReplay(record);
+        this.showEnd(record.won, ok ? `回放与原局逐位一致 · 第 ${s.tick} 步 · 状态哈希 ${record.hash}` : `哈希不一致：${s.driver.hash()} ≠ ${record.hash}`);
       } else {
         const slow = this.slowmo > 0 ? 0.35 : 1;
         this.slowmo -= dt;
-        s.update(dt, this.screen === 'title' ? 1 : this.speed * slow, s.replay ? this.record?.tick : undefined);
+        s.update(dt, this.screen === 'title' ? 1 : this.speed * slow, record?.tick);
       }
     }
-    if (this.screen === 'title') this.attract(dt);
+    if (this.screen === 'title') {
+      this.view.rig.rotate(dt * 0.05);
+      if (s.state !== 'playing' || s.tick > PHYSICS_HZ * 180) this.showTitle();
+    }
+    const v = this.view;
     if (inGame) {
       if (!s.planning && performance.now() - this.input.lastCamera >= 8000) v.follow(dt);
       this.hud.update(v.source, dt);
@@ -419,11 +405,6 @@ class App {
     requestAnimationFrame(() => this.frame());
   }
 
-  /** 标题画面：参考布置自己守一局，镜头缓慢环绕 */
-  private attract(dt: number): void {
-    this.view.rig.rotate(dt * 0.05);
-    if (this.session.state !== 'playing' || this.session.tick > PHYSICS_HZ * 180) this.showTitle();
-  }
 }
 
 async function boot(): Promise<void> {

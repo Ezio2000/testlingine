@@ -1,8 +1,8 @@
-import type { Landscape, LiquidTile } from '../contracts';
+import type { Chapter, Landscape, LiquidTile } from '../contracts';
 export type { BaseMaterial, CapMaterial, Column, Decor, LiquidTile } from '../contracts';
 import type { Blocker } from '@ningine/navigation';
 import type { ObjectDesc, SceneData } from '@ningine/core';
-import type { ChapterId, EnemyKind, ToolId } from '../catalog';
+import type { EnemyKind, ToolId } from '../catalog';
 export type { ToolId, EnemyKind } from '../catalog';
 
 export interface WaveGroup {
@@ -26,12 +26,7 @@ export interface Hazard {
   start: number;
 }
 
-export interface LevelSpec {
-  id: ChapterId;
-  /** 章节名，如“翠谷” */
-  name: string;
-  /** 一句话提示（可选，片刻后淡出） */
-  hint: string;
+export interface LevelSpec extends Pick<Chapter, 'id' | 'name' | 'hint'> {
   /** 地图宽（x）与深（z），单位是格 */
   size: [number, number];
   seed: number;

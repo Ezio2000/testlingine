@@ -159,6 +159,7 @@ for (const file of files) {
       const to = local ? side(target)
         : /^@ningine\/(core|game|navigation)$/.test(target) ? 'logic'
         : /^(three(\/|$)|@ningine\/(presets\/|renderer-three$|browser\/))/.test(target) ? 'display' : undefined;
+      if (from === 'catalog' && typeOnly && target === 'content/discoveries.json') continue;
       if (from === 'catalog' && /^content\/(tools|chapters|enemies)\.json$/.test(target)) continue;
       if (from === 'picture' && typeOnly && target === '@ningine/renderer-three') continue;
       if (!edges[from]?.includes(to) || (['shared', 'picture', 'display'].includes(from) && to === 'catalog' && !typeOnly)) {

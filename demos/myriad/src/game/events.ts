@@ -1,5 +1,6 @@
 import type { Session } from './session';
 import { MODIFIER_APPLIED, PHYSICS_HZ } from '@ningine/core';
+import { visibleDamage } from '../contracts';
 export type { GameEvent } from '../contracts';
 
 export class GameEvents {
@@ -59,7 +60,7 @@ export class GameEvents {
       const foe = this.session.foes.get(p);
       if (foe) {
         const hp = v.attribute(p, A.Health) ?? 0;
-        if (hp < foe.hp - 0.5) foe.hit = this.session.tick;
+        if (visibleDamage(foe.hp, hp)) foe.hit = this.session.tick;
         foe.hp = hp;
         foe.speed = v.attribute(p, A.Speed) ?? 1;
       }

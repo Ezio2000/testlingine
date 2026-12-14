@@ -14,6 +14,7 @@ const { wasm, module: api } = await buildHeadless('session', {
     export { PointBatch } from '@ningine/renderer-three';
     export { StateTexture } from './render/state';
     export { Overlay } from './render/overlay';
+    export { Creatures } from './render/creatures';
     export { present } from './present';
     export { TOOL_ORDER } from './catalog';
     export { Terrain } from './render/terrain';
@@ -27,6 +28,44 @@ const {
   Scene, StateTexture, Terrain, Overlay, TOOL_ORDER, initPhysics, PHYSICS_STEPS_PER_RULE_STEP: ruleStep,
   Defs, Session, buildLevel, LEVELS,
 } = api;
+// 在 WASM 初始化前用独立数据源喂两帧，验证可见姿态、增量状态与换绑时的资源所有权。
+{
+  const scene = new Scene(), texture = new StateTexture(1);
+  const actors = new api.Creatures(scene, { uState: { value: texture.texture }, uTime: { value: 0 } });
+  let brightness = 10, detached = 0;
+  const pending = new Set([0]);
+  const picture = {
+    tick: 1, pointCount: 1, pointAlive: [1], alpha: 0.5, previousTransforms: [0, 0, 0, 0, 0, 0, 1],
+    view: { transforms: [2, 0, 0, 0, 0, 0, 1], transformStride: 7 },
+    changes: () => ({ pending, dispose() { detached++; } }),
+    surface: (_, bytes, offset) => { bytes[offset] = brightness; },
+    deep: () => false,
+    actors: draw => draw('slime', 0, 0, 'hop', 0, 0, 0, 0.32, -10, 10, 10),
+  };
+  try {
+    texture.bind(picture);
+    actors.update(picture, 0, texture.hit);
+    const body = scene.children.find(mesh => mesh.count === 1);
+    assert.equal(body.instanceMatrix.array[12], 1);
+    assert.equal(texture.texture.image.data[0], 10);
+    brightness = 20;
+    picture.view.transforms[0] = 6;
+    pending.add(0);
+    texture.update(picture, 0.1);
+    actors.update(picture, 0.1, texture.hit);
+    assert.equal(body.instanceMatrix.array[12], 3);
+    assert.equal(texture.texture.image.data[0], 20);
+    texture.bind({ ...picture, changes: () => ({ pending: new Set(), dispose() { detached++; } }) });
+    assert.equal(detached, 1);
+    assert.equal(texture.texture.image.data[0], 0);
+  } finally {
+    actors.dispose();
+    texture.dispose();
+  }
+  assert.equal(detached, 2);
+  assert.equal(scene.children.length, 0);
+}
+console.log('独立画面数据源、插值与换绑释放通过');
 await initPhysics(async imports => (await WebAssembly.instantiate(readFileSync(wasm), imports)).instance.exports);
 // 动态扩容后仍保留矩阵、点编号和每实例数据，下一帧能清空。
 {
@@ -295,7 +334,7 @@ try {
 console.log('心核吞噬与击杀边界通过');
 
 // 同关换局时，恢复上一局已经移除的地形柱。
-const terrain = new Terrain(level, { index: new Map() }, {}, new Scene(), {});
+const terrain = new Terrain(level, { index: new Map() }, new Scene(), {});
 const fresh = new Session(defs, level);
 const damaged = new Session(defs, level);
 try {

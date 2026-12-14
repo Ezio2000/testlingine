@@ -41,7 +41,6 @@ export class GameView {
   private pos = [0, 0, 0];
   private v = new Vector3();
   private v2 = new Vector3();
-  private sunDir: Vector3;
   private weatherAcc = 0;
   private thunder = 6;
   onThunder?: () => void;
@@ -63,15 +62,14 @@ export class GameView {
     const { minY, maxY } = level;
     const center = new Vector3(level.width / 2, (minY + maxY) / 2, level.depth / 2);
     stage.setTheme(theme, center, Math.max(level.width, level.depth));
-    this.sunDir = stage.sunDirection;
     const scene = stage.scene;
-    this.terrain = new Terrain(level, this.textures, theme, scene, {
+    this.terrain = new Terrain(level, this.textures, scene, {
       ...this.shared, uGlow: { value: new Color(theme.night ? '#7ad8ff' : '#ff7a2a') },
       uBed: { value: new Color(theme.water.deep).lerp(new Color('#ffffff'), 0.35) },
     });
     this.terrain.bind(source);
     this.things = new Things(scene, level, theme, this.textures, this.shared);
-    this.liquids = new Liquids(level, theme, scene, this.shared, this.sunDir);
+    this.liquids = new Liquids(level, theme, scene, this.shared, stage.sunDirection);
     const density = stage.quality === 'low' ? 2 : stage.quality === 'medium' ? 4 : 6;
     this.grass = new GrassField(scene, grassPatches(source, density), this.shared,
       [theme.foliage.a, theme.layers.Grass?.colors[2] ?? theme.foliage.b]);
@@ -117,9 +115,6 @@ export class GameView {
         }
         break;
       }
-      case 'devoured':
-        fx.burst(P.Glow, e.x, e.y, e.z, 14, 2, 0.6, 0.3, 0xa040ff, 0xff4060, true);
-        break;
       case 'heartHit': {
         this.heart.hit();
         this.rig.shake(0.45);
@@ -132,19 +127,12 @@ export class GameView {
         this.terrain.removed(e.point);
         this.removed(e);
         break;
-      case 'split':
-        fx.burst(P.Smoke, e.x, e.y, e.z, 4, 0.6, 1, 0.25, 0x8a8070, 0xb0a898, false, { alpha: 0.5 });
-        fx.burst(P.Chip, e.x, e.y, e.z, 6, 2.5, 0.9, 0.07, 0x5a4a3a, 0x3a2a1a, false, { grav: 10 });
-        break;
       case 'splash': {
         const c0 = e.lava ? 0xffa040 : 0xd8f4ff, c1 = e.lava ? 0xff3a10 : 0x7ac8f0;
         fx.burst(P.Drop, e.x, e.y + 0.1, e.z, 18, 3.5, 0.8, 0.09, c0, c1, e.lava, { grav: 12, up: 3 });
         fx.ring(e.x, e.y + 0.03, e.z, 1.2, 0.6, e.lava ? 0xff6020 : 0xbfe8ff);
         break;
       }
-      case 'spawn':
-        fx.burst(P.Glow, e.x, e.y, e.z, 12, 2.2, 0.6, 0.25, 0xc060ff, 0x4010a0, true, { drag: 3 });
-        break;
       case 'gust': {
         // 鼓风机：一道扇形的风，带着草屑和尘土冲出去
         const sx = -e.dz, sz = e.dx;
@@ -181,14 +169,6 @@ export class GameView {
         fx.flash(e.x, e.y + 1.2, e.z, 0xa060ff, 18, 6, 0.5);
         break;
       }
-      case 'fuse':
-        fx.burst(P.Spark, e.x, e.y + 0.4, e.z, 16, 2.6, 0.5, 0.05, 0xffe0a0, 0xff7a20, true, { up: 1.5, stretch: 0.05 });
-        fx.flash(e.x, e.y + 0.8, e.z, 0xffa040, 12, 4, 0.5);
-        break;
-      case 'roll':
-        fx.burst(P.Chip, e.x, e.y - 0.4, e.z, 8, 2, 0.7, 0.07, 0x7a6a58, 0x4a3e32, false, { grav: 10, up: 1.5 });
-        fx.burst(P.Smoke, e.x, e.y - 0.4, e.z, 4, 0.8, 1, 0.3, 0x9a9080, 0xc0b8a8, false, { alpha: 0.4 });
-        break;
       case 'beacon': {
         this.v.set(e.x, e.y + 0.8, e.z);
         this.v2.set(e.x, e.y + 22, e.z);
@@ -220,50 +200,21 @@ export class GameView {
         this.rig.shake(0.4);
         break;
       }
-      case 'ignite':
-        fx.burst(P.Glow, e.x, e.y + 0.1, e.z, 3, 1, 0.4, 0.25, 0xffc060, 0xff4010, true, { up: 1 });
+      case 'devoured': case 'split': case 'spawn': case 'fuse': case 'roll': case 'ignite': case 'freeze':
+        fx.scatter(e.type, e);
+        if (e.type === 'fuse') fx.flash(e.x, e.y + 0.8, e.z, 0xffa040, 12, 4, 0.5);
         break;
-      case 'freeze':
-        fx.burst(P.Snow, e.x, e.y + 0.2, e.z, 10, 1.4, 0.9, 0.09, 0xffffff, 0xa8e8ff, true, { drag: 2 });
-        break;
-      default: break;
     }
   }
 
   private removed(e: Extract<GameEvent, { type: 'removed' }>): void {
-    const fx = this.fx;
     const m = e.material;
-    if (/Plank|Beam|Trunk|Root|Crate|Bamboo|Bramble/.test(m)) {
-      if (e.burned) {
-        fx.burst(P.Smoke, e.x, e.y, e.z, 6, 0.6, 1.8, 0.35, 0x2a2420, 0x4a4440, false, { up: 1, alpha: 0.6 });
-        fx.burst(P.Glow, e.x, e.y, e.z, 10, 1.6, 1, 0.07, 0xffa040, 0xff3a10, true, { up: 1.5, grav: -0.5 });
-      } else fx.burst(P.Chip, e.x, e.y, e.z, 10, 3, 1.1, 0.09, 0x8a6a42, 0x5a4024, false, { grav: 11, up: 2 });
-    } else if (m === 'Leaves') {
-      fx.burst(P.Leaf, e.x, e.y, e.z, 12, 1.5, 1.6, 0.14, e.burned ? 0x3a2a1a : 0x5aa040, e.burned ? 0x1a120a : 0x9ad060, false, { grav: 1.5, drag: 1.5 });
-      if (e.burned) fx.burst(P.Glow, e.x, e.y, e.z, 12, 1.4, 1.2, 0.07, 0xffa040, 0xff3a10, true, { up: 1.5 });
-    } else if (m === 'ThinIce' || m === 'FrostCore') {
-      fx.burst(P.Star, e.x, e.y, e.z, 10, 2, 0.7, 0.12, 0xffffff, 0x9ae0ff, true);
-      fx.burst(P.Smoke, e.x, e.y, e.z, 4, 0.5, 1.5, 0.3, 0xe8f4ff, 0xffffff, false, { alpha: 0.35, up: 0.4 });
-    } else if (m === 'WaterOrb') {
-      fx.burst(P.Drop, e.x, e.y, e.z, 30, 4.5, 0.9, 0.1, 0xe0f6ff, 0x6ac0f0, false, { grav: 12, up: 2 });
-      fx.ring(e.x, e.y - 0.2, e.z, 2.3, 0.6, 0x9adcff);
-    } else if (m === 'Granite' || m === 'GolemStone' || m === 'TitanStone' || m === 'Sandrock' || m === 'Stone' || m === 'Masonry' || m === 'Sandstone') {
-      fx.burst(P.Chip, e.x, e.y, e.z, 12, 2.5, 1.2, 0.1, 0x6a645c, 0x3a3630, false, { grav: 12, up: 2 });
-      fx.burst(P.Smoke, e.x, e.y, e.z, 5, 0.7, 1.6, 0.4, 0x8a8478, 0xb0a898, false, { alpha: 0.45 });
-    } else if (m === 'Levistone' || m === 'Crystal') {
+    if (m === 'Levistone' || m === 'Crystal') {
       const c = m === 'Levistone' ? 0x8ae8ff : 0xd08aff;
-      fx.burst(P.Star, e.x, e.y, e.z, 26, 4, 1, 0.16, 0xffffff, c, true, { grav: 4 });
-      fx.flash(e.x, e.y, e.z, c, 30, 8, 0.4);
+      this.fx.burst(P.Star, e.x, e.y, e.z, 26, 4, 1, 0.16, 0xffffff, c, true, { grav: 4 });
+      this.fx.flash(e.x, e.y, e.z, c, 30, 8, 0.4);
       this.rig.shake(0.3);
-    } else if (m === 'Grass' || m === 'DryGrass' || m === 'Moss' || m === 'Sand' || m === 'Snow') {
-      fx.burst(P.Chip, e.x, e.y + 0.1, e.z, 4, 2, 0.8, 0.08, 0x5a4a30, 0x3a2a18, false, { grav: 10, up: 2 });
-    } else if (m === 'Ember' || m === 'FirePot') {
-      fx.burst(P.Glow, e.x, e.y, e.z, 8, 1.5, 0.6, 0.08, 0xffb040, 0xff3a10, true, { up: 1 });
-    } else if (m === 'Beacon') {
-      fx.burst(P.Star, e.x, e.y, e.z, 18, 3, 0.9, 0.12, 0xffffff, 0xffd27a, true, { grav: 6 });
-    } else if (m === 'FanBase' || m === 'FanHorn' || m === 'Spring') {
-      fx.burst(P.Chip, e.x, e.y, e.z, 10, 2.5, 1.1, 0.09, 0x6a645c, 0x3a3630, false, { grav: 12, up: 2 });
-    }
+    } else this.fx.debris(e);
   }
 
   /** 塔开火：炮口、弩弦、喷嘴 */
