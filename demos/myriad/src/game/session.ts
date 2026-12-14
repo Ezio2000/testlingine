@@ -12,7 +12,7 @@ import type { Overrides } from '../core/defs';
 import { Driver } from '../core/driver';
 import { Rng } from '../core/rng';
 import type { BuiltLevel, EnemyKind, ToolId } from '../levels/types';
-import { KINDS, TOOLS } from './kinds';
+import { KINDS } from './kinds';
 import { Nav } from './navigation';
 import { Devices, type Device } from './devices';
 import { Enemies, type Foe } from './enemies';
@@ -91,8 +91,7 @@ export class Session {
       if (!this.replay) plan.forEach((p, i) => this.driver.spawn(this.planner.placementDesc(p), { requestId: i }));
       this.placements.push(...plan);
       this.stats.devices = plan.length;
-      this.refreshObstacles();
-      this.nav.update(this.driver.view);
+      this.refreshNavigation();
     }
   }
 
@@ -101,7 +100,8 @@ export class Session {
   get time() { return this.view.tick * PHYSICS_DT; }
   get alpha() { return this.acc / PHYSICS_DT; }
   get waves() { return this.level.spec.waves.length; }
-  get betweenWaves() { return this.waveManager.empty && this.waveIndex < this.waves - 1; }
+  get lastWave() { return this.waveIndex >= this.waves - 1; }
+  get betweenWaves() { return this.waveManager.empty && !this.lastWave; }
 
   on(fn: (e: GameEvent) => void): () => void {
     this.listeners.push(fn);
@@ -152,21 +152,20 @@ export class Session {
   }
 
   step(): void {
-    if (!this.replay) this.before(this.tick);
-    const rule = this.driver.step();
-    this.after(rule);
-  }
+    if (!this.replay && this.state === 'playing') {
+      const tick = this.tick, time = this.time;
+      this.waveManager.update(tick, time);
+      this.deviceAI.devicesTick(tick);
+      this.environment.hazards(time);
+      for (const foe of this.foes.values()) this.enemyAI.control(foe, tick);
+    }
 
-  private before(tick: number): void {
-    if (this.state !== 'playing') return;
-    const t = this.time;
-    this.waveManager.update(tick, t);
-    // 装置
-    this.deviceAI.devicesTick(tick);
-    // 灾害
-    this.environment.hazards(t);
-    // 敌人
-    for (const foe of this.foes.values()) this.enemyAI.control(foe, tick);
+    const rule = this.driver.step();
+    this.processEvents();
+    this.enemyAI.sync();
+    if (rule) this.ruleTick(this.tick);
+    // 回放只更新装置特效，Driver 忽略宿主命令。
+    if (this.replay) this.deviceAI.devicesTick(this.tick);
   }
 
   /** 战斗和规划沙盘共用同一批生成、拆分和移除回执。 */
@@ -177,12 +176,7 @@ export class Session {
         if (e.requestId !== undefined && e.requestId >= 0) {
           const i = e.requestId;
           if (this.planning) this.planner.bind(i, e.object);
-          else this.deviceAI.bindDevice(i, e.points);
-          const placement = this.placements[i];
-          if (placement) {
-            const parts = this.defs.parts(TOOLS[placement.tool].prefab);
-            if (parts.water !== undefined) this.springs.add(e.points[parts.water]!);
-          }
+          this.deviceAI.bindDevice(i, e.points);
         } else if (!this.planning) {
           this.enemyAI.bind(e.object, e.points, e.label);
         }
@@ -199,15 +193,6 @@ export class Session {
     if (this.planning) this.effects.syncPoints();
   }
 
-  private after(rule: boolean): void {
-    const tick = this.tick;
-    this.processEvents();
-    this.enemyAI.sync();
-    if (rule) this.ruleTick(tick);
-    // 回放只更新装置特效，Driver 忽略宿主命令。
-    if (this.replay && this.state === 'playing') this.deviceAI.devicesTick(tick);
-  }
-
   // ------------------------------------------------------------------ 规律步之后的检查（10 Hz）
 
   private ruleTick(tick: number): void {
@@ -221,14 +206,11 @@ export class Session {
     if (this.replay) return;
     this.environment.sinkAndFall();
     // 每半秒：重建障碍与流场
-    if (tick % (PHYSICS_HZ / 2) === 0) {
-      this.refreshObstacles();
-      this.nav.update(v);
-    }
+    if (tick % (PHYSICS_HZ / 2) === 0) this.refreshNavigation();
     // 胜负
     if (this.state === 'playing') {
       if (this.heartHp <= 0) this.finish(false);
-      else if (this.waveIndex >= this.waves - 1 && this.waveManager.empty && this.foes.size === 0) this.finish(true);
+      else if (this.lastWave && this.waveManager.empty && this.foes.size === 0) this.finish(true);
     }
   }
 
@@ -238,6 +220,11 @@ export class Session {
   }
 
   refreshObstacles(): void { this.nav.refreshObstacles(this.view, this.driver.liveObjects, this.isFoeCore); }
+  refreshNavigation(): void {
+    this.refreshObstacles();
+    this.nav.update(this.view);
+  }
+
   liquidAt(x: number, z: number) { return this.environment.liquidAt(x, z); }
   startWave(): void { this.waveManager.startWave(); }
   preview(input: Gesture) { return this.planner.evaluate(input); }

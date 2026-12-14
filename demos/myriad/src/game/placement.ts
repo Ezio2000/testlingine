@@ -71,8 +71,7 @@ export class Planner {
     this.session.driver.settle();
     this.session.processEvents();
     this.session.planVersion++;
-    this.session.refreshObstacles();
-    this.session.nav.update(this.session.view);
+    this.session.refreshNavigation();
   }
 
   remaining(tool: ToolId): number {

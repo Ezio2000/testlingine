@@ -22,8 +22,6 @@ export const DISCOVERIES: Record<string, [string, string]> = {
   meteor: ['星坠', '信标召来了陨星'],
 };
 
-export type HudMode = 'plan' | 'watch' | 'replay';
-
 /** 这一章装置栏的顺序 */
 export function kitTools(spec: LevelSpec): ToolId[] {
   return TOOL_ORDER.filter(t => (spec.kit[t] ?? 0) > 0);
@@ -39,11 +37,11 @@ export class Hud {
   private chapter = $('chapter');
   private lastWave = -2;
   private hintTimer = 0;
-  mode: HudMode = 'plan';
 
   constructor(private onTool: (t: ToolId) => void) {}
 
-  setup(spec: LevelSpec, index: number, mode: HudMode): void {
+  setup(s: Session, index: number): void {
+    const { spec } = s.level;
     this.root.classList.remove('hidden');
     this.toolsEl.innerHTML = '';
     this.buttons.clear();
@@ -60,19 +58,19 @@ export class Hud {
     this.wavesEl.innerHTML = spec.waves.map(() => '<b></b>').join('');
     $('chapterNo').textContent = chapterLabel(index);
     $('chapterName').textContent = spec.name;
-    $('chapterHint').textContent = mode === 'replay' ? '回放 · 同一份命令日志，逐位重现' : spec.hint;
+    $('chapterHint').textContent = s.replay ? '回放 · 同一份命令日志，逐位重现' : spec.hint;
     this.chapter.style.opacity = '1';
-    setTimeout(() => { this.chapter.style.opacity = '0'; }, mode === 'replay' ? 2600 : 4600);
-    this.setMode(mode);
+    setTimeout(() => { this.chapter.style.opacity = '0'; }, s.replay ? 2600 : 4600);
+    this.setMode(s);
   }
 
-  setMode(mode: HudMode): void {
-    this.mode = mode;
-    const plan = mode === 'plan';
+  setMode(s: Session): void {
+    const plan = s.planning;
     for (const id of ['bottom', 'go', 'planTools']) $(id).classList.toggle('hidden', !plan);
     $('speed').classList.toggle('hidden', plan);
-    $('replayTag').classList.toggle('hidden', mode !== 'replay');
-    if (!plan) this.select(null);
+    $('replayTag').classList.toggle('hidden', !s.replay);
+    if (plan) this.counts(s);
+    else this.select(null);
     this.lastWave = -2;
   }
 

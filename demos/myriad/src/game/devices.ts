@@ -1,4 +1,4 @@
-import type { Session } from './session';
+import type { GameEvent, Session } from './session';
 import { PHYSICS_HZ, PHYSICS_STEPS_PER_RULE_STEP, TRANSFORM_STRIDE, type Quat } from '@ningine/core';
 import type { ToolId } from '../levels/types';
 import type { Foe } from './enemies';
@@ -38,6 +38,9 @@ export class Devices {
     const p = this.session.placements[i];
     if (!p) return;
     const parts = this.session.defs.parts(TOOLS[p.tool].prefab);
+    // 泉眼在沙盘里也要显示水流。只有开战后才建立触发和冷却状态。
+    if (parts.water !== undefined) this.session.springs.add(points[parts.water]!);
+    if (this.session.planning) return;
     const point = points[mainPart(parts)]!;
     const head = points[parts.b_head ?? parts.b_barrel ?? parts.b_tank ?? parts.horn ?? -1] ?? point;
     const cooldown = Math.max(1, Math.round((this.session.view.attribute(point, this.session.defs.attr.Cooldown) ?? 0) * PHYSICS_HZ));
@@ -68,39 +71,28 @@ export class Devices {
     const scan = tick % PHYSICS_STEPS_PER_RULE_STEP === 0;
     for (const d of this.session.devices) {
       if (d.spent || tick < d.ready || !this.session.view.pointAlive[d.point]) continue;
-      if (d.tool === 'gust') { if ((tick + d.phase) % d.cooldown === 0) this.fanGust(d); continue; }
-      if (d.tool === 'ballista') { this.ballista(d, tick); continue; }
-      if (d.tool === 'flamer') { if ((tick + d.phase) % d.cooldown === 0) this.flamer(d, tick); continue; }
-      if (d.tool === 'well') { if ((tick + d.phase) % d.cooldown === 0) this.wellPull(d); continue; }
-      if (!scan) continue;
-      if (d.tool === 'mortar') { this.mortar(d, tick); continue; }
-      if (d.tool === 'pad') { this.padCheck(d, tick); continue; }
-      if (d.tool === 'keg') this.kegCheck(d);
-      else if (d.tool === 'boulder') this.rollerCheck(d, tick);
-      else if (d.tool === 'meteor') this.beaconCheck(d);
+      const pulse = (tick + d.phase) % d.cooldown === 0;
+      switch (d.tool) {
+        case 'ballista': this.ballista(d); break;
+        case 'gust': if (pulse) this.fanGust(d); break;
+        case 'flamer': if (pulse) this.flamer(d); break;
+        case 'well': if (pulse) this.wellPull(d); break;
+        case 'mortar': if (scan) this.mortar(d); break;
+        case 'pad': if (scan) this.padCheck(d, tick); break;
+        case 'boulder': if (scan) this.rollerCheck(d); break;
+        case 'keg': case 'meteor': if (scan) this.checkCrowd(d); break;
+      }
     }
   }
 
-  /** 火药桶：三个以上的敌人挤在 2 米内，或者大块头贴近，就点燃引信 */
-  private kegCheck(d: Device): void {
-    const v = this.session.view, p = this.tmp;
-    v.pointPosition(d.point, p);
-    let n = 0, big = false;
-    for (const f of this.nearFoes(d, 1.6)) {
-      if (f.info.gait === 'fly' || Math.abs(f.y - p[1]!) > 1.6) continue;
-      const dist = Math.hypot(f.x - p[0]!, f.z - p[2]!);
-      if (dist < this.radius(d)) n++;
-      if (dist < 1.7 && BIG_KINDS.has(f.kind)) big = true;
-    }
-    if (n < this.session.view.attribute(d.point, this.session.defs.attr.TriggerCount)! && !big) return;
-    // 只加热现有部位，是否着火由 Ignite 与湿度决定。
-    this.session.driver.setAttribute(d.point, 'Temperature', 700);
-    d.spent = true;
-    this.session.emit({ type: 'fuse', x: p[0]!, y: p[1]!, z: p[2]! });
+  /** 只有实际触发才开始冷却。事件监听方看到的是更新后的状态。 */
+  private trigger(d: Device, event: Extract<GameEvent, { type: 'shot' | 'roll' | 'launch' }>): void {
+    d.ready = this.session.tick + d.cooldown;
+    this.session.emit(event);
   }
 
   /** 滚石：停稳时，4.5 米内同一高度附近有敌人，就朝最近的那个滚过去 */
-  private rollerCheck(d: Device, tick: number): void {
+  private rollerCheck(d: Device): void {
     const v = this.session.view, p = this.tmp;
     const o = v.pointObject[d.point]!;
     v.objectVelocity(o, p);
@@ -113,8 +105,7 @@ export class Devices {
     const len = Math.hypot(tx, tz) || 1;
     const m = v.objectMass(o);
     this.session.driver.impulse(o, m * tx / len * 7.5, m * 1.4, m * tz / len * 7.5);
-    d.ready = tick + d.cooldown;
-    this.session.emit({ type: 'roll', x: p[0]!, y: p[1]!, z: p[2]! });
+    this.trigger(d, { type: 'roll', x: p[0]!, y: p[1]!, z: p[2]! });
   }
 
   /** 鼓风机：朝风口方向的一个扇形里，所有动态物体被推开、掀起 */
@@ -140,26 +131,42 @@ export class Devices {
     this.session.emit({ type: 'gust', x: ox, y: oy, z: oz, radius: L, dx, dz });
   }
 
-  /** 星坠信标：3 个以上的敌人（含飞行的）聚在 3.2 米内，或巨物靠近，就召来陨星，信标随之碎裂 */
-  private beaconCheck(d: Device): void {
-    const v = this.session.view, p = this.tmp;
-    v.pointPosition(d.point, p);
+  /** 火药桶和信标都由敌群或靠近的大型敌人触发。信标还需预测落点。 */
+  private checkCrowd(d: Device): void {
+    const { view, defs, driver } = this.session;
+    view.pointPosition(d.point, this.tmp);
+    const x = this.tmp[0]!, y = this.tmp[1]!, z = this.tmp[2]!;
+    const keg = d.tool === 'keg', height = keg ? 1.6 : 5;
+    const radius = this.radius(d);
     let n = 0, cx = 0, cz = 0, vx = 0, vz = 0;
     let big: Foe | null = null;
-    for (const f of this.nearFoes(d, 5)) {
-      if (Math.abs(f.y - p[1]!) > 5) continue;
-      const dist = Math.hypot(f.x - p[0]!, f.z - p[2]!);
-      if (dist > this.radius(d)) continue;
-      n++; cx += f.x; cz += f.z; vx += f.vx; vz += f.vz;
-      if (BIG_KINDS.has(f.kind) && dist < 3) big = f;
+    for (const f of this.nearFoes(d, height)) {
+      if (Math.abs(f.y - y) > height || (keg && f.info.gait === 'fly')) continue;
+      const dist = Math.hypot(f.x - x, f.z - z);
+      if (keg) {
+        // 火药桶不计边界，巨物的贴近距离独立于计数半径。
+        if (dist < radius) n++;
+        if (dist < 1.7 && BIG_KINDS.has(f.kind)) big = f;
+      } else {
+        if (dist > radius) continue;
+        n++; cx += f.x; cz += f.z; vx += f.vx; vz += f.vz;
+        if (dist < 3 && BIG_KINDS.has(f.kind)) big = f;
+      }
     }
-    if (n < this.session.view.attribute(d.point, this.session.defs.attr.TriggerCount)! && !big) return;
+    if (n < view.attribute(d.point, defs.attr.TriggerCount)! && !big) return;
+    if (keg) {
+      // 只加热现有部位，是否着火由 Ignite 与湿度决定。
+      driver.setAttribute(d.point, 'Temperature', 700);
+      d.spent = true;
+      this.session.emit({ type: 'fuse', x, y, z });
+      return;
+    }
     const tx = big ? big.x + big.vx : cx / n + vx / n, tz = big ? big.z + big.vz : cz / n + vz / n;
-    const gy = this.session.groundAt(tx, tz, p[1]! + 6) ?? p[1]!;
-    this.meteor(tx, gy, tz);
-    this.session.driver.remove(v.pointObject[d.point]!);
+    const ty = this.session.groundAt(tx, tz, y + 6) ?? y;
+    this.meteor(tx, ty, tz);
+    driver.remove(view.pointObject[d.point]!);
     d.spent = true;
-    this.session.emit({ type: 'beacon', x: p[0]!, y: p[1]!, z: p[2]!, tx, ty: gy, tz });
+    this.session.emit({ type: 'beacon', x, y, z, tx, ty, tz });
   }
 
   private nearest(device: Device, pos: number[], dy: number, ground: boolean, offset = 0): Foe | null {
@@ -174,7 +181,7 @@ export class Devices {
   }
 
   /** 弩塔：每 0.9 秒朝最近的敌人（含飞行的）射出一支真实飞行的弩箭 */
-  private ballista(d: Device, tick: number): void {
+  private ballista(d: Device): void {
     const v = this.session.view, p = this.tmp;
     v.pointPosition(d.head, p);
     const sx = p[0]!, sy = p[1]! + 0.1, sz = p[2]!;
@@ -192,12 +199,11 @@ export class Devices {
     const desc = { ...this.session.prefab('Bolt', [ox, sy, oz]), rotation: yawPitch(yaw, pitch) };
     this.session.launch(desc, vx, vy, vz);
     d.aim = yaw;
-    d.ready = tick + d.cooldown;
-    this.session.emit({ type: 'shot', tool: 'ballista', x: ox, y: sy, z: oz, tx, ty, tz });
+    this.trigger(d, { type: 'shot', tool: d.tool, x: ox, y: sy, z: oz, tx, ty, tz });
   }
 
   /** 臼炮：每 2.7 秒朝 3~11 米内最密的地面敌群抛一发炮弹，引信按飞行时间截好 */
-  private mortar(d: Device, tick: number): void {
+  private mortar(d: Device): void {
     const v = this.session.view, p = this.tmp;
     v.pointPosition(d.head, p);
     const sx = p[0]!, sy = p[1]! + 0.6, sz = p[2]!;
@@ -219,12 +225,11 @@ export class Devices {
     const desc = this.session.prefab('Shell', [sx, sy, sz], { attrs: { Fuel: T + 0.04 } });
     this.session.launch(desc, vx, vy, vz);
     d.aim = Math.atan2(tx - sx, tz - sz);
-    d.ready = tick + d.cooldown;
-    this.session.emit({ type: 'shot', tool: 'mortar', x: sx, y: sy, z: sz, tx, ty, tz });
+    this.trigger(d, { type: 'shot', tool: d.tool, x: sx, y: sy, z: sz, tx, ty, tz });
   }
 
   /** 喷火塔：敌人进入 3.8 米就每 0.3 秒喷出两团火焰（真实的燃烧点，落到哪儿烧到哪儿） */
-  private flamer(d: Device, tick: number): void {
+  private flamer(d: Device): void {
     const v = this.session.view, p = this.tmp;
     v.pointPosition(d.head, p);
     const sx = p[0]!, sy = p[1]!, sz = p[2]!;
@@ -239,8 +244,7 @@ export class Devices {
       const desc = this.session.prefab('FlameJet', [sx + ux * 0.78, sy + 0.05, sz + uz * 0.78]);
       this.session.launch(desc, ux * speed, (f.y - sy) * 0.6 + 1.4, uz * speed);
     }
-    d.ready = tick + d.cooldown;
-    this.session.emit({ type: 'shot', tool: 'flamer', x: sx, y: sy, z: sz, tx: f.x, ty: f.y, tz: f.z });
+    this.trigger(d, { type: 'shot', tool: d.tool, x: sx, y: sy, z: sz, tx: f.x, ty: f.y, tz: f.z });
   }
 
   /** 弹射板：踩上来的地面敌人朝板子的方向弹飞（越重的飞得越近） */
@@ -258,8 +262,7 @@ export class Devices {
       fired = true;
     }
     if (!fired) return;
-    d.ready = tick + d.cooldown;
-    this.session.emit({ type: 'launch', x: p[0]!, y: p[1]!, z: p[2]!, dx, dz });
+    this.trigger(d, { type: 'launch', x: p[0]!, y: p[1]!, z: p[2]!, dx, dz });
   }
 
   /** 引力石：把 5 米内的敌人（含飞行的）一起拽向自己 */

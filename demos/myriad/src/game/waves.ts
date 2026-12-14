@@ -31,7 +31,7 @@ export class Waves {
   }
 
   startWave(): void {
-    if (this.session.waveIndex >= this.session.waves - 1) return;
+    if (this.session.lastWave) return;
     this.session.waveIndex++;
     const { spec, rifts } = this.session.level;
     const wave = spec.waves[this.session.waveIndex]!;

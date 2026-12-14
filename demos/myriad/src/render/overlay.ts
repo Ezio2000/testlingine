@@ -98,8 +98,6 @@ export class Overlay {
     return info.radius ?? defs.initialValue(info.prefab, mainPart(defs.parts(info.prefab)), 'TriggerRadius')!;
   }
   private ringGeo = new RingGeometry(0.94, 1, 64);
-  /** 是否显示已摆装置的范围圈（规划阶段） */
-  showMarks = false;
   /** 每件装置脚下的彩色底环：一眼分清哪些是你的装置、各是什么 */
   private feet: InstancedMesh;
   private footM = new Matrix4();
@@ -234,12 +232,12 @@ export class Overlay {
   /** 已摆装置的范围圈：布置变化时重建 */
   private updateMarks(): void {
     const s = this.session;
-    const version = this.showMarks ? s.planVersion : -2;
+    const version = s.planning ? s.planVersion : -2;
     if (version === this.marksVersion) return;
     this.marksVersion = version;
     for (const c of this.marks.children) ((c as Mesh).material as MeshBasicMaterial | SpriteMaterial).dispose();
     this.marks.clear();
-    if (!this.showMarks) return;
+    if (!s.planning) return;
     for (const p of s.placements) {
       if (p.tool === 'wall') continue;
       const icon = new Sprite(new SpriteMaterial({ map: this.badge(p.tool), sizeAttenuation: false, depthTest: false, transparent: true }));

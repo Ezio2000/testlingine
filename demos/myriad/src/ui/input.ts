@@ -2,7 +2,6 @@
 // 任何阶段：拖动空地平移、右键或双指旋转、滚轮或捏合缩放、WASD/QE 移动与旋转镜头。
 // 落点用 ningine 模拟自己的射线查询（SimView.raycast）求得。
 import { Vector3 } from 'three';
-import type { Session } from '../game/session';
 import type { GameView } from '../render/view';
 import type { ToolId } from '../levels/types';
 import { TOOLS } from '../game/kinds';
@@ -22,8 +21,6 @@ export class Input {
   /** 拖动的起点：石垒的第一块、鼓风机的位置 */
   from: Vector3 | null = null;
   enabled = true;
-  /** 布置阶段才能摆放和拿起装置 */
-  planning = false;
   private ptrs = new Map<number, Ptr>();
   private mode: 'none' | 'tap' | 'pan' | 'rotate' | 'drag' | 'pinch' = 'none';
   private pinch = { distance: 0, angle: 0, x: 0, y: 0 };
@@ -34,12 +31,12 @@ export class Input {
   /** 玩家最近一次动镜头的时间（毫秒）：观战镜头在这之后一阵子不自动移动 */
   lastCamera = -1e9;
 
-  constructor(private canvas: HTMLCanvasElement, private ctx: () => { session: Session; view: GameView } | null, private cb: InputCallbacks) {
+  constructor(private canvas: HTMLCanvasElement, private getView: () => GameView | undefined, private cb: InputCallbacks) {
     canvas.addEventListener('pointerdown', e => this.down(e));
     addEventListener('pointermove', e => this.move(e));
     addEventListener('pointerup', e => this.up(e));
     addEventListener('pointercancel', e => { this.ptrs.delete(e.pointerId); this.mode = 'none'; this.from = null; });
-    canvas.addEventListener('wheel', e => { e.preventDefault(); this.lastCamera = performance.now(); this.ctx()?.view.rig.zoom(Math.exp(e.deltaY * 0.0011)); }, { passive: false });
+    canvas.addEventListener('wheel', e => { e.preventDefault(); this.lastCamera = performance.now(); this.getView()?.rig.zoom(Math.exp(e.deltaY * 0.0011)); }, { passive: false });
     canvas.addEventListener('contextmenu', e => e.preventDefault());
     addEventListener('keydown', e => this.keys.add(e.key.toLowerCase()));
     addEventListener('keyup', e => this.keys.delete(e.key.toLowerCase()));
@@ -54,17 +51,12 @@ export class Input {
 
   /** 屏幕坐标 → 模拟里的落点（以及命中的物体） */
   pick(cx: number, cy: number): { at: Vector3; body: number } | null {
-    const c = this.ctx();
-    if (!c) return null;
+    const view = this.getView();
+    if (!view) return null;
     const r = this.canvas.getBoundingClientRect();
-    c.view.rig.ray((cx - r.left) / r.width, (cy - r.top) / r.height, this.o, this.d);
-    if (!c.session.view.raycast(this.o.x, this.o.y, this.o.z, this.d.x, this.d.y, this.d.z, 500, this.hit)) return null;
+    view.rig.ray((cx - r.left) / r.width, (cy - r.top) / r.height, this.o, this.d);
+    if (!view.session.view.raycast(this.o.x, this.o.y, this.o.z, this.d.x, this.d.y, this.d.z, 500, this.hit)) return null;
     return { at: this.o.clone().addScaledVector(this.d, this.hit.distance), body: this.hit.body };
-  }
-
-  private isDevice(body: number): boolean {
-    const c = this.ctx();
-    return !!c && c.session.planning && c.session.placementOf(body) >= 0;
   }
 
   private measurePinch() {
@@ -85,9 +77,10 @@ export class Input {
     }
     if (e.button === 2) { this.mode = 'rotate'; return; }
     if (e.button === 1) { this.mode = 'pan'; return; }
-    if (this.planning && this.tool && TOOLS[this.tool].mode !== 'place') {
+    const session = this.getView()?.session;
+    if (session?.planning && this.tool && TOOLS[this.tool].mode !== 'place') {
       const h = this.pick(e.clientX, e.clientY);
-      if (h && !this.isDevice(h.body)) {
+      if (h && session.placementOf(h.body) < 0) {
         this.from = h.at;
         this.hover = h.at.clone();
         this.mode = 'drag';
@@ -99,30 +92,30 @@ export class Input {
 
   private move(e: PointerEvent): void {
     const p = this.ptrs.get(e.pointerId);
-    const c = this.ctx();
+    const view = this.getView();
     if (!p) {
-      if (e.pointerType === 'mouse' && this.planning && this.tool && c && e.target === this.canvas) this.hover = this.pick(e.clientX, e.clientY)?.at ?? null;
+      if (e.pointerType === 'mouse' && view?.session.planning && this.tool && e.target === this.canvas) this.hover = this.pick(e.clientX, e.clientY)?.at ?? null;
       return;
     }
     const dx = e.clientX - p.x, dy = e.clientY - p.y;
     p.x = e.clientX; p.y = e.clientY;
-    if (!c) return;
+    if (!view) return;
     const h = this.canvas.clientHeight || 1;
     if (this.mode === 'pinch' || this.mode === 'rotate' || this.mode === 'pan') this.lastCamera = performance.now();
     if (this.mode === 'pinch' && this.ptrs.size >= 2) {
       const prev = this.pinch, next = this.measurePinch();
-      if (prev.distance > 0) c.view.rig.zoom(prev.distance / Math.max(1, next.distance));
+      if (prev.distance > 0) view.rig.zoom(prev.distance / Math.max(1, next.distance));
       const da = next.angle - prev.angle;
-      c.view.rig.rotate(-Math.atan2(Math.sin(da), Math.cos(da)));
-      c.view.rig.pan(next.x - prev.x, next.y - prev.y, h);
+      view.rig.rotate(-Math.atan2(Math.sin(da), Math.cos(da)));
+      view.rig.pan(next.x - prev.x, next.y - prev.y, h);
       this.pinch = next;
       return;
     }
-    if (this.mode === 'rotate') { c.view.rig.rotate(-dx * 0.008); return; }
+    if (this.mode === 'rotate') { view.rig.rotate(-dx * 0.008); return; }
     if (this.mode === 'tap' && Math.hypot(e.clientX - p.sx, e.clientY - p.sy) > (p.touch ? 12 : 6)) this.mode = 'pan';
-    if (this.mode === 'pan') { c.view.rig.pan(dx, dy, h); return; }
+    if (this.mode === 'pan') { view.rig.pan(dx, dy, h); return; }
     if (this.mode === 'drag') this.hover = this.pick(e.clientX, e.clientY)?.at ?? this.hover;
-    else if (this.planning && this.tool && !p.touch) this.hover = this.pick(e.clientX, e.clientY)?.at ?? null;
+    else if (view.session.planning && this.tool && !p.touch) this.hover = this.pick(e.clientX, e.clientY)?.at ?? null;
   }
 
   private up(e: PointerEvent): void {
@@ -140,10 +133,11 @@ export class Input {
       this.hover = to;
       return;
     }
-    if (mode !== 'tap' || p.button !== 0 || !this.planning) return;
+    const session = this.getView()?.session;
+    if (mode !== 'tap' || p.button !== 0 || !session?.planning) return;
     const h = this.pick(e.clientX, e.clientY);
     if (!h) return;
-    if (this.isDevice(h.body)) { this.cb.pick(h.body); return; }
+    if (session.placementOf(h.body) >= 0) { this.cb.pick(h.body); return; }
     if (!this.tool) return;
     this.hover = h.at;
     this.cb.place(this.tool, h.at);
@@ -151,9 +145,9 @@ export class Input {
 
   /** 键盘平移、旋转、缩放（每帧） */
   update(dt: number): void {
-    const c = this.ctx();
-    if (!c || !this.enabled) return;
-    const k = this.keys, rig = c.view.rig, sp = 520 * dt;
+    const view = this.getView();
+    if (!view || !this.enabled) return;
+    const k = this.keys, rig = view.rig, sp = 520 * dt;
     if (k.size && ['a', 'd', 'w', 's', 'q', 'e', '=', '+', '-', 'arrowleft', 'arrowright', 'arrowup', 'arrowdown'].some(key => k.has(key))) this.lastCamera = performance.now();
     if (k.has('a') || k.has('arrowleft')) rig.pan(sp, 0, 800);
     if (k.has('d') || k.has('arrowright')) rig.pan(-sp, 0, 800);
