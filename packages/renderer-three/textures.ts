@@ -1,5 +1,5 @@
 import {
-  ClampToEdgeWrapping, type IUniform, GLSL3, LinearMipmapLinearFilter, LinearFilter, Mesh, OrthographicCamera, PlaneGeometry,
+  CanvasTexture, ClampToEdgeWrapping, SRGBColorSpace, type IUniform, GLSL3, LinearMipmapLinearFilter, LinearFilter, Mesh, OrthographicCamera, PlaneGeometry,
   RawShaderMaterial, RepeatWrapping, Scene, WebGLArrayRenderTarget, type WebGLRenderer,
 } from 'three';
 
@@ -75,4 +75,23 @@ export function bakeTextures<T>(renderer: WebGLRenderer, layers: readonly [strin
     quad.geometry.dispose();
   }
   return { target, index, size, dispose: () => target.dispose() };
+}
+
+/** 立即绘制底图，SVG 解码后重绘。纹理提前释放时取消回调。 */
+export function svgTexture(svg: string, size: number, paint: (ctx: CanvasRenderingContext2D, image?: HTMLImageElement) => void) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const context = canvas.getContext('2d')!;
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = SRGBColorSpace;
+  paint(context);
+  const image = new Image();
+  image.onload = () => {
+    context.clearRect(0, 0, size, size);
+    paint(context, image);
+    texture.needsUpdate = true;
+  };
+  texture.addEventListener('dispose', () => { image.onload = null; });
+  image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  return texture;
 }

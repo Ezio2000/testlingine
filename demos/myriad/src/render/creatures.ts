@@ -1,8 +1,7 @@
 // 敌人的外观：模拟里它们只是球（会跳、会滚、会飞、会被点燃冻住电晕），这里画成有性格的小怪物。
 // 跳跃的拉伸挤压、翅膀拍打、受击闪白、着火发光、冻成冰坨，都由模拟状态驱动。
 import {
-  BufferAttribute, Color, DoubleSide, IcosahedronGeometry,
-  Matrix4, type MeshStandardMaterial, PlaneGeometry, Quaternion,
+  DoubleSide, IcosahedronGeometry, Matrix4, type MeshStandardMaterial, PlaneGeometry, Quaternion,
   type Scene, type Texture, Vector3, type BufferGeometry as BG,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -18,17 +17,7 @@ import { Billboards, disposeOwned, geometry, standardSurface, PointBatch, interp
 
 const finishes = ['body', 'eye', 'wing', 'fire', 'gel'] as const;
 type Finish = typeof finishes[number];
-function part(g: BG, color: string, finish: Finish = 'body'): BG {
-  const kind = finishes.indexOf(finish);
-  const geo = geometry.plainGeometry(g);
-  const n = geo.getAttribute('position').count;
-  const c = new Color(color);
-  const col = new Float32Array(n * 3), k = new Float32Array(n);
-  for (let i = 0; i < n; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; k[i] = kind; }
-  geo.setAttribute('color', new BufferAttribute(col, 3));
-  geo.setAttribute('aPart', new BufferAttribute(k, 1));
-  return geo;
-}
+const part = (mesh: BG, color: string, finish: Finish = 'body') => geometry.paint(mesh, color, finishes.indexOf(finish));
 const sph = (r: number, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1, d = 3) => {
   const g = new IcosahedronGeometry(r, d); g.scale(sx, sy, sz); g.translate(x, y, z); return g;
 };
@@ -40,7 +29,7 @@ const toonEyes = (x: number, y: number, z: number, r: number, iris = '#1a120c') 
   part(sph(r * 0.16, x + r * 0.2, y + r * 0.3, z + r * 0.78, 1, 1, 1, 1), '#ffffff', 'eye'), part(sph(r * 0.16, -x + r * 0.2, y + r * 0.3, z + r * 0.78, 1, 1, 1, 1), '#ffffff', 'eye'),
 ];
 
-type Piece = (geometry.Primitive & { color: string; pair?: boolean; finish?: Finish })
+type Piece = (geometry.Part & { color: string; finish?: Finish })
   | { shape: 'eyes'; position: [number, number, number]; radius: number; color: string }
   | { shape: 'wings' };
 interface ActorModel {
@@ -70,13 +59,7 @@ function model(kind: EnemyKind): BG {
     } else {
       const color = palette?.[p.color] ?? p.color;
       if (p.shape === 'eyes') P.push(...toonEyes(...p.position, p.radius, color));
-      else {
-        P.push(part(geometry.primitive(p), color, p.finish));
-        if (p.pair) {
-          const [x, y, z] = p.position!, [rx, ry, rz] = p.rotation ?? [0, 0, 0];
-          P.push(part(geometry.primitive({ ...p, position: [-x, y, z], rotation: [rx, ry, -rz] }), color, p.finish));
-        }
-      }
+      else for (const mesh of geometry.pieces(p)) P.push(part(mesh, color, p.finish));
     }
   }
   const g = mergeGeometries(P);

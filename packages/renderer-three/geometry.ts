@@ -1,6 +1,6 @@
 // 单位模型由部位矩阵缩放。盒子边长为 1，球体半径为 1。
 import {
-  BoxGeometry, BufferGeometry, Float32BufferAttribute, ConeGeometry, CylinderGeometry, IcosahedronGeometry, LatheGeometry, PlaneGeometry,
+  BoxGeometry, BufferAttribute, BufferGeometry, Color, Float32BufferAttribute, ConeGeometry, CylinderGeometry, IcosahedronGeometry, LatheGeometry, PlaneGeometry,
   Mesh, MeshStandardMaterial, type MeshStandardMaterialParameters, OctahedronGeometry, SphereGeometry, TorusGeometry, Vector2, Vector3,
 } from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -126,4 +126,37 @@ export function assembleMeshes<M extends string, K extends string>(kit: MeshKit<
     mesh.receiveShadow = !!receive;
     return [name, mesh];
   })) as Record<K, Mesh<BufferGeometry, MeshStandardMaterial>>;
+}
+
+export type Part = Primitive & { copy?: XYZ; pair?: boolean };
+
+/** 平移副本沿用原网格，左右成对的部位分别构建，旋转沿 Z 轴反向。 */
+export function pieces(part: Part): BufferGeometry[] {
+  const mesh = primitive(part);
+  if (part.copy) return [mesh, mesh.clone().translate(...part.copy)];
+  if (!part.pair) return [mesh];
+  const [x, y, z] = part.position ?? [0, 0, 0], [rx, ry, rz] = part.rotation ?? [0, 0, 0];
+  return [mesh, primitive({ ...part, position: [-x, y, z], rotation: [rx, ry, -rz] })];
+}
+
+/** 以顶点颜色和分组编号区分同一批次里的各部位。 */
+export function paint(mesh: BufferGeometry, color: string, group: number): BufferGeometry {
+  const g = plainGeometry(mesh), n = g.getAttribute('position').count;
+  const rgb = new Color(color), colors = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) rgb.toArray(colors, 3 * i);
+  g.setAttribute('color', new BufferAttribute(colors, 3));
+  g.setAttribute('aPart', new BufferAttribute(new Float32Array(n).fill(group), 1));
+  return g;
+}
+
+/** 局部 +Z 方向的等距截面，宽度可随距离变化。 */
+export function strip(length: number, segments: number, halfWidth: (z: number) => number): BufferGeometry {
+  if (!Number.isSafeInteger(segments) || segments < 1) throw new RangeError('无效截面数量');
+  const positions: number[] = [];
+  for (let i = 0; i < segments; i++) {
+    const a = (i / segments) * length, b = ((i + 1) / segments) * length;
+    const wa = halfWidth(a), wb = halfWidth(b);
+    positions.push(-wa, 0, a, wa, 0, a, wb, 0, b, -wa, 0, a, wb, 0, b, -wb, 0, b);
+  }
+  return new BufferGeometry().setAttribute('position', new Float32BufferAttribute(positions, 3));
 }

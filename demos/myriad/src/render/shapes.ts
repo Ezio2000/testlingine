@@ -17,17 +17,14 @@ const generated = { bramble, boulder, trunk, crystals,
   cylinder: geometry.cylinder, roundedBox: geometry.roundedBox, sphere: geometry.sphere,
 };
 export const symbols = (names: readonly string[]) => names.map((name, i) => `const int ${name.toUpperCase()} = ${i};`).join('\n');
-export type Parts = (geometry.Primitive & { copy?: [number, number, number] })[];
+export type Parts = geometry.Part[];
 export type Form = keyof typeof forms | keyof typeof generated | 'pine' | 'mushroom';
 
 export function make(name: Form, args: number[] = []): BufferGeometry {
   if (name === 'pine' || name === 'mushroom') return crown(name, args[0]!);
   if (Object.hasOwn(generated, name)) return generated[name as keyof typeof generated](args[0]!, args[1], args[2]);
   const parts = forms[name as keyof typeof forms] as unknown as Parts;
-  const meshes = parts.flatMap(part => {
-    const mesh = geometry.primitive(part);
-    return part.copy ? [mesh, mesh.clone().translate(...part.copy)] : [mesh];
-  });
+  const meshes = parts.flatMap(geometry.pieces);
   return meshes.length === 1 ? plainGeometry(meshes[0]!) : joinShapes(meshes);
 }
 

@@ -1,10 +1,10 @@
 // 交互叠加层：规划阶段的装置虚影（按装置形状）、作用范围、已摆装置的范围圈、鼓风机的风区，
 // 以及敌人此刻路线的流光提示（摆一块墙，路线立刻改道）。
 import {
-  AdditiveBlending, BoxGeometry, Float32BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Group, Mesh, MeshBasicMaterial,
-  RingGeometry, type Scene, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace,
+  AdditiveBlending, BoxGeometry, BufferGeometry, type CanvasTexture, Color, DoubleSide, Group, Mesh, MeshBasicMaterial,
+  RingGeometry, type Scene, SphereGeometry, Sprite, SpriteMaterial,
 } from 'three';
-import { disposeOwned, geometry, InstanceLayer, pathGeometry } from '@ningine/renderer-three';
+import { disposeOwned, geometry, InstanceLayer, pathGeometry, svgTexture } from '@ningine/renderer-three';
 import { field, type Clock } from './field';
 import { badges } from '../ui/hud';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -30,20 +30,6 @@ function ghostGeometry(source: Picture, tool: ToolId): BufferGeometry {
   return shapes.length === 1 ? shapes[0]! : mergeGeometries(shapes.map(geometry.plainGeometry));
 }
 
-/** 鼓风机的风区：从风口往前张开的扇形（局部 +z） */
-function wedge(length: number, gustWidth: (z: number) => number): BufferGeometry {
-  const pos: number[] = [];
-  const n = 12;
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * length, b = ((i + 1) / n) * length;
-    const wa = gustWidth(a), wb = gustWidth(b);
-    pos.push(-wa, 0, a, wa, 0, a, wb, 0, b, -wa, 0, a, wb, 0, b, -wb, 0, b);
-  }
-  const g = new BufferGeometry();
-  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
-  return g;
-}
-
 export class Overlay {
   private ring: Mesh;
   private inner: Mesh;
@@ -67,7 +53,7 @@ export class Overlay {
   constructor(scene: Scene, private source: Picture, clock: Clock = { value: 0 }) {
     for (const tool of source.guides) {
       if (source.mode(tool) === 'line') this.blocks.set(tool, new BoxGeometry(...source.outline(tool)[0]!.size));
-      else this.wedges.set(tool, wedge(source.range(tool), z => source.gustWidth(tool, z)));
+      else this.wedges.set(tool, geometry.strip(source.range(tool), 12, z => source.gustWidth(tool, z)));
     }
     this.ring = new Mesh(new RingGeometry(0.93, 1, 72), new MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.75, depthWrite: false, side: DoubleSide }));
     this.ring.rotation.x = -Math.PI / 2;
@@ -154,25 +140,16 @@ export class Overlay {
   private badges = new Map<ToolId, CanvasTexture>();
   /** 布置阶段每件装置头顶的图标（和装置栏同一套图标），一眼看出哪儿摆了什么 */
   private badge(tool: ToolId): CanvasTexture {
-    let t = this.badges.get(tool);
-    if (t) return t;
-    const c = document.createElement('canvas');
-    c.width = c.height = 96;
-    const g = c.getContext('2d')!;
-    const tex = new CanvasTexture(c);
-    tex.colorSpace = SRGBColorSpace;
-    const draw = (img?: HTMLImageElement) => {
-      g.clearRect(0, 0, 96, 96);
+    const cached = this.badges.get(tool);
+    if (cached) return cached;
+    const { icon, tint } = badges[tool];
+    const svg = icon.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" ');
+    const tex = svgTexture(svg, 96, (g, img) => {
       g.beginPath(); g.arc(48, 48, 43, 0, Math.PI * 2);
       g.fillStyle = 'rgba(18, 16, 24, 0.82)'; g.fill();
-      g.lineWidth = 6; g.strokeStyle = badges[tool].tint; g.stroke();
+      g.lineWidth = 6; g.strokeStyle = tint; g.stroke();
       if (img) g.drawImage(img, 18, 18, 60, 60);
-      tex.needsUpdate = true;
-    };
-    draw();
-    const img = new Image();
-    img.onload = () => draw(img);
-    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(badges[tool].icon.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" '));
+    });
     this.badges.set(tool, tex);
     return tex;
   }
