@@ -4,31 +4,23 @@ import type { LevelBuilder } from '../builder';
 
 export function vale(b: LevelBuilder): void {
   const { width: W, depth: D } = b;
+  b.grid((x, z) => {
+    const n = b.noise(x, z, 0.13);
+    let h: number;
+    if (x < 13) h = 0.5 + Math.round((n - 0.45) * 4) * 0.25;
+    else if (x <= 17) h = 0.5;
+    else h = 0.5 + Math.min(1.75, Math.max(0, (x - 17) * 0.22 + (n - 0.5) * 1.4));
+    h = Math.max(0.25, Math.round(h * 4) / 4);
+    // 心核所在的台地
+    if (Math.hypot(x - 27.5, z - 10.5) < 3.2) h = 2.0;
+    const dry = x < 12 && b.noise(x, z, 0.2, 2, 5) > 0.52;
+    b.col(x, z, h, dry ? 'DryGrass' : 'Grass');
+  });
+  // 河岸铺沙，南端留一段浅滩。
   for (let z = 0; z < D; z++) {
-    for (let x = 0; x < W; x++) {
-      const n = b.noise(x, z, 0.13);
-      let h: number;
-      if (x < 13) h = 0.5 + Math.round((n - 0.45) * 4) * 0.25;
-      else if (x <= 17) h = 0.5;
-      else h = 0.5 + Math.min(1.75, Math.max(0, (x - 17) * 0.22 + (n - 0.5) * 1.4));
-      h = Math.max(0.25, Math.round(h * 4) / 4);
-      // 心核所在的台地
-      if (Math.hypot(x - 27.5, z - 10.5) < 3.2) h = 2.0;
-      const dry = x < 12 && b.noise(x, z, 0.2, 2, 5) > 0.52;
-      b.col(x, z, h, dry ? 'DryGrass' : 'Grass');
-    }
-  }
-  // 由北向南的河：深水三格宽，南端有一片浅滩
-  for (let z = 0; z < D; z++) {
-    for (let x = 14; x <= 16; x++) {
-      const ford = z >= 18 && z <= 19;
-      b.liquid(x, z, ford ? 'shallow' : 'deep', 0.25, ford ? -0.1 : -0.9);
-    }
-  }
-  // 河岸铺沙
-  for (let z = 0; z < D; z++) {
-    b.col(13, z, 0.5, 'Sand');
-    b.col(17, z, 0.5, 'Sand');
+    const ford = z === 18 || z === 19;
+    for (let x = 14; x <= 16; x++) b.liquid(x, z, ford ? 'shallow' : 'deep', 0.25, ford ? -0.1 : -0.9);
+    for (const x of [13, 17]) b.col(x, z, 0.5, 'Sand');
   }
   b.landmarks();
   // 东岸森林

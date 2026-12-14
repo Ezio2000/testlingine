@@ -4,13 +4,13 @@
 // 宿主只做两件事：读只读视图、下命令（生成、冲量、属性修改、移除）。伤害、燃烧、冻结、导电、爆炸
 // 全由 data/ 里的规律决定。回放模式下不下任何命令，只按日志重放，画面由同样的状态推导。
 import {
-  OBJECT_SPLIT, PHYSICS_DT, PHYSICS_HZ, POINT_REMOVED,
+  OBJECT_SPLIT, PHYSICS_HZ, POINT_REMOVED,
   type CommandLog, type ObjectDesc, type SimEvent, type Vec3,
 } from '@ningine/core';
 import type { Discovery } from '../catalog';
 import { Defs } from '../core/defs';
 import type { Overrides } from '../core/defs';
-import { Game, GameClock, Rng, type PointSubscription } from '@ningine/game';
+import { Game, GameSession, Rng, type PointSubscription } from '@ningine/game';
 import type { BuiltLevel, EnemyKind, ToolId } from '../levels/types';
 import { Nav } from './navigation';
 import { gait } from './kinds';
@@ -32,8 +32,7 @@ export interface SessionOptions {
   planning?: boolean;
 }
 
-export class Session {
-  readonly driver: Game;
+export class Session extends GameSession<GameEvent> {
   readonly changes: PointSubscription;
   readonly nav: Nav;
   readonly rng: Rng;
@@ -41,7 +40,6 @@ export class Session {
   readonly springs = new Set<number>();
   get burning(): ReadonlySet<number> { return this.effects.burning; }
   get charged(): ReadonlySet<number> { return this.effects.charged; }
-  readonly replay: boolean;
   readonly planning: boolean;
   heartHp: number;
   readonly heartMax: number;
@@ -56,8 +54,6 @@ export class Session {
   get placements(): readonly Placement[] { return this.planner.items; }
   /** 开战后的装置（画面读它们的瞄准方向） */
   readonly devices: readonly Device[];
-  private readonly listeners = new Set<(e: GameEvent) => void>();
-  private readonly clock = new GameClock(PHYSICS_DT, 0.99);
   readonly visualRng: Rng;
   private found = new Set<string>();
   readonly cruise: number;
@@ -71,11 +67,10 @@ export class Session {
   }
 
   constructor(readonly defs: Defs, readonly level: BuiltLevel, opts: SessionOptions = {}) {
-    this.replay = !!opts.replay;
-    this.planning = !!opts.planning;
-    this.driver = new Game(defs, {
+    super(new Game(defs, {
       scene: level.scene, replay: opts.replay, trackPoints: true, observeModifiers: ['Devour', 'Arc', 'CoilVent'],
-    });
+    }), { maxDelta: 0.1, maxSteps: 5, carry: 0.99 });
+    this.planning = !!opts.planning;
     this.changes = this.driver.watchPoints({ attributes: ['Health', 'Speed', 'Charge'] });
     this.effects = new GameEvents(this);
     this.visualRng = new Rng(level.spec.seed * 17 + 13);
@@ -108,19 +103,9 @@ export class Session {
   large(f: Foe) { return !!f.info.large; }
   bindPlacement(i: number, object: number) { this.planner.bind(i, object); }
   get goal() { return this.level.heart; }
-  get view() { return this.driver.view; }
-  get tick() { return this.view.tick; }
-  get time() { return this.view.tick * PHYSICS_DT; }
-  get alpha() { return this.clock.alpha; }
   get waves() { return this.level.spec.waves.length; }
   get lastWave() { return this.waveIndex >= this.waves - 1; }
   get betweenWaves() { return this.waveManager.empty && !this.lastWave; }
-
-  on(fn: (e: GameEvent) => void): () => void {
-    this.listeners.add(fn);
-    return () => { this.listeners.delete(fn); };
-  }
-  emit(e: GameEvent): void { for (const fn of this.listeners) fn(e); }
 
   discover(key: Discovery): void {
     if (this.found.has(key)) return;
@@ -146,15 +131,6 @@ export class Session {
   materialAt(point: number): string {
     return this.defs.materialName(this.view.pointMaterial[point]!);
   }
-
-  // ------------------------------------------------------------------ 推进
-
-  /** 按真实时间推进，倍速回放的最后一帧精确停在记录步。 */
-  update(dt: number, speed: number, stopTick = Infinity): number {
-    return this.clock.advance(Math.min(dt, 0.1) * speed, () => this.step(), Math.ceil(5 * speed), stopTick - this.tick);
-  }
-
-  step(): void { this.driver.step(); }
 
   /** 战斗和规划沙盘共用同一批生成、拆分和移除回执。 */
   private processEvent(e: SimEvent): void {
@@ -219,10 +195,5 @@ export class Session {
 
   launch(desc: ObjectDesc, vx: number, vy: number, vz: number): void {
     this.driver.spawn(desc, { velocity: [vx, vy, vz] });
-  }
-
-  destroy(): void {
-    this.listeners.clear();
-    this.driver.destroy();
   }
 }

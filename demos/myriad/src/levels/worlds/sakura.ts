@@ -3,14 +3,11 @@
 import type { LevelBuilder } from '../builder';
 
 export function sakura(b: LevelBuilder): void {
-  const { width: W, depth: D } = b;
   const level = (z: number) => (z < 9 ? 3 : z < 17 ? 1.75 : 0.5);
-  for (let z = 0; z < D; z++) {
-    for (let x = 0; x < W; x++) {
-      const path = Math.abs(x + 0.5 - (16 + Math.sin(z * 0.35) * 5)) < 1.2;
-      b.col(x, z, level(z), path ? 'Cobble' : b.noise(x, z, 0.3, 2, 3) > 0.62 ? 'Grass' : 'Moss');
-    }
-  }
+  b.grid((x, z) => {
+    const path = Math.abs(x + 0.5 - (16 + Math.sin(z * 0.35) * 5)) < 1.2;
+    b.col(x, z, level(z), path ? 'Cobble' : b.noise(x, z, 0.3, 2, 3) > 0.62 ? 'Grass' : 'Moss');
+  });
   // 台阶：三处，每处两格，每级约 0.4
   for (const x of [5, 6, 15, 16, 26, 27]) {
     b.col(x, 16, 1.3, 'Cobble', 'Bedrock'); b.col(x, 15, 1.75, 'Cobble');

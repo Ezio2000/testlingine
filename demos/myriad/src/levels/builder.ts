@@ -53,6 +53,10 @@ export class LevelBuilder {
 
   get climate(): Overrides['climate'] { return this.spec.climate; }
 
+  grid(cell: (x: number, z: number) => void): void {
+    for (let z = 0; z < this.depth; z++) for (let x = 0; x < this.width; x++) cell(x, z);
+  }
+
   inside(x: number, z: number): boolean { return x >= 0 && z >= 0 && x < this.width && z < this.depth; }
   column(x: number, z: number): Column | null { return this.inside(x, z) ? this.cols[z * this.width + x]! : null; }
   /** 格子中心的世界坐标：格子 (x, z) 的中心在 (x + 0.5, z + 0.5) */

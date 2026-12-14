@@ -6,15 +6,12 @@ import type { LevelBuilder } from '../builder';
 const TIERS = [0.5, 2, 3.5, 5];
 
 export function citadel(b: LevelBuilder): void {
-  const { width: W, depth: D } = b;
   const tier = (x: number, z: number) => (x >= 22 && z >= 22 ? 3 : x >= 15 && z >= 15 ? 2 : x >= 8 && z >= 8 ? 1 : 0);
-  for (let z = 0; z < D; z++) {
-    for (let x = 0; x < W; x++) {
-      const t = tier(x, z);
-      const garden = b.noise(x, z, 0.3, 2, 13) > 0.6;
-      b.col(x, z, TIERS[t]!, t === 0 ? (garden ? 'Cobble' : 'Grass') : garden ? 'Grass' : 'Cobble');
-    }
-  }
+  b.grid((x, z) => {
+    const t = tier(x, z);
+    const garden = b.noise(x, z, 0.3, 2, 13) > 0.6;
+    b.col(x, z, TIERS[t]!, t === 0 ? (garden ? 'Cobble' : 'Grass') : garden ? 'Grass' : 'Cobble');
+  });
   // 石阶：每两层之间两道（西面一道、南面一道），每级 0.5
   const stairs = (cells: [number, number][], heights: number[]) => cells.forEach(([x, z], i) => b.col(x, z, heights[i % heights.length]!, 'Cobble', 'Bedrock'));
   for (const z of [11, 12]) stairs([[6, z], [7, z]], [1, 1.5]);

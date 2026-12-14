@@ -34,12 +34,8 @@ export function summit(b: LevelBuilder): void {
       }
     }
   };
-  for (let k = 0; k < 5; k++) {
-    const [x0, z0, h0] = isles[k]!, [x1, z1, h1] = isles[k + 1]!;
-    steps(x0, z0, h0, x1, z1, h1);
-  }
-  const [lx, lz, lh] = isles[5]!;
-  steps(lx, lz, lh, CX, CZ, 5.5);
+  isles.push([CX, CZ, 5.5]);
+  for (let i = 1; i < isles.length; i++) steps(...isles[i - 1]!, ...isles[i]!);
   // 捷径：第二座岛到中央——一座木桥加两块浮空平台（拆掉它们，泰坦就得绕远路）
   b.landmarks();
   for (let x = 24; x <= 25; x++) for (const z of [13, 14]) if (!b.column(x, z)) b.col(x, z, 2.75, 'Cobble', 'Bedrock', { bottom: 2 });

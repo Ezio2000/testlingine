@@ -21,19 +21,17 @@ export function caverns(b: LevelBuilder): void {
     }
     return best;
   };
-  for (let z = 0; z < D; z++) {
-    for (let x = 0; x < W; x++) {
-      const d = near(x, z);
-      const hall = Math.hypot(x - 28, z - 13) < 4;
-      const width = 1.3 + b.noise(x, z, 0.3, 2, 3) * 0.9;
-      if (d < width || hall) {
-        const glow = b.noise(x, z, 0.35, 2, 7) > 0.55;
-        b.col(x, z, hall ? 1 : 0.5, glow ? 'Moss' : 'Cobble', 'Bedrock');
-      } else {
-        b.col(x, z, 3.5 + Math.round(b.noise(x, z, 0.25, 2, 19) * 4) * 0.25, null, 'Bedrock');
-      }
+  b.grid((x, z) => {
+    const d = near(x, z);
+    const hall = Math.hypot(x - 28, z - 13) < 4;
+    const width = 1.3 + b.noise(x, z, 0.3, 2, 3) * 0.9;
+    if (d < width || hall) {
+      const glow = b.noise(x, z, 0.35, 2, 7) > 0.55;
+      b.col(x, z, hall ? 1 : 0.5, glow ? 'Moss' : 'Cobble', 'Bedrock');
+    } else {
+      b.col(x, z, 3.5 + Math.round(b.noise(x, z, 0.25, 2, 19) * 4) * 0.25, null, 'Bedrock');
     }
-  }
+  });
   // 东侧大厅的台阶
   for (let z = 10; z <= 16; z++) { const c = b.column(24, z); if (c && c.top < 1) b.col(24, z, 0.75, 'Cobble'); }
   // 地下河：自北向南切过隧道，只有两座桥

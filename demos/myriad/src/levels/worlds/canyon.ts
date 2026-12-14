@@ -13,18 +13,16 @@ export function canyon(b: LevelBuilder): void {
     const blob = b.noise(x, z, 0.25, 2, 4) > 0.7 && x > 3 && x < W - 6 && z > 2 && z < D - 3;
     return ((band1 && !gap1) || (band2 && !gap2) || edgeN || edgeS || blob) && x < W - 5;
   };
-  for (let z = 0; z < D; z++) {
-    for (let x = 0; x < W; x++) {
-      if (mesa(x, z)) {
-        const h = 3 + Math.round(b.noise(x, z, 0.2, 2, 9) * 3) * 0.5;
-        b.col(x, z, h, null, 'Bedrock');
-        continue;
-      }
-      const dry = b.noise(x, z, 0.22, 3, 17) > 0.55;
-      const plateau = Math.hypot(x - 30, z - 12) < 3.4 || x >= W - 4;
-      b.col(x, z, plateau ? 1 : 0, dry && !plateau ? 'DryGrass' : 'Sand');
+  b.grid((x, z) => {
+    if (mesa(x, z)) {
+      const h = 3 + Math.round(b.noise(x, z, 0.2, 2, 9) * 3) * 0.5;
+      b.col(x, z, h, null, 'Bedrock');
+      return;
     }
-  }
+    const dry = b.noise(x, z, 0.22, 3, 17) > 0.55;
+    const plateau = Math.hypot(x - 30, z - 12) < 3.4 || x >= W - 4;
+    b.col(x, z, plateau ? 1 : 0, dry && !plateau ? 'DryGrass' : 'Sand');
+  });
   // 东端台地的坡道
   for (let z = 9; z <= 15; z++) b.col(W - 6, z, 0.5, 'Sand');
   // 可炸开的薄砂岩墙：封住两处横向通道

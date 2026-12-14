@@ -1,12 +1,13 @@
 // 宿主只需在进程启动时初始化一次物理。每局独立持有命令日志、事件和只读视图。
 import {
   clearEvents, createSim, destroySim, enqueueCommand, enqueueReplayStep, hashState, hashToHex, isRuleStepDue, loadScene,
-  OBJECT_REMOVED, OBJECT_SPAWNED, OBJECT_SPLIT, POINT_REMOVED, replay, stepPhysics, stepSim, viewOf,
+  OBJECT_REMOVED, OBJECT_SPAWNED, OBJECT_SPLIT, PHYSICS_DT, POINT_REMOVED, replay, stepPhysics, stepSim, viewOf,
   type Command, type CommandLog, type CompiledProject, type ObjectDesc, type SceneData,
   type Sim, type SimEvent, type SimOptions, type SimView, type Vec3,
 } from '@ningine/core';
 import { Project, type PrefabOptions } from './project';
 import { GameQuery } from './query';
+import { GameClock } from './clock';
 import { PrefabInstance } from './instance';
 import { PointChanges, type PointFilter } from './changes';
 export { PointSet, type PointFilter } from './changes';
@@ -254,5 +255,40 @@ export class Game {
       }
     }
     for (const e of this.view.events) for (const system of this.systems) system.event?.(e);
+  }
+}
+
+/** 组合多个系统的宿主。一局独占 driver 与事件订阅；无头运行和按帧运行共用 step。 */
+export class GameSession<E> {
+  private readonly clock: GameClock;
+  private readonly listeners = new Set<(event: E) => void>();
+
+  constructor(readonly driver: Game, private readonly frame: { maxDelta: number; maxSteps: number; carry: number }) {
+    this.clock = new GameClock(PHYSICS_DT, frame.carry);
+  }
+
+  get view() { return this.driver.view; }
+  get tick() { return this.view.tick; }
+  get time() { return this.tick * PHYSICS_DT; }
+  get alpha() { return this.clock.alpha; }
+  get replay() { return this.driver.replaying; }
+
+  on(fn: (event: E) => void): () => void {
+    this.listeners.add(fn);
+    return () => { this.listeners.delete(fn); };
+  }
+
+  emit(event: E): void { for (const fn of this.listeners) fn(event); }
+  step(): void { this.driver.step(); }
+
+  /** 最大补帧数随倍速变化，回放精确停在指定步。 */
+  update(dt: number, speed = 1, stopTick = Infinity): number {
+    return this.clock.advance(Math.min(dt, this.frame.maxDelta) * speed, () => this.step(),
+      Math.ceil(this.frame.maxSteps * speed), stopTick - this.tick);
+  }
+
+  destroy(): void {
+    this.listeners.clear();
+    this.driver.destroy();
   }
 }

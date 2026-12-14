@@ -5,16 +5,14 @@ import type { LevelBuilder } from '../builder';
 export function forge(b: LevelBuilder): void {
   const { width: W, depth: D } = b;
   const river = (x: number, z: number, c: number) => Math.abs(x + 0.5 - (c + Math.sin(z * 0.45) * 1.6)) < 1.25;
-  for (let z = 0; z < D; z++) {
-    for (let x = 0; x < W; x++) {
-      if (river(x, z, 11) || river(x, z, 22)) { b.liquid(x, z, 'lava', 0.3, -0.6); continue; }
-      const n = b.noise(x, z, 0.18, 3);
-      let h = 0.75 + Math.round((n - 0.45) * 4) * 0.25;
-      if (Math.hypot(x - 30, z - 12) < 3.2) h = 1.5;
-      if (z <= 1 || z >= D - 2) h += 1.25;
-      b.col(x, z, Math.max(0.5, h), 'Ash', 'Bedrock');
-    }
-  }
+  b.grid((x, z) => {
+    if (river(x, z, 11) || river(x, z, 22)) { b.liquid(x, z, 'lava', 0.3, -0.6); return; }
+    const n = b.noise(x, z, 0.18, 3);
+    let h = 0.75 + Math.round((n - 0.45) * 4) * 0.25;
+    if (Math.hypot(x - 30, z - 12) < 3.2) h = 1.5;
+    if (z <= 1 || z >= D - 2) h += 1.25;
+    b.col(x, z, Math.max(0.5, h), 'Ash', 'Bedrock');
+  });
   // 熔岩池
   for (let z = 4; z <= 6; z++) for (let x = 16; x <= 17; x++) b.liquid(x, z, 'lava', 0.3, -0.6);
   // 铁桥：横跨两条熔岩河
