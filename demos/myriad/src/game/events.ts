@@ -10,15 +10,22 @@ export class GameEvents {
   readonly burning = new Set<number>();
   readonly charged = new Set<number>();
   private readonly frozen = new Set<number>();
-  private tmp = [0, 0, 0];
+  private readonly tmp: [number, number, number] = [0, 0, 0];
+
+  private at(point: number, pos = this.tmp) {
+    this.session.view.pointPosition(point, pos);
+    return pos;
+  }
+
+  private cue(type: 'split' | 'ignite' | 'freeze', point: number) {
+    const [x, y, z] = this.at(point);
+    this.session.emit({ type, x, y, z });
+  }
 
   /** 规划和战斗共用物理回执，只有实战与回放需要结算伤害。 */
   event(event: SimEvent): void {
     const { point, object, position } = event;
-    if (event.kind === OBJECT_SPLIT) {
-      this.session.view.pointPosition(point, this.tmp);
-      this.session.emit({ type: 'split', x: this.tmp[0]!, y: this.tmp[1]!, z: this.tmp[2]! });
-    }
+    if (event.kind === OBJECT_SPLIT) return this.cue('split', point);
     if (event.kind !== POINT_REMOVED || !position) return;
     this.session.springs.delete(point);
     if (this.session.planning) return;
@@ -76,17 +83,13 @@ export class GameEvents {
       if (charged) this.charged.add(p);
       else this.charged.delete(p);
       if (alive && v.hasTag(p, T.Burning)) {
-        if (!this.session.planning && !this.burning.has(p) && this.session.visualRng.next() < 0.25) {
-          v.pointPosition(p, this.tmp);
-          this.session.emit({ type: 'ignite', x: this.tmp[0]!, y: this.tmp[1]!, z: this.tmp[2]! });
-        }
+        if (!this.session.planning && !this.burning.has(p) && this.session.visualRng.next() < 0.25) this.cue('ignite', p);
         this.burning.add(p);
       } else this.burning.delete(p);
       if (this.session.planning) continue;
       if (alive && v.hasTag(p, T.Frozen)) {
         if (!this.frozen.has(p)) {
-          v.pointPosition(p, this.tmp);
-          this.session.emit({ type: 'freeze', x: this.tmp[0]!, y: this.tmp[1]!, z: this.tmp[2]! });
+          this.cue('freeze', p);
           if (v.hasTag(p, T.Water)) this.session.discover('icebridge');
         }
         this.frozen.add(p);
@@ -115,15 +118,11 @@ export class GameEvents {
       if (!v.pointAlive[e.point]) continue;
       let targets = arcs.get(e.point);
       if (!targets) arcs.set(e.point, targets = []);
-      if (e.modifier === 'Arc' && targets.length < 24) {
-        const pos: [number, number, number] = [0, 0, 0];
-        v.pointPosition(e.other, pos);
-        targets.push(pos);
-      }
+      if (e.modifier === 'Arc' && targets.length < 24) targets.push(this.at(e.other, [0, 0, 0]));
     }
     for (const [c, targets] of arcs) {
-      v.pointPosition(c, this.tmp);
-      this.session.emit({ type: 'arc', x: this.tmp[0]!, y: this.tmp[1]!, z: this.tmp[2]!, targets });
+      const [x, y, z] = this.at(c);
+      this.session.emit({ type: 'arc', x, y, z, targets });
     }
   }
 

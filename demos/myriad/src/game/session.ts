@@ -11,7 +11,7 @@ import { bindEnemies, type Foe } from './enemies';
 import { GameEvents } from './events';
 import { Hazards } from './hazards';
 import { Planner, type Gesture } from './placement';
-import { Waves } from './waves';
+import { mountWaves } from './waves';
 
 export interface SessionOptions {
   replay?: CommandLog;
@@ -34,7 +34,7 @@ export class Session extends GameSession<GameEvent> {
   waveIndex = -1;
   nextWaveAt: number;
   state: 'playing' | 'won' | 'lost' = 'playing';
-  private readonly waveManager = new Waves(this);
+  private readonly pendingWaves;
   private readonly planner = new Planner(this);
   private readonly effects = new GameEvents(this);
   private readonly environment: Hazards;
@@ -66,15 +66,14 @@ export class Session extends GameSession<GameEvent> {
     this.cruise = Math.max(0, level.maxY) + 2.2;
     this.environment = new Hazards(this);
     this.driver.use(this.effects);
-    this.driver.use({ before: tick => { if (this.active) this.waveManager.update(tick, this.time); } });
+    this.pendingWaves = mountWaves(this);
     this.devices = mountDevices(this);
-    this.driver.use({ before: () => { if (this.active) this.environment.hazards(this.time); } });
+    this.driver.use(this.environment);
     this.foes = defs.enemies.attach(this.driver, this, bindEnemies(this));
     this.driver.use({ after: (tick, rule) => { if (rule) this.ruleTick(tick); } });
     const plan = opts.plan ?? [];
-    if (this.planning) {
-      this.setPlan(plan);
-    } else {
+    if (this.planning) this.setPlan(plan);
+    else {
       this.planner.queue(plan);
       this.refreshNavigation();
     }
@@ -88,7 +87,7 @@ export class Session extends GameSession<GameEvent> {
   get goal() { return this.level.heart; }
   get waves() { return this.level.spec.waves.length; }
   get lastWave() { return this.waveIndex >= this.waves - 1; }
-  get betweenWaves() { return this.waveManager.empty && !this.lastWave; }
+  get betweenWaves() { return this.pendingWaves.empty && !this.lastWave; }
 
   discover(key: Discovery): void {
     if (this.found.has(key)) return;
@@ -129,7 +128,7 @@ export class Session extends GameSession<GameEvent> {
     // 同一步心核与最后一只敌人同时消失时判负。
     if (this.state !== 'playing') return;
     const won = this.heartHp > 0;
-    if (won && (!this.lastWave || !this.waveManager.empty || this.foes.size)) return;
+    if (won && (!this.lastWave || !this.pendingWaves.empty || this.foes.size)) return;
     this.state = won ? 'won' : 'lost';
     this.emit({ type: 'end', won });
   }
