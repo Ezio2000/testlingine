@@ -1,7 +1,7 @@
 // 地形网格：每根地形柱顶面是 3×3 的九宫格，只在暴露的一侧做倒角，平地之间无缝。
 // 顶点烘焙环境光遮蔽；着色器三平面采样贴图数组，并按点状态叠加焦黑、霜冻、潮湿、燃烧与带电。
 import {
-  BufferAttribute, BufferGeometry, Color, Mesh, MeshStandardMaterial, type Scene, type Texture,
+  Float32BufferAttribute, BufferGeometry, Color, Mesh, MeshStandardMaterial, type Scene, type Texture,
 } from 'three';
 import type { SimView } from '@ningine/core';
 import type { BuiltLevel, Column } from '../levels/types';
@@ -225,12 +225,12 @@ export class Terrain {
     }
     if (!pos.length) return;
     const g = new BufferGeometry();
-    g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
-    g.setAttribute('normal', new BufferAttribute(new Float32Array(nor), 3));
-    g.setAttribute('aLayers', new BufferAttribute(new Float32Array(lay), 2));
-    g.setAttribute('aPoint', new BufferAttribute(new Float32Array(pts), 2));
-    g.setAttribute('aAo', new BufferAttribute(new Float32Array(ao), 1));
-    g.setAttribute('aKind', new BufferAttribute(new Float32Array(kind), 1));
+    g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new Float32BufferAttribute(nor, 3));
+    g.setAttribute('aLayers', new Float32BufferAttribute(lay, 2));
+    g.setAttribute('aPoint', new Float32BufferAttribute(pts, 2));
+    g.setAttribute('aAo', new Float32BufferAttribute(ao, 1));
+    g.setAttribute('aKind', new Float32BufferAttribute(kind, 1));
     g.computeBoundingSphere();
     g.computeBoundingBox();
     const mesh = new Mesh(g, this.material);

@@ -1,7 +1,7 @@
 // 交互叠加层：规划阶段的装置虚影（按装置形状）、作用范围、已摆装置的范围圈、鼓风机的风区，
 // 以及敌人此刻路线的流光提示（摆一块墙，路线立刻改道）。
 import {
-  AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial,
+  AdditiveBlending, BoxGeometry, Float32BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial,
   RingGeometry, type Scene, ShaderMaterial, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace, Vector3,
 } from 'three';
 import { TRANSFORM_STRIDE } from '@ningine/core';
@@ -71,7 +71,7 @@ function wedge(length: number): BufferGeometry {
     pos.push(-wa, 0, a, wa, 0, a, wb, 0, b, -wa, 0, a, wb, 0, b, -wb, 0, b);
   }
   const g = new BufferGeometry();
-  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
   return g;
 }
 
@@ -333,9 +333,9 @@ export class Overlay {
       }
     }
     const g = new BufferGeometry();
-    g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
-    g.setAttribute('aT', new BufferAttribute(new Float32Array(ts), 1));
-    g.setAttribute('aS', new BufferAttribute(new Float32Array(ss), 1));
+    g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+    g.setAttribute('aT', new Float32BufferAttribute(ts, 1));
+    g.setAttribute('aS', new Float32BufferAttribute(ss, 1));
     this.routes.geometry.dispose();
     this.routes.geometry = g;
   }

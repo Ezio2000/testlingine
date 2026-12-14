@@ -8,7 +8,7 @@ import { debugScene } from './data/debugScene';
 import { definitions, MATERIALS, MaterialId } from './data/materials';
 import { SCENES } from './data/scenes';
 import type { ObjectDesc, PointDesc, ShapeDesc } from '@ningine/core';
-import type { CommandLog, RuleContext, Sim, WasmInstantiate } from '@ningine/core';
+import type { CommandLog, RuleContext, Sim, SimOptions, WasmInstantiate } from '@ningine/core';
 import {
   clearEvents,
   createSim,
@@ -57,12 +57,6 @@ function activeIds(list: ActiveList): number[] {
   return Array.from(list.ids.subarray(0, list.count));
 }
 
-function newScene(): Sim {
-  const sim = createSim(definitions);
-  loadScene(sim, debugScene);
-  return sim;
-}
-
 /** 只比较刚体，允许规律改变点的状态。 */
 function hashPhysics(sim: Sim): number {
   return sim.physics.hashState(HASH_SEED, sim.transforms);
@@ -83,13 +77,6 @@ const UNIT_BOX = { kind: 'box', hx: 0.5, hy: 0.5, hz: 0.5 } as const;
 const UNIT_POINT = { shape: UNIT_BOX, position: [0, 0, 0], material: MaterialId.iron } as const;
 const UNIT_BODY = { position: [0, 0, 0], points: [UNIT_POINT] } as const;
 
-/** 用给定的物体搭一个临时场景 */
-function sceneWith(objects: readonly ObjectDesc[]): Sim {
-  const sim = createSim(definitions);
-  loadScene(sim, { name: 'test', bounds: { min: [-1, -1, -1], max: [1, 1, 1] }, objects });
-  return sim;
-}
-
 function distance(a: readonly number[], b: readonly number[]): number {
   return Math.sqrt((a[0]! - b[0]!) ** 2 + (a[1]! - b[1]!) ** 2 + (a[2]! - b[2]!) ** 2);
 }
@@ -109,12 +96,34 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
   await initPhysics(instantiate);
 
   const results: TestResult[] = [];
+  // 每个用例统一释放它创建的模拟，包括加载或断言失败的路径。
+  const sims: Sim[] = [];
+  function track(sim: Sim): Sim {
+    sims.push(sim);
+    return sim;
+  }
+  function emptySim(options?: SimOptions): Sim {
+    return track(createSim(definitions, options));
+  }
+  function newScene(): Sim {
+    const sim = emptySim();
+    loadScene(sim, debugScene);
+    return sim;
+  }
+  function sceneWith(objects: readonly ObjectDesc[], options?: SimOptions): Sim {
+    const sim = emptySim(options);
+    loadScene(sim, { name: 'test', bounds: { min: [-1, -1, -1], max: [1, 1, 1] }, objects });
+    return sim;
+  }
+
   function test(name: string, body: () => void): void {
     try {
       body();
       results.push({ name, ok: true, detail: '' });
     } catch (error) {
       results.push({ name, ok: false, detail: error instanceof Error ? error.message : String(error) });
+    } finally {
+      while (sims.length) destroySim(sims.pop()!);
     }
   }
   function equal(actual: unknown, expected: unknown, what: string): void {
@@ -154,14 +163,12 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
     equal(v.events[0]!.points, [3, 4], '同一步的部位快照');
     equal(v.events[3]!.position, SMALL_BOX.position, '刚体最后位置');
     equal([v.objectMass(1), v.nearby(1, 1, ids)], [0, 0], '已移除');
-    destroySim(sim);
   });
 
   test('命令写属性可回放，标签通知只含存活点的净变化', () => {
     const changes: unknown[] = [];
     function setup() {
-      const sim = createSim(definitions, { onTagChange: (...args) => changes.push(args) });
-      loadScene(sim, { name: 'test', bounds: { min: [-1,-1,-1], max: [1,1,1] }, objects: [SMALL_BOX] });
+      const sim = sceneWith([SMALL_BOX], { onTagChange: (...args) => changes.push(args) });
       registerRule(sim, { name: 'tags', step(ctx) {
         ctx.setTag(0, 0, true);
         if (ctx.tick === 6) {
@@ -180,8 +187,6 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
     equal(hashState(copy), hashState(sim), '回放');
     stepN(sim, 6);
     equal(changes, [[0, 0, true], [0, 0, true], [0, 0, false]], '标签变化');
-    destroySim(sim);
-    destroySim(copy);
   });
 
   test('活跃列表：乱序、重复加入后按编号升序遍历，每点只出现一次', () => {
@@ -241,7 +246,6 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
     const ticks: number[][] = [];
     registerRule(sim, { name: 'count', step: (ctx) => ticks.push([ctx.tick, ctx.dt]) });
     stepN(sim, 600);
-    destroySim(sim);
     equal(ticks, Array.from({ length: 100 }, (_, i) => [(i + 1) * 6, 0.1]), '规律步和时长');
   });
 
@@ -250,7 +254,6 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
     const order: string[] = [];
     for (const name of ['b', 'a', 'c']) registerRule(sim, { name, step: () => order.push(name) });
     stepN(sim, 12);
-    destroySim(sim);
     equal(order, ['b', 'a', 'c', 'b', 'a', 'c'], '执行顺序');
   });
 
@@ -285,7 +288,6 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
     equal(seen, [[], [2, 4, 9, 11], []], '首次写入和重复写入后的活跃点');
     equal([view.attribute(9, 0), Number(view.hasTag(2, 0)), view.attribute(11, 1), view.attribute(4, 2)],
       [heat, 1, wetness, charge], '只读接口的状态');
-    destroySim(sim);
   });
 
   test('规律：本步新激活的点下一步才被遍历，后面的规律能立刻读到新值', () => {
@@ -297,7 +299,6 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
       step: (ctx) => log.push([ctx.activeCount, ctx.isActive(6), ctx.attribute(6, 0)!]),
     });
     stepN(sim, 12);
-    destroySim(sim);
     equal(log, [[0, true, 3], [1, true, 3]], '第二条规律读到的遍历数、活跃标记和热量');
   });
 
@@ -328,7 +329,6 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
       },
     });
     stepN(sim, 30);
-    destroySim(sim);
     equal(seen, [[], [2, 9, 13], [9, 13], [9], [2, 9]], '五个规律步里遍历到的点');
     equal(flags, [false], 'sleep 之后立刻查询 isActive');
   });
@@ -350,7 +350,6 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
       },
     });
     stepN(sim, 6);
-    destroySim(sim);
     equal(view.objectPoints(TORCH), [head, tail], '火炬的点');
     equal(headProps, definitions.materials[MaterialId.wood]!.values, '火炬头（木）');
     equal(tailProps, definitions.materials[MaterialId.iron]!.values, '火炬柄（铁）');
@@ -382,7 +381,6 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
       },
     });
     stepN(sim, 12);
-    destroySim(sim);
     equal(heights[1]! < heights[0]!, true, '两次查询之间物体确实下落了');
   });
 
@@ -390,7 +388,6 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
     const plain = newScene();
     stepN(plain, 300);
     const expected = hashPhysics(plain);
-    destroySim(plain);
 
     const sim = newScene();
     registerRule(sim, {
@@ -405,7 +402,6 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
     });
     stepN(sim, 300);
     const actual = hashPhysics(sim);
-    destroySim(sim);
     equal(actual, expected, '刚体状态哈希');
   });
 
@@ -427,7 +423,6 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
     equal(view.events.length, 0, '清空后的事件数');
     stepN(sim, 5);
     equal(view.events.length, 0, '没到规律步时不会有新事件');
-    destroySim(sim);
   });
 
   test('事件：移除时先逐点发“点被移除”，再发带物体编号的“物体被移除”；命令移除和规律移除都发', () => {
@@ -470,7 +465,6 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
       `12 ${OBJECT_REMOVED} object=12 point=-1`,
     ], '规律移除：先是点（升序），再是物体（升序）');
     equal(view.events.some((event) => event.kind === OBJECT_SPLIT), false, '没有物体拆开');
-    destroySim(sim);
   });
 
   // ---------------------------------------------------------------- 输入命令
@@ -483,7 +477,6 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
     const control = newScene();
     stepN(control, 121);
     const controlY = control.transforms[o + 1]!;
-    destroySim(control);
 
     const sim = newScene();
     stepN(sim, 120);
@@ -493,7 +486,6 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
     stepSim(sim);
     const after = sim.transforms[o + 1]!;
     equal(sim.commands.length, 0, '执行后的队列长度');
-    destroySim(sim);
     // 质量 1、冲量 5 → 速度 5，一步（1/60 秒）上升约 0.08
     equal(after > before + 0.05, true, `被推的盒子应该上升（${before} → ${after}）`);
     equal(after > controlY + 0.05, true, `应该高于没被推的对照（对照 ${controlY}，实际 ${after}）`);
@@ -503,7 +495,6 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
     const control = newScene();
     stepN(control, 200);
     const expected = hashState(control);
-    destroySim(control);
 
     const sim = newScene();
     stepN(sim, 100);
@@ -512,7 +503,6 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
     enqueueCommand(sim, { type: 'impulse', object: -1, ix: 50, iy: 50, iz: 50, px: 0, py: 0, pz: 0 });
     stepN(sim, 100);
     const actual = hashState(sim);
-    destroySim(sim);
     equal(actual, expected, '状态哈希');
   });
 
@@ -531,14 +521,12 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
     equal(hit.body, GROUND, '命中地面');
     equal(view.raycast(-3, 20, 0, 0, 1, 0, 100, hit), false, '朝天上打');
     equal(view.raycast(-3, 20, 0, 0, -1, 0, 5, hit), false, '射程不够');
-    destroySim(sim);
   });
 
   test('射线查询：是只读的，穿插在模拟中间不改变结果', () => {
     const control = newScene();
     stepN(control, 300);
     const expected = hashState(control);
-    destroySim(control);
 
     const sim = newScene();
     const view = viewOf(sim);
@@ -551,7 +539,6 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
       stepSim(sim);
     }
     const actual = hashState(sim);
-    destroySim(sim);
     equal(hits > 0, true, '只读查询覆盖实际命中');
     equal(actual, expected, '状态哈希');
   });
@@ -564,22 +551,17 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
 
   test('回放：日志经过 JSON 往返后仍能重现各检查点，删去命令只影响之后的结果', () => {
     function replayScenario(log: CommandLog): string[] {
-      const sim = createScenarioSim();
+      const sim = track(createScenarioSim());
       const checkpoints: string[] = [];
-      try {
-        replay(sim, log, SCENARIO_STEPS, (current) => {
-          if (current.tick % 100 === 0) checkpoints.push(hashToHex(hashState(current)));
-        });
-        return checkpoints;
-      } finally {
-        destroySim(sim);
-      }
+      replay(sim, log, SCENARIO_STEPS, (current) => {
+        if (current.tick % 100 === 0) checkpoints.push(hashToHex(hashState(current)));
+      });
+      return checkpoints;
     }
 
     const original = baseline();
     const initial = newScene();
     equal(original.log.sceneHash, hashToHex(hashState(initial)), '生成、移除和拆分后日志仍记录初始状态');
-    destroySim(initial);
     equal([original.log.scene, original.log.rapier], [debugScene.name, physicsVersion()], '日志头部：场景名和 Rapier 版本');
     equal(original.log.commands.map((entry) => `${entry.tick}:${entry.command.type}`), [
       '120:impulse', '180:spawn', '200:spawn', '300:impulse', '420:remove', '450:impulse',
@@ -599,9 +581,8 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
       ...source.commandLog,
       commands: [{ tick: 0, command: { type: 'remove', object: TORCH } }],
     };
-    destroySim(source);
     function attempt(candidate: CommandLog, expectedError: string, scene: typeof debugScene | null = debugScene) {
-      const sim = createSim(definitions);
+      const sim = emptySim();
       if (scene) loadScene(sim, scene);
       let steps = 0;
       let error = '';
@@ -611,7 +592,6 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
         error = thrown instanceof Error ? thrown.message : String(thrown);
       }
       const result = [sim.tick, steps, viewOf(sim).objectAlive(TORCH)];
-      destroySim(sim);
       if (expectedError) {
         equal(error.includes(expectedError), true, expectedError + '，实际报错为 ' + error);
         equal(result, [0, 0, scene !== null], '头部不符时不步进、不执行命令');
@@ -657,7 +637,6 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
     const y = (id: number) => view.transforms[id * TRANSFORM_STRIDE + 1]!;
     equal(Math.abs(y(objectsBefore) - 3) < 0.01 && Math.abs(y(objectsBefore + 1) - 6) < 0.01, true, '编号对应入队顺序');
     equal(sim.commandLog.commands, [{ tick: 10, command: first }, { tick: 10, command: second }], '同一步的日志顺序');
-    destroySim(sim);
   });
 
   test('移除：通过命令移除后物体和它的点都不在了，编号不回收', () => {
@@ -688,7 +667,6 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
     equal(view.liveObjectCount, total, '重复移除不会多减，新生成的加一个');
     equal(view.objectCount, total + 1, '新物体拿到的是新编号，不占用被移除的编号');
     equal(view.objectAlive(target), false, '被移除的编号没有被复用');
-    destroySim(sim);
   });
 
   test('移除：规律申请的移除在本规律步结束时统一执行，结果和申请的先后无关', () => {
@@ -727,7 +705,6 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
         split,
         hash: hashState(sim),
       };
-      destroySim(sim);
       return result;
     }
     const a = runWith([12, 23, 5, 17, 8, 5, 12]); // 乱序，还有重复
@@ -773,7 +750,6 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
       `headInResult=false tailInResult=true count=${DEBUG_SCENE_POINTS - 2}`,
     ], '第三个规律步看到的情况');
     equal(view.attribute(head, 0), 1, '已移除的点写不进去（热量仍是移除前的值）');
-    destroySim(sim);
   });
 
   // ------------------------------------------------------------ 点的移除和拆分
@@ -817,7 +793,6 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
     equal(view.objectCount, debugScene.objects.length, '没有产生新物体');
     view.raycast(1.7, 20, 5.5, 0, -1, 0, 100, hit);
     equal(hit.body, GROUND, '移除后，同一条射线穿过原来的位置打到地面');
-    destroySim(sim);
   });
 
   test('移除点：物体的点一个个删光之后，物体随之消失', () => {
@@ -842,7 +817,6 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
     record();
     stepN(sim, 6);
     record();
-    destroySim(sim);
     equal(seen, [
       `alive=true points=[${TORCH_HEAD}] live=0 events=${POINT_REMOVED}`,
       `alive=false points=[] live=-1 events=${POINT_REMOVED},${OBJECT_REMOVED}`,
@@ -896,7 +870,6 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
       `${OBJECT_SPLIT} object=2 point=4 other=0`,
     ], '事件');
 
-    destroySim(sim);
   });
 
   test('拆分：各块继承姿态和运动，线速度按新重心换算', () => {
@@ -957,7 +930,6 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
     view.pointPosition(4, p4);
     // 拆分前点 1 和点 4 相距 √2
     equal(distance(p1, p4) > 2, true, `一秒后，原本相邻的两块应该已经分开（相距 ${distance(p1, p4)}）`);
-    destroySim(sim);
   });
 
   test('哈希：连接和点的各项状态都能单独影响结果', () => {
@@ -985,7 +957,6 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
     equal(hashState(sim) !== original, true, '点的活跃标记');
     deactivate(sim.active, TORCH_HEAD);
     equal(hashState(sim), original, '恢复成员资格后哈希复原，不受待整理的列表影响');
-    destroySim(sim);
   });
 
   test('哈希：姿态相同时，固定标记、重心、线速度和角速度都能单独区分', () => {
@@ -993,9 +964,7 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
     function initialHash(desc: ObjectDesc, motion?: number[]): number {
       const sim = sceneWith([desc]);
       if (motion) sim.physics.inheritMotion(0, motion);
-      const hash = hashPhysics(sim);
-      destroySim(sim);
-      return hash;
+      return hashPhysics(sim);
     }
     const rest = initialHash(UNIT_BODY);
     equal(initialHash({ ...UNIT_BODY, fixed: true }) !== rest, true, '固定标记');
@@ -1015,30 +984,26 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
       { ...UNIT_BODY, position: [0, 0.5, 0] },
     ]);
     const physics = sim.physics;
-    try {
-      stepN(sim, 120); // 留出足够时间让方块在地面上休眠，不依赖具体在哪一步入睡。
-      const asleep = hashState(sim);
-      const pose = sim.transforms.slice();
-      const before = new Float32Array(9);
-      physics.readMotion(1, before);
-      equal(Array.from(before.subarray(3)), [0, 0, 0, 0, 0, 0], '方块已静止');
+    stepN(sim, 120); // 留出足够时间让方块在地面上休眠，不依赖具体在哪一步入睡。
+    const asleep = hashState(sim);
+    const pose = sim.transforms.slice();
+    const before = new Float32Array(9);
+    physics.readMotion(1, before);
+    equal(Array.from(before.subarray(3)), [0, 0, 0, 0, 0, 0], '方块已静止');
 
-      // 在重心施加等大反向冲量，中间不步进。只有第一次会唤醒方块。
-      function applyPair(): number {
-        for (const ix of [1, -1]) physics.applyImpulseAtPoint(1, ix, 0, 0, before[0]!, before[1]!, before[2]!);
-        physics.readTransforms(sim.transforms);
-        const after = new Float32Array(9);
-        physics.readMotion(1, after);
-        equal(new Uint32Array(sim.transforms.buffer), new Uint32Array(pose.buffer), '姿态逐位相同');
-        equal(new Uint32Array(after.buffer), new Uint32Array(before.buffer), '重心和速度逐位相同');
-        return hashState(sim);
-      }
-      const awake = applyPair();
-      equal(awake !== asleep, true, '唤醒后哈希改变');
-      equal(applyPair(), awake, '对已清醒的方块重复同一操作，哈希不变');
-    } finally {
-      destroySim(sim);
+    // 在重心施加等大反向冲量，中间不步进。只有第一次会唤醒方块。
+    function applyPair(): number {
+      for (const ix of [1, -1]) physics.applyImpulseAtPoint(1, ix, 0, 0, before[0]!, before[1]!, before[2]!);
+      physics.readTransforms(sim.transforms);
+      const after = new Float32Array(9);
+      physics.readMotion(1, after);
+      equal(new Uint32Array(sim.transforms.buffer), new Uint32Array(pose.buffer), '姿态逐位相同');
+      equal(new Uint32Array(after.buffer), new Uint32Array(before.buffer), '重心和速度逐位相同');
+      return hashState(sim);
     }
+    const awake = applyPair();
+    equal(awake !== asleep, true, '唤醒后哈希改变');
+    equal(applyPair(), awake, '对已清醒的方块重复同一操作，哈希不变');
   });
 
   test('哈希：运行中生成的点按形状、尺寸和局部变换区分', () => {
@@ -1047,9 +1012,7 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
       enqueueCommand(sim, { type: 'spawn', desc: { ...UNIT_BODY, fixed: true, points: [point] } });
       stepSim(sim);
       // 偏移也会改变重心，单看整个世界的哈希会掩盖点的几何遗漏。
-      const hashes = { points: hashPoints(HASH_SEED, sim.points), world: hashState(sim) };
-      destroySim(sim);
-      return hashes;
+      return { points: hashPoints(HASH_SEED, sim.points), world: hashState(sim) };
     }
     const sphere = { kind: 'sphere', radius: 0.5 } as const;
     for (const shape of [UNIT_BOX, sphere]) {
@@ -1090,7 +1053,6 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
       const sim = sceneWith([{ position: [0, 0, 0], fixed: true, points: [{ shape: rod, position: [0, 0, 0], rotation, material: MaterialId.iron }] }]);
       stepN(sim, 1);
       results.push(viewOf(sim).raycast(-5, 0.8, 0, 1, 0, 0, 100, hit));
-      destroySim(sim);
     }
     equal(results, [false, true], '不转 / 转过之后，射线是否命中');
   });
@@ -1106,7 +1068,7 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
       没有连成一片: { position: [0, 0, 0], points: [point, point, point], connections: [[0, 1]] },
     };
     for (const [name, desc] of Object.entries(bad)) {
-      const sim = createSim(definitions);
+      const sim = emptySim();
       let rejected = false;
       try {
         loadScene(sim, { name: 'bad', bounds: { min: [-1, -1, -1], max: [1, 1, 1] }, objects: [desc] });
@@ -1114,7 +1076,6 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
         rejected = true;
       }
       equal([rejected, sim.objectCount, sim.points.count, sim.connections.count], [true, 0, 0, 0], `${name}：是否报错，以及报错后的物体数、点数、连接数`);
-      destroySim(sim);
     }
   });
 
@@ -1151,7 +1112,6 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
     equal(seen, [[], [head]], '两个规律步里遍历到的点');
     equal(view.pointMaterial[head], MaterialId.iron, '只读接口里看到的材料');
     equal(unknownRejected, true, '未知的材料编号被拒绝');
-    destroySim(sim);
   });
 
   // ---------------------------------------------------------------- 空间查询
@@ -1235,7 +1195,6 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
       },
     });
     stepN(sim, 6);
-    destroySim(sim);
     equal(results[0], [], '半径 0.8：够不到火炬柄');
     equal(results[1], [tail], '半径 1：能找到火炬柄，结果里没有自己');
     const others = Array.from({ length: DEBUG_SCENE_POINTS }, (_, point) => point).filter((point) => point !== tail);
@@ -1244,13 +1203,12 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
 
   test('空间查询：改变桶大小不影响基准场景中邻近传播的结果', () => {
     // 第一次规律步只有种子带电，第二次才开始查询邻居。确认查询确实改变了状态。
-    const sim = createScenarioSim();
+    const sim = track(createScenarioSim());
     const charged = () => sim.points.attributes[2]!.filter((value) => value !== 0).length;
     stepN(sim, PHYSICS_STEPS_PER_RULE_STEP);
     const seeds = charged();
     stepN(sim, PHYSICS_STEPS_PER_RULE_STEP);
     const spread = charged();
-    destroySim(sim);
     equal(spread > seeds, true, '邻居也应带电');
 
     for (const spatialCellSize of [0.5, 7]) {
@@ -1303,7 +1261,7 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
       });
 
       // 连接是否合法、每个物体是否连成一片，由 sim 在加载时检查：能加载就说明没问题
-      const sim = createSim(definitions);
+      const sim = emptySim();
       let loadError = '';
       try {
         loadScene(sim, scene);
@@ -1316,7 +1274,6 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
         [scene.objects.length, scene.objects.reduce((sum, object) => sum + object.points.length, 0)],
         `场景 ${name} 加载后的物体数和点数`,
       );
-      destroySim(sim);
     }
   });
 

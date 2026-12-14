@@ -1,6 +1,6 @@
 // 液面：水（深浅、岸边泡沫、结冰、带电）、熔岩（流动的壳与裂缝、凝固）、薄冰（融化后消失）。
 import {
-  BufferAttribute, BufferGeometry, Color, DoubleSide, Mesh, ShaderMaterial, UniformsLib, UniformsUtils,
+  Float32BufferAttribute, BufferGeometry, Color, DoubleSide, Mesh, ShaderMaterial, UniformsLib, UniformsUtils,
   type Scene, type Texture, Vector3,
 } from 'three';
 import type { Theme } from '../levels/themes';
@@ -161,10 +161,10 @@ export class Liquids {
         }
       }
       const g = new BufferGeometry();
-      g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
-      g.setAttribute('aPoint', new BufferAttribute(new Float32Array(pt), 1));
-      g.setAttribute('aShore', new BufferAttribute(new Float32Array(shore), 1));
-      g.setAttribute('aDepth', new BufferAttribute(new Float32Array(depth), 1));
+      g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+      g.setAttribute('aPoint', new Float32BufferAttribute(pt, 1));
+      g.setAttribute('aShore', new Float32BufferAttribute(shore, 1));
+      g.setAttribute('aDepth', new Float32BufferAttribute(depth, 1));
       g.computeBoundingSphere();
       return g;
     };

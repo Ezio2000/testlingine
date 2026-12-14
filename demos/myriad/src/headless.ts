@@ -5,6 +5,7 @@ import type { CompiledProject } from '@ningine/core';
 import { initPhysics, PHYSICS_HZ } from '@ningine/core';
 import { Defs } from './core/defs';
 import { Rng } from './core/rng';
+import { KINDS } from './game/kinds';
 import type { NavNode } from './game/navigation';
 import { type Placement, Session } from './game/session';
 import { buildLevel, LEVELS } from './levels';
@@ -195,7 +196,7 @@ export function planHeuristic(defs: Defs, level: BuiltLevel, rng: Rng): Placemen
     ['meteor', 0.4, 0.8, 1.0, 2.0],
   ];
   // 有飞行敌人时，留一座雷塔守在心核边上
-  const air = level.spec.waves.some(w => w.groups.some(g => g.kind === 'bat' || g.kind === 'wyvern'));
+  const air = level.spec.waves.some(w => w.groups.some(g => KINDS[g.kind].gait === 'fly'));
   if (air && left('tesla') > 1) {
     for (let k = 0; k < 20; k++) {
       const a = rng.range(0, Math.PI * 2), r = rng.range(2.4, 3.2);

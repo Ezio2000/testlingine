@@ -2,7 +2,7 @@
 import { Color, Vector3 } from 'three';
 import type { Defs } from '../core/defs';
 import type { GameEvent, Session } from '../game/session';
-import { KINDS } from '../game/kinds';
+import { waveRifts } from '../game/waves';
 import type { EnemyKind } from '../levels/types';
 import { THEMES, type Layer, type Theme } from '../levels/themes';
 import { CameraRig } from './camera';
@@ -61,14 +61,11 @@ export class GameView {
     const s = this.session, L = s.level, h = L.heart;
     const byRift = L.rifts.map(() => new Map<EnemyKind, number>());
     for (const wave of L.spec.waves) {
-      let cursor = 0;
+      const nextRift = waveRifts(L.rifts);
       for (const g of wave.groups) {
-        const air = KINDS[g.kind].gait === 'fly';
-        const pool = L.rifts.map((r, i) => ({ r, i })).filter(({ r }) => r.air === air);
-        const list = pool.length ? pool : L.rifts.map((r, i) => ({ r, i }));
         for (let k = 0; k < g.count; k++) {
-          const i = g.rift ?? list[(cursor++) % list.length]!.i;
-          byRift[i]!.set(g.kind, (byRift[i]!.get(g.kind) ?? 0) + 1);
+          const counts = byRift[nextRift(g)]!;
+          counts.set(g.kind, (counts.get(g.kind) ?? 0) + 1);
         }
       }
     }

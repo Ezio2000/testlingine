@@ -1,6 +1,6 @@
 // 草丛：长在可燃地表上的实例化草簇。随风摇摆；着火时发光收缩，烧焦变黑变矮，结霜发白。
 import {
-  BufferAttribute, BufferGeometry, Color, DoubleSide, InstancedBufferAttribute, InstancedMesh, Matrix4,
+  Float32BufferAttribute, BufferGeometry, Color, DoubleSide, InstancedBufferAttribute, InstancedMesh, Matrix4,
   MeshStandardMaterial, Quaternion, type Scene, type Texture, Vector3,
 } from 'three';
 import type { Session } from '../game/session';
@@ -24,9 +24,9 @@ function tuftGeometry(): BufferGeometry {
     for (const [x, y, z, k] of verts) { pos.push(x!, y!, z!); nor.push(Math.cos(a) * 0.3, 0.9, Math.sin(a) * 0.3); h.push(k!); }
   }
   const g = new BufferGeometry();
-  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
-  g.setAttribute('normal', new BufferAttribute(new Float32Array(nor), 3));
-  g.setAttribute('aTip', new BufferAttribute(new Float32Array(h), 1));
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new Float32BufferAttribute(nor, 3));
+  g.setAttribute('aTip', new Float32BufferAttribute(h, 1));
   return g;
 }
 
