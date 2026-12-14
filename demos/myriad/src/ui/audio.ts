@@ -1,5 +1,5 @@
 // 合成音效与环境音乐（WebAudio，不需要任何音频文件）。
-import { AmbientSynth } from '@ningine/browser/audio';
+import { AmbientSynth } from '@ningine/presets/audio';
 import type { Theme } from '../levels/themes';
 
 const SCALES: Record<Theme['music']['mode'], number[]> = {

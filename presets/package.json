@@ -8,7 +8,10 @@
     "./materials": "./materials/index.ts",
     "./terrain": "./terrain/index.ts",
     "./vegetation": "./vegetation/index.ts",
-    "./geometry": "./geometry/index.ts"
+    "./geometry": "./geometry/index.ts",
+    "./effects": "./effects/index.ts",
+    "./lighting": "./lighting/index.ts",
+    "./audio": "./audio/index.ts"
   },
   "dependencies": {
     "@ningine/renderer-three": "0.2.0",

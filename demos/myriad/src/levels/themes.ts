@@ -1,6 +1,6 @@
 import type { TextureLayer } from '@ningine/presets/materials';
 import type { Recipe } from '../render/texgen';
-import type { StageTheme } from '@ningine/renderer-three';
+import type { StageTheme } from '@ningine/presets/lighting';
 // 十个世界的视觉主题：天空、光照、雾、调色、天气、水色、贴图配方与配色。
 // 贴图由 GPU 按配方程序化生成（见 render/texgen.ts），同一配方在不同主题下换色。
 

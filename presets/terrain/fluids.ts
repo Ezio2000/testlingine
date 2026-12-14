@@ -5,7 +5,7 @@ import {
 } from 'three';
 import { NOISE, tileGeometry, type GridTile as FluidCell } from '@ningine/renderer-three';
 import { SURFACE_STATE, type SurfaceUniforms } from '../materials/state';
-import type { StageTheme } from '@ningine/renderer-three';
+import type { StageTheme } from '../lighting';
 
 const VERT = /* glsl */ `
   attribute float aPoint; attribute float aShore; attribute float aDepth;

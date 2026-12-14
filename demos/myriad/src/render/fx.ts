@@ -1,7 +1,7 @@
-import { ParticleKind as P, ParticlePool } from '@ningine/renderer-three';
+import { ParticleKind as P, ParticleEffects } from '@ningine/presets/effects';
 export { P };
 
-export class Fx extends ParticlePool {
+export class Fx extends ParticleEffects {
   // ------------------------------------------------------------------ 组合特效
 
   fire(x: number, y: number, z: number, scale: number, dt: number, spread = 0.4): void {
