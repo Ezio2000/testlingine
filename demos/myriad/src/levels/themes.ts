@@ -1,4 +1,4 @@
-import type { StageTheme } from '@ningine/renderer-three';
+import type { StageTheme, TextureLayer } from '@ningine/renderer-three';
 // 十个世界的视觉主题：天空、光照、雾、调色、天气、水色、贴图配方与配色。
 // 贴图由 GPU 按配方程序化生成（见 render/texgen.ts），同一配方在不同主题下换色。
 
@@ -10,7 +10,7 @@ export type Recipe =
   | 'plank' | 'bark' | 'metal' | 'brick' | 'ice' | 'crystal' | 'lava' | 'leaves' | 'bamboo' | 'roof';
 
 /** 一个贴图层：配方 + 三个颜色参数（深、中、亮）+ 一个变化参数 */
-export interface Layer { recipe: Recipe; colors: [string, string, string]; param?: number }
+export type Layer = TextureLayer<Recipe>;
 
 export interface Theme extends StageTheme {
   name: ThemeName;

@@ -1,11 +1,9 @@
 // 程序化贴图：每个配方是一个可平铺的 GLSL 函数，输出颜色、高度、粗糙度与自发光遮罩。
 // 一次渲染（MRT）写入两张纹理数组：反照率+粗糙度（sRGB）与法线+高度+发光（线性）。
-import {
-  Color, GLSL3, LinearMipmapLinearFilter, LinearFilter, Mesh, NoColorSpace, OrthographicCamera, PlaneGeometry,
-  RawShaderMaterial, RepeatWrapping, Scene, SRGBColorSpace, WebGLArrayRenderTarget, type WebGLRenderer,
-} from 'three';
+import type { WebGLRenderer } from 'three';
 import type { Layer, Recipe } from '../levels/themes';
-import { NOISE } from '@ningine/renderer-three';
+import { bakeTextures, NOISE, type TextureSet } from '@ningine/renderer-three';
+export type { TextureSet };
 
 const RECIPES: Recipe[] = [
   'grass', 'drygrass', 'moss', 'sand', 'snow', 'cobble', 'ash', 'dirt', 'rock', 'sandstone', 'basalt', 'marble',
@@ -346,72 +344,6 @@ void main() {
 }
 `;
 
-const VERT = /* glsl */ `
-precision highp float;
-in vec3 position;
-in vec2 uv;
-out vec2 vUv;
-void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
-`;
-
-export interface TextureSet {
-  target: WebGLArrayRenderTarget;
-  /** 层名（材料名或特殊名）→ 层号 */
-  index: Map<string, number>;
-  size: number;
-  dispose(): void;
-}
-
-/** 生成一组纹理层。layers 的键是名字（通常是材料名）。 */
 export function generateTextures(renderer: WebGLRenderer, layers: [string, Layer][], size: number): TextureSet {
-  // 相同配方与颜色的层合并
-  const unique: Layer[] = [];
-  const keyOf = (l: Layer) => `${l.recipe}|${l.colors.join()}|${l.param ?? 0}`;
-  const keys = new Map<string, number>();
-  const index = new Map<string, number>();
-  for (const [name, layer] of layers) {
-    const k = keyOf(layer);
-    if (!keys.has(k)) { keys.set(k, unique.length); unique.push(layer); }
-    index.set(name, keys.get(k)!);
-  }
-  const target = new WebGLArrayRenderTarget(size, size, unique.length, { count: 2, depthBuffer: false });
-  const [albedo, normal] = target.textures as [typeof target.texture, typeof target.texture];
-  for (const t of target.textures) {
-    t.wrapS = t.wrapT = RepeatWrapping;
-    t.minFilter = LinearMipmapLinearFilter;
-    t.magFilter = LinearFilter;
-    t.generateMipmaps = true;
-    t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  }
-  albedo.colorSpace = SRGBColorSpace;
-  normal.colorSpace = NoColorSpace;
-  const material = new RawShaderMaterial({
-    glslVersion: GLSL3, vertexShader: VERT, fragmentShader: FRAG, depthTest: false, depthWrite: false,
-    uniforms: {
-      uRecipe: { value: 0 }, uC0: { value: new Color() }, uC1: { value: new Color() }, uC2: { value: new Color() },
-      uP: { value: 0 }, uSize: { value: size }, uStrength: { value: 6 },
-    },
-  });
-  const quad = new Mesh(new PlaneGeometry(2, 2), material);
-  quad.frustumCulled = false;
-  const scene = new Scene();
-  scene.add(quad);
-  const camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
-  const prev = renderer.getRenderTarget();
-  unique.forEach((layer, i) => {
-    const u = material.uniforms;
-    u.uRecipe!.value = Math.max(0, RECIPES.indexOf(layer.recipe));
-    // 颜色按 sRGB 数值传入，配方内部再转线性
-    (u.uC0!.value as Color).set(layer.colors[0]).convertLinearToSRGB();
-    (u.uC1!.value as Color).set(layer.colors[1]).convertLinearToSRGB();
-    (u.uC2!.value as Color).set(layer.colors[2]).convertLinearToSRGB();
-    u.uP!.value = layer.param ?? 0;
-    u.uStrength!.value = STRENGTH[layer.recipe] ?? 6;
-    renderer.setRenderTarget(target, i);
-    renderer.render(scene, camera);
-  });
-  renderer.setRenderTarget(prev);
-  material.dispose();
-  quad.geometry.dispose();
-  return { target, index, size, dispose: () => target.dispose() };
+  return bakeTextures(renderer, layers, size, RECIPES, STRENGTH, FRAG);
 }

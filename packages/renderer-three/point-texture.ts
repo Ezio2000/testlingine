@@ -1,0 +1,60 @@
+import { DataTexture, NearestFilter, RGBAFormat, UnsignedByteType } from 'three';
+import type { Game, PointFilter, PointSubscription } from '@ningine/game';
+
+/** 按部位编号排列的 RGBA8 纹理。每点占连续的 pixels 个像素，列数以点计。 */
+export abstract class PointTexture {
+  texture: DataTexture;
+  protected data: Uint8Array;
+  private rows: number;
+  private changes?: PointSubscription;
+
+  constructor(readonly columns: number, readonly pixels: number, capacity = 8192) {
+    if (![columns, pixels, capacity].every(n => Number.isSafeInteger(n) && n > 0)) throw new RangeError('纹理尺寸无效');
+    this.rows = Math.ceil(capacity / this.columns);
+    this.data = new Uint8Array(this.columns * this.pixels * this.rows * 4);
+    this.texture = this.make();
+  }
+
+  private make(): DataTexture {
+    const t = new DataTexture(this.data, this.columns * this.pixels, this.rows, RGBAFormat, UnsignedByteType);
+    t.minFilter = t.magFilter = NearestFilter;
+    t.generateMipmaps = false;
+    t.needsUpdate = true;
+    return t;
+  }
+
+  private ensure(points: number): void {
+    if (points <= this.rows * this.columns) return;
+    const rows = Math.ceil(points * 1.5 / this.columns);
+    const next = new Uint8Array(this.columns * this.pixels * rows * 4);
+    next.set(this.data);
+    this.data = next;
+    this.rows = rows;
+    const old = this.texture;
+    this.texture = this.make();
+    this.onResize?.(this.texture);
+    old.dispose();
+  }
+  onResize?: (t: DataTexture) => void;
+
+  protected subscribe(game: Game, filter: PointFilter): void {
+    this.changes?.dispose();
+    this.changes = game.watchPoints(filter);
+    this.data.fill(0);
+    if (!this.changes.pending.size) this.texture.needsUpdate = true;
+  }
+
+  protected syncPoints(gamePointCount: number, write: (point: number, offset: number) => void): void {
+    const pending = this.changes?.pending;
+    if (!pending?.size) return;
+    this.ensure(gamePointCount);
+    for (const point of pending) write(point, point * this.pixels * 4);
+    pending.clear();
+    this.texture.needsUpdate = true;
+  }
+
+  dispose(): void {
+    this.changes?.dispose();
+    this.texture.dispose();
+  }
+}

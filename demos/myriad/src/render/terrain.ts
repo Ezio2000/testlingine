@@ -6,7 +6,7 @@ import {
 import type { SimView } from '@ningine/core';
 import type { BuiltLevel, Column } from '../levels/types';
 import type { Theme } from '../levels/themes';
-import { NOISE, TRIPLANAR } from '@ningine/renderer-three';
+import { ChunkMeshes, NOISE, TRIPLANAR } from '@ningine/renderer-three';
 import { STATE_GLSL } from './state';
 import type { TextureSet } from './texgen';
 
@@ -98,16 +98,15 @@ export function terrainMaterial(u: TerrainUniforms): MeshStandardMaterial {
 }
 
 export class Terrain {
-  readonly meshes = new Map<number, Mesh>();
+  private readonly chunks: ChunkMeshes;
+  get meshes() { return this.chunks.meshes; }
   private cells: Cell[];
   private baseAlive: Uint8Array;
   private readonly bases = new Map<number, Column>();
   private readonly changed = new Set<Column>();
-  private chunkX: number;
-  private chunkZ: number;
   readonly material: MeshStandardMaterial;
 
-  constructor(private level: BuiltLevel, private textures: TextureSet, private theme: Theme, private scene: Scene, uniforms: TerrainUniforms) {
+  constructor(private level: BuiltLevel, private textures: TextureSet, _theme: Theme, scene: Scene, uniforms: TerrainUniforms) {
     const { width: W, depth: D } = level;
     this.cells = new Array(W * D);
     for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) {
@@ -120,10 +119,9 @@ export class Terrain {
       this.cells[l.z * W + l.x] = { top: l.bed, bottom: Math.min(l.bed - 0.5, -1.5), col: null, bed: true };
     }
     this.baseAlive = new Uint8Array(W * D).fill(1);
-    this.chunkX = Math.ceil(W / CHUNK);
-    this.chunkZ = Math.ceil(D / CHUNK);
     this.material = terrainMaterial(uniforms);
-    for (let cz = 0; cz < this.chunkZ; cz++) for (let cx = 0; cx < this.chunkX; cx++) this.build(cx, cz);
+    this.chunks = new ChunkMeshes(scene, W, D, CHUNK, (x, z) => this.build(x, z));
+    this.chunks.flush();
   }
 
   private cell(x: number, z: number): Cell | null {
@@ -139,10 +137,7 @@ export class Terrain {
     return idx.get(fallback) ?? 0;
   }
 
-  private build(cx: number, cz: number): void {
-    const key = cz * this.chunkX + cx;
-    const old = this.meshes.get(key);
-    if (old) { this.scene.remove(old); old.geometry.dispose(); this.meshes.delete(key); }
+  private build(cx: number, cz: number): Mesh | undefined {
     const pos: number[] = [], nor: number[] = [], lay: number[] = [], pts: number[] = [], ao: number[] = [], kind: number[] = [];
     const W = this.level.width;
     const sideFor = (c: Cell) => this.layer(c.col?.base ?? 'Bedrock', 'Bedrock');
@@ -236,8 +231,7 @@ export class Terrain {
     const mesh = new Mesh(g, this.material);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
-    this.scene.add(mesh);
-    this.meshes.set(key, mesh);
+    return mesh;
   }
 
   /** 同一关卡换局时恢复上局已被炸碎的地形。 */
@@ -255,24 +249,21 @@ export class Terrain {
   sync(view: SimView): void {
     if (!this.changed.size) return;
     const W = this.level.width;
-    const dirty = new Set<number>();
     for (const c of this.changed) {
       const i = c.z * W + c.x;
       const alive = view.pointAlive[c.basePoint] === 1 ? 1 : 0;
       if (alive === this.baseAlive[i]) continue;
       this.baseAlive[i] = alive;
-      for (const [dx, dz] of [[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1]]) {
-        const ccx = Math.floor((c.x + dx!) / CHUNK), ccz = Math.floor((c.z + dz!) / CHUNK);
-        if (ccx >= 0 && ccz >= 0 && ccx < this.chunkX && ccz < this.chunkZ) dirty.add(ccz * this.chunkX + ccx);
+      for (const [dx, dz] of [[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1]] as const) {
+        this.chunks.invalidate(c.x + dx, c.z + dz);
       }
     }
     this.changed.clear();
-    for (const k of dirty) this.build(k % this.chunkX, Math.floor(k / this.chunkX));
+    this.chunks.flush();
   }
 
   dispose(): void {
-    for (const m of this.meshes.values()) { this.scene.remove(m); m.geometry.dispose(); }
+    this.chunks.dispose();
     this.material.dispose();
-    void this.theme;
   }
 }

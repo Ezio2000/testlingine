@@ -9,7 +9,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { Foe, Session } from '../game/session';
 import { KINDS } from '../game/kinds';
 import type { EnemyKind } from '../levels/types';
-import { interpolate, NOISE } from '@ningine/renderer-three';
+import { PointBatch, interpolate, NOISE } from '@ningine/renderer-three';
 import { STATE_GLSL } from './state';
 
 /** 部件：0 身体 1 发光眼 2 翅膀 3 发光部件 4 凝胶 */
@@ -137,36 +137,13 @@ function model(kind: EnemyKind): BG {
 }
 
 
-class Herd {
-  mesh: InstancedMesh;
-  pts: InstancedBufferAttribute;
-  anim: InstancedBufferAttribute;
-  count = 0;
-  constructor(scene: Scene, geometry: BG, material: MeshStandardMaterial, cap = 64) {
-    this.pts = new InstancedBufferAttribute(new Float32Array(cap), 1);
-    this.anim = new InstancedBufferAttribute(new Float32Array(cap * 4), 4);
-    const g = geometry.clone();
-    g.setAttribute('aPoint', this.pts);
-    g.setAttribute('aAnim', this.anim);
-    this.mesh = new InstancedMesh(g, material, cap);
-    this.mesh.frustumCulled = false;
-    this.mesh.castShadow = true;
-    this.mesh.count = 0;
-    scene.add(this.mesh);
+class Herd extends PointBatch {
+  constructor(scene: Scene, geometry: BG, material: MeshStandardMaterial) {
+    super(scene, geometry, material, { attribute: 'aAnim', size: 4, capacity: 64, receiveShadow: false });
   }
 
-  add(matrix: Matrix4, point: number, stretch: number, phase: number, kind: EnemyKind): void {
-    const i = this.count++;
-    this.mesh.setMatrixAt(i, matrix);
-    this.pts.setX(i, point);
-    this.anim.setXYZW(i, stretch, phase, kind === 'bat' ? 16 : 7, 0);
-  }
-
-  finish(): void {
-    this.mesh.count = this.count;
-    this.mesh.instanceMatrix.needsUpdate = true;
-    this.pts.needsUpdate = true;
-    this.anim.needsUpdate = true;
+  addFoe(matrix: Matrix4, point: number, stretch: number, phase: number, kind: EnemyKind): void {
+    this.add(matrix, point, stretch, phase, kind === 'bat' ? 16 : 7, 0);
   }
 }
 
@@ -280,12 +257,11 @@ export class Creatures {
 
   update(session: Session, time: number, hit: Map<number, number>): void {
     const view = session.view;
-    for (const h of this.herds.values()) h.count = 0;
     let bars = 0;
     for (const foe of session.foes.values()) {
       if (!view.pointAlive[foe.core]) continue;
       const h = this.herd(foe.kind);
-      if (h.count >= h.pts.count) continue;
+      if (h.count >= h.capacity) continue;
       const roll = foe.info.gait === 'roll';
       interpolate(session.driver, session.alpha, foe.object, this.v, roll ? this.q : undefined);
       if (!roll) this.q.setFromAxisAngle(this.up, foe.yaw);
@@ -298,7 +274,7 @@ export class Creatures {
       this.m.compose(this.v, this.q, this.s);
       const vy = foe.vy;
       const sq = foe.info.gait === 'hop' ? Math.min(1.28, Math.max(0.74, 1 + vy * 0.07 + Math.sin(time * 7 + foe.phase) * 0.03)) : 1;
-      h.add(this.m, foe.core, sq, (foe.phase % 12) / 12, foe.kind);
+      h.addFoe(this.m, foe.core, sq, (foe.phase % 12) / 12, foe.kind);
       // 受击闪光
       if (foe.hit === session.tick || foe.hit === session.tick - 1) hit.set(foe.core, 0.25);
       // 血条：受伤后显示几秒
@@ -327,10 +303,9 @@ export class Creatures {
    * neutral 是一个状态始终平常的点，用来读状态纹理。
    */
   preview(session: Session, list: readonly { kind: EnemyKind; x: number; y: number; z: number; yaw: number; phase: number }[], time: number, neutral: number): void {
-    for (const h of this.herds.values()) h.count = 0;
     for (const c of list) {
       const h = this.herd(c.kind);
-      if (h.count >= h.pts.count) continue;
+      if (h.count >= h.capacity) continue;
       const info = KINDS[c.kind];
       const r = session.foeRadius(c.kind);
       const fly = info.gait === 'fly';
@@ -340,7 +315,7 @@ export class Creatures {
       this.s.set(r, r, r);
       this.m.compose(this.v, this.q, this.s);
       const stretch = fly ? 1 : 1 + Math.sin(time * 4 + c.phase) * 0.06;
-      h.add(this.m, neutral, stretch, (c.phase % 6.28) / 6.28, c.kind);
+      h.addFoe(this.m, neutral, stretch, (c.phase % 6.28) / 6.28, c.kind);
     }
     for (const h of this.herds.values()) h.finish();
     this.bars.count = 0;
@@ -353,10 +328,12 @@ export class Creatures {
   }
 
   dispose(): void {
-    for (const h of this.herds.values()) { h.mesh.removeFromParent(); h.mesh.geometry.dispose(); }
+    for (const h of this.herds.values()) h.dispose();
     this.material.dispose();
     this.bars.removeFromParent();
     this.bars.geometry.dispose();
+    (this.bars.material as MeshBasicMaterial).dispose();
+    this.bars.dispose();
   }
 }
 

@@ -1,13 +1,13 @@
 // 非地形部位点的实例化绘制。外观由材料（与关卡给出的提示）决定，状态从状态纹理读取。
 import {
-  BufferGeometry, Color, DoubleSide, FrontSide, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion,
+  BufferGeometry, Color, DoubleSide, FrontSide, Matrix4, MeshStandardMaterial, Quaternion,
   type Scene, type Texture, Vector3,
 } from 'three';
 import type { Session } from '../game/session';
 import { TRANSFORM_STRIDE, type ShapeDesc } from '@ningine/core';
 import type { Theme } from '../levels/themes';
 import type { BuiltLevel } from '../levels/types';
-import { interpolate, NOISE, TRIPLANAR } from '@ningine/renderer-three';
+import { PointBatch, interpolate, NOISE, TRIPLANAR } from '@ningine/renderer-three';
 import * as S from './shapes';
 import { STATE_GLSL } from './state';
 import type { TextureSet } from './texgen';
@@ -214,52 +214,12 @@ const material = (shared: SharedUniforms, spec: KindSpec, layer: number) => {
   return m;
 };
 
-class Batch {
-  mesh: InstancedMesh;
-  points: InstancedBufferAttribute;
-  seeds: InstancedBufferAttribute;
-  count = 0;
-  constructor(private scene: Scene, private geometry: BufferGeometry, private material: MeshStandardMaterial, readonly spec: KindSpec, private capacity = 32) {
-    this.points = new InstancedBufferAttribute(new Float32Array(capacity), 1);
-    this.seeds = new InstancedBufferAttribute(new Float32Array(capacity), 1);
-    this.mesh = this.make();
+class Batch extends PointBatch {
+  constructor(scene: Scene, geometry: BufferGeometry, private surface: MeshStandardMaterial, readonly spec: KindSpec) {
+    super(scene, geometry, surface, { attribute: 'aSeed', size: 1, castShadow: spec.shadow });
   }
-  private make(): InstancedMesh {
-    const g = this.geometry.clone();
-    g.setAttribute('aPoint', this.points);
-    g.setAttribute('aSeed', this.seeds);
-    const m = new InstancedMesh(g, this.material, this.capacity);
-    m.frustumCulled = false;
-    m.castShadow = this.spec.shadow !== false;
-    m.receiveShadow = true;
-    m.count = 0;
-    this.scene.add(m);
-    return m;
-  }
-  add(matrix: Matrix4, point: number, seed: number): void {
-    if (this.count >= this.capacity) {
-      const cap = this.capacity * 2;
-      const old = this.mesh;
-      const p = new InstancedBufferAttribute(new Float32Array(cap), 1); p.array.set(this.points.array as Float32Array);
-      const s = new InstancedBufferAttribute(new Float32Array(cap), 1); s.array.set(this.seeds.array as Float32Array);
-      this.points = p; this.seeds = s; this.capacity = cap;
-      this.mesh = this.make();
-      (this.mesh.instanceMatrix.array as Float32Array).set(old.instanceMatrix.array as Float32Array);
-      this.scene.remove(old); old.geometry.dispose(); old.dispose();
-    }
-    matrix.toArray(this.mesh.instanceMatrix.array, this.count * 16);
-    (this.points.array as Float32Array)[this.count] = point;
-    (this.seeds.array as Float32Array)[this.count] = seed;
-    this.count++;
-  }
-  finish(): void {
-    this.mesh.count = this.count;
-    this.mesh.instanceMatrix.needsUpdate = true;
-    this.points.needsUpdate = true;
-    this.seeds.needsUpdate = true;
-    this.count = 0;
-  }
-  dispose(): void { this.scene.remove(this.mesh); this.mesh.geometry.dispose(); this.mesh.dispose(); this.material.dispose(); }
+
+  override dispose(): void { super.dispose(); this.surface.dispose(); }
 }
 
 export class Things {
