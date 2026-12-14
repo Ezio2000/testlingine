@@ -83,7 +83,7 @@ export class Nav extends Navigation<Support> {
       if (node.liquid === 'shallow') c += view.hasTag(p, T.Frozen) ? 0 : view.attribute(p, A.ShallowCost)!;
       if (view.hasTag(p, T.Burning)) c += view.attribute(p, A.BurnCost)!;
       if ((view.attribute(p, A.Charge) ?? 0) > 20) c += view.attribute(p, A.ChargeCost)!;
-      const temp = view.attribute(p, A.Temperature) ?? 20;
+      const temp = view.attribute(p, A.Temperature)!;
       if (temp > 200 && node.liquid !== 'lava') c += view.attribute(p, A.HeatCost)!;
       if (w > 0) {
         // 障碍压在这个表面上：矮的绕着走，高过一人的几乎走不通

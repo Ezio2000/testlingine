@@ -23,7 +23,9 @@ export class Defs extends Project<AttrName, TagName> {
     super(data);
     this.tools = new EntityCatalog(this, TOOLS, devices, extra.tools);
     this.enemies = new EntityCatalog(this, KINDS, enemies, extra.enemies);
-    for (const name of ['Health', 'Speed', 'Charge', 'Temperature'] as const) this.attributeId(name);
+    if (this.initialValue('Heart', 'heart', 'Health') === null) throw new Error('心核缺少 Health');
+    if (this.defaultValue('Temperature') === null) throw new Error('Temperature 缺少默认值');
+    this.attributeId('Charge');
     for (const name of ['Burning', 'Enemy'] as const) this.tagId(name);
   }
 

@@ -9,7 +9,7 @@ export class GameEvents {
 
   constructor(private readonly session: Session) {
     this.changes = session.driver.watchPoints({ attributes: ['Health', 'Speed', 'Charge'] });
-    this.heartHp = this.heartMax = session.driver.attribute(session.heartPoint, 'Health') ?? 100;
+    this.heartHp = this.heartMax = session.driver.attribute(session.heartPoint, 'Health')!;
   }
 
   dispose(): void {
@@ -46,7 +46,8 @@ export class GameEvents {
     const mat = this.session.materialAt(point);
     const v = this.session.view, T = this.session.defs.tag, A = this.session.defs.attr;
     // 烧尽的那一步，BurnOut 已把 Burning 换成 Charred，BurnAway 随后移除了这个点
-    const burned = (v.hasTag(point, T.Burning) || v.hasTag(point, T.Charred)) && (v.attribute(point, A.Fuel) ?? 1) <= 0;
+    const fuel = v.attribute(point, A.Fuel);
+    const burned = (v.hasTag(point, T.Burning) || v.hasTag(point, T.Charred)) && fuel !== null && fuel <= 0;
     const removed = { type: 'removed' as const, point, material: mat, x, y, z, burned };
     const foe = this.session.foes.get(point);
     if (foe) {
@@ -87,10 +88,10 @@ export class GameEvents {
       const alive = !!v.pointAlive[p];
       const foe = this.session.foes.get(p);
       if (foe) {
-        const hp = v.attribute(p, A.Health) ?? 0;
+        const hp = v.attribute(p, A.Health)!;
         if (visibleDamage(foe.hp, hp)) foe.hit = this.session.tick;
         foe.hp = hp;
-        foe.pose.speed = v.attribute(p, A.Speed) ?? 1;
+        foe.pose.speed = v.attribute(p, A.Speed)!;
       }
       const charged = alive && (v.attribute(p, A.Charge) ?? 0) > 30;
       if (charged) this.charged.add(p);
@@ -115,7 +116,7 @@ export class GameEvents {
   update(): void {
     const { view: v, heartPoint } = this.session;
     if (this.changes.pending.has(heartPoint)) {
-      const hp = v.pointAlive[heartPoint] ? this.session.driver.attribute(heartPoint, 'Health') ?? 0 : 0;
+      const hp = v.pointAlive[heartPoint] ? this.session.driver.attribute(heartPoint, 'Health')! : 0;
       if (hp < this.heartHp - 1e-3) this.session.emit({ type: 'heartHit', damage: this.heartHp - hp, hp });
       this.heartHp = hp;
     }

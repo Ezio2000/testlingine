@@ -132,7 +132,6 @@ export class EntityCatalog<C, D extends EntityDefinition, S> {
           stage = name;
           if (!table || !Object.hasOwn(table, name)) throw new Error('未注册组件或控制器');
           const item = table[name]!;
-          if ('mount' in item) throw new Error('请把 mount 迁移为共享方法和 columns');
           for (const dep of item.requires ?? []) if (!seen.has(dep)) throw new Error('缺少前置组件 ' + dep);
           item.validate?.(plan);
           return item;

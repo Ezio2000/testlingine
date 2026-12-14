@@ -73,7 +73,7 @@ export function present(s: Session): Picture {
     changes: () => driver.watchPoints({ attributes: ['Charge', 'Temperature', 'Wet'], writes: true }),
     surface(p, d, o) {
       if (!v.pointAlive[p]) { d.fill(0, o, o + 8); return; }
-      const temp = v.attribute(p, A.Temperature) ?? 20;
+      const temp = v.attribute(p, A.Temperature)!;
       const burning = v.hasTag(p, T.Burning);
       const frozen = v.hasTag(p, T.Frozen);
       d[o] = Math.max(0, Math.min(255, (temp - 140) / 700 * 255));

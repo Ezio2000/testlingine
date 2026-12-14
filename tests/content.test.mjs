@@ -283,11 +283,12 @@ function expectStopped(sim, advance, phase, tick, location) {
 }
 
 test('物理步和规律步保留首次错误，任一入口再推进都不会重试', () => {
-  run(compile(example(friction, {}, [{}])), 'Test', sim => {
-    enqueueCommand(sim, { type: 'spawn', desc: { position: [0,0,0], points: [] } });
+  const data = compile(example(friction, {}, [{}]));
+  run(data, 'Test', sim => {
+    enqueueCommand(sim, { type: 'spawn', desc: data.prefabs.P0 });
     expectStopped(sim, () => stepPhysics(sim), 'physics', 0, 'commands.0 spawn');
     assert.equal(sim.commandLog.commands.length, 1);
-  });
+  }, { onPointsBound(object) { if (object === 1) throw new Error('绑定失败'); } });
   for (const value of ['1/0', 'log(-1)', 'clamp(0,2,1)', 'pow(-1,0.5)', 'exp(1000)', '1e100', 'min(1,1e308*2)']) {
     run(compile(example(friction, { Bad: self(set(value)) }, [{}])), 'Test', sim => {
       expectStopped(sim, () => until(sim, 6), 'rules', 6, 'Bad.effects.0 来源 0 目标 0');
