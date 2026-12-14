@@ -88,6 +88,7 @@ export type { Blocker };
 export interface BuiltLevel {
   spec: LevelSpec;
   scene: SceneData;
+  minY: number; maxY: number;
   width: number;
   depth: number;
   columns: (Column | null)[];

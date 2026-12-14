@@ -1,4 +1,3 @@
-import { PointSet } from '@ningine/game';
 import type { Session } from './session';
 import { MODIFIER_APPLIED, PHYSICS_HZ } from '@ningine/core';
 import type { EnemyKind, ToolId } from '../levels/types';
@@ -28,15 +27,11 @@ export type GameEvent =
   | { type: 'end'; won: boolean };
 
 export class GameEvents {
-  constructor(private readonly session: Session) {
-    this.liveWater = new PointSet(session.driver, p => this.charged.has(p) && session.view.hasTag(p, session.defs.tag.Water),
-      { attributes: ['Charge'], tags: ['Water'] });
-  }
+  constructor(private readonly session: Session) {}
 
   readonly burning = new Set<number>();
   readonly charged = new Set<number>();
   private readonly frozen = new Set<number>();
-  private readonly liveWater: PointSet;
   private tmp = [0, 0, 0];
 
   onRemoved(r: { point: number; object: number; x: number; y: number; z: number }): void {
@@ -64,7 +59,8 @@ export class GameEvents {
     const explosive = v.hasTag(r.point, T.Explosive), cataclysm = v.hasTag(r.point, T.Cataclysm), shell = v.hasTag(r.point, T.Shell);
     if ((explosive || cataclysm || shell) && burned) {
       const big = cataclysm;
-      const radius = big ? 5 : shell ? 2.2 : 3.3;
+      // 桶和陨星的物理冲击范围大于伤害半径，炮弹两者一致。
+      const radius = big ? 5 : shell ? this.session.defs.radius('ShellBlast') : 3.3;
       this.session.stats.explosions++;
       this.session.emit({ type: 'explosion', x: r.x, y: r.y, z: r.z, radius, big });
       if (!this.session.replay) this.blast(r.x, r.y, r.z, radius, big ? 16 : shell ? 7 : 10, r.object);
@@ -119,7 +115,13 @@ export class GameEvents {
     const v = this.session.view;
     this.session.stats.peakBurning = Math.max(this.session.stats.peakBurning, this.burning.size);
     if (this.burning.size > 24) this.session.discover('wildfire');
-    if (this.liveWater.points.size > 3) this.session.discover('shockwater');
+    if (this.charged.size > 3) {
+      let wet = 0;
+      for (const p of this.charged) if (v.hasTag(p, this.session.defs.tag.Water) && ++wet > 3) {
+        this.session.discover('shockwater');
+        break;
+      }
+    }
     // CoilVent 保留空放时的闪光，每个实际生效的 Arc 才产生一条连线。
     const arcs = new Map<number, [number, number, number][]>();
     for (const e of v.events) {

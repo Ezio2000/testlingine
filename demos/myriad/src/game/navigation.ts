@@ -32,6 +32,10 @@ export class Nav extends Navigation<Support> {
     if (!this.goals.length) throw new Error(level.spec.id + '：心核周围没有可站立的位置');
   }
 
+  groundRoutes(): NavNode[][] {
+    return this.level.rifts.filter(r => !r.air).map(r => this.riftRoute(r));
+  }
+
   /** 路线提示与自动布防从同一个裂隙落脚点出发。 */
   riftRoute({ x, y, z }: BuiltLevel['rifts'][number]): NavNode[] {
     return this.route(Math.floor(x), Math.floor(z), y - 0.6 + 0.5 - 0.3);

@@ -55,17 +55,15 @@ export class Session {
   private readonly environment: Hazards;
   /** 按生成顺序保存布置，沙盘中可修改。 */
   readonly placements: Placement[] = [];
-  /** 布置每变一次加一（叠加层据此重画范围圈） */
-  planVersion = 0;
   /** 开战后的装置（画面读它们的瞄准方向） */
   readonly devices: Device[] = [];
-  private listeners: ((e: GameEvent) => void)[] = [];
+  private readonly listeners = new Set<(e: GameEvent) => void>();
   private readonly clock = new GameClock(PHYSICS_DT, 0.99);
   readonly visualRng: Rng;
   private found = new Set<string>();
   readonly cruise: number;
   private tmp = [0, 0, 0];
-  readonly heartPoint: number;
+  get heartPoint() { return this.level.heart.point; }
   readonly kills: Record<string, number> = {};
   readonly stats = { kills: 0, explosions: 0, devices: 0, peakBurning: 0 };
 
@@ -80,20 +78,15 @@ export class Session {
     this.visualRng = new Rng(level.spec.seed * 17 + 13);
     this.rng = new Rng(level.spec.seed * 31 + 7);
     this.nav = new Nav(level, defs, this.driver.view);
-    this.heartPoint = level.heart.point;
     this.heartHp = this.heartMax = this.driver.view.attribute(this.heartPoint, defs.attr.Health) ?? 100;
     this.nextWaveAt = level.spec.lead ?? 3;
-    let maxY = 0;
-    for (const s of level.surfaces) maxY = Math.max(maxY, s.y);
-    this.cruise = maxY + 2.2;
+    this.cruise = Math.max(0, level.maxY) + 2.2;
     this.environment = new Hazards(this);
     const plan = opts.plan ?? [];
     if (this.planning) {
-      this.planner.setPlan(plan);
+      this.setPlan(plan);
     } else {
-      // 回放里的布置来自日志，物体生成后再从视图绑定装置的部位点。
-      if (!this.replay) plan.forEach((p, i) => this.driver.spawn(this.planner.placementDesc(p), { requestId: i }));
-      this.placements.push(...plan);
+      this.planner.queue(plan);
       this.stats.devices = plan.length;
       this.refreshNavigation();
     }
@@ -108,8 +101,8 @@ export class Session {
   get betweenWaves() { return this.waveManager.empty && !this.lastWave; }
 
   on(fn: (e: GameEvent) => void): () => void {
-    this.listeners.push(fn);
-    return () => { this.listeners = this.listeners.filter(f => f !== fn); };
+    this.listeners.add(fn);
+    return () => { this.listeners.delete(fn); };
   }
   emit(e: GameEvent): void { for (const fn of this.listeners) fn(e); }
 
@@ -125,14 +118,7 @@ export class Session {
     this.driver.spawn(this.prefab(KINDS[kind].prefab, position, over), { label: kind });
   }
 
-  foeRadius(kind: EnemyKind): number {
-    const info = KINDS[kind];
-    if (info.radius !== undefined) return info.radius;
-    const parts = this.defs.parts(info.prefab), points = this.defs.points(info.prefab);
-    const shape = points[parts.core ?? parts.body!]!.shape;
-    if (shape.kind !== 'sphere') throw new Error('缺少导航半径 ' + kind);
-    return shape.radius;
-  }
+  foeRadius(kind: EnemyKind): number { return this.defs.enemies[kind].radius; }
 
   materialAt(point: number): string {
     return this.defs.materialName(this.view.pointMaterial[point]!);
@@ -213,18 +199,16 @@ export class Session {
     this.emit({ type: 'end', won });
   }
 
-  refreshObstacles(): void { this.nav.refreshObstacles(this.view, this.driver.liveObjects, this.isFoeCore); }
   refreshNavigation(): void {
-    this.refreshObstacles();
+    this.nav.refreshObstacles(this.view, this.driver.liveObjects, this.isFoeCore);
     this.nav.update(this.view);
   }
 
   liquidAt(x: number, z: number) { return this.environment.liquidAt(x, z); }
-  startWave(): void { this.waveManager.startWave(); }
   preview(input: Gesture) { return this.planner.evaluate(input); }
-  placeMany(list: readonly Placement[]): void { this.planner.placeMany(list); }
-  setPlan(list: readonly Placement[]): void { this.planner.setPlan(list); }
-  unplace(i: number) { return this.planner.unplace(i); }
+  placeMany(list: readonly Placement[]): void { if (list.length) this.planner.edit(0, 0, list); }
+  setPlan(list: readonly Placement[]): void { this.planner.edit(0, this.placements.length, list); }
+  unplace(i: number) { return this.planner.edit(i, 1); }
   placementOf(object: number) { return this.planner.placementOf(object); }
   remaining(tool: ToolId) { return this.planner.remaining(tool); }
 
@@ -242,7 +226,7 @@ export class Session {
   }
 
   destroy(): void {
-    this.listeners.length = 0;
+    this.listeners.clear();
     this.driver.destroy();
   }
 }

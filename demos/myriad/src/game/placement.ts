@@ -1,5 +1,4 @@
 import type { Session } from './session';
-import type { ObjectDesc } from '@ningine/core';
 import { quatY } from '@ningine/game';
 import type { ToolId } from '../levels/types';
 import { TOOLS } from '../catalog';
@@ -23,55 +22,34 @@ export class Planner {
   private last?: { key: string; result: Preview };
   constructor(private readonly session: Session) {}
 
-  private placedObjects: number[] = [];
-  bind(index: number, object: number): void { this.placedObjects[index] = object; }
+  // 编号绑定到布置项，删除一项不会改变其他装置的归属。
+  private readonly objects = new WeakMap<Placement, number>();
+  bind(index: number, object: number): void { this.objects.set(this.session.placements[index]!, object); }
+  placementOf(object: number): number { return this.session.placements.findIndex(p => this.objects.get(p) === object); }
 
-  /** 装置的生成描述：物体原点在地面上，绕竖轴转 yaw */
-  placementDesc(p: Placement): ObjectDesc {
-    const desc = this.session.prefab(TOOLS[p.tool].prefab, [p.x, p.y + 0.02, p.z]);
-    return { ...desc, rotation: quatY(p.yaw) };
-  }
-
-  /** 规划：一次放下好几件（比如一道墙），只结算一次 */
-  placeMany(list: readonly Placement[]): void {
-    if (!this.session.planning || !list.length) return;
-    this.settle(list);
-  }
-
-  /** 规划：整体换成另一份布置（撤销、清空、读档） */
-  setPlan(list: readonly Placement[]): void {
-    if (!this.session.planning) return;
-    for (const o of this.placedObjects) this.session.driver.remove(o);
-    this.session.placements.length = 0;
-    this.placedObjects.length = 0;
-    this.settle(list);
-  }
-
-  /** 规划：拿走第 i 件装置 */
-  unplace(i: number): Placement | undefined {
-    if (!this.session.planning || i < 0 || i >= this.session.placements.length) return undefined;
-    this.session.driver.remove(this.placedObjects[i]!);
-    const [p] = this.session.placements.splice(i, 1);
-    this.placedObjects.splice(i, 1);
-    this.settle();
-    return p;
-  }
-
-  /** 物体编号 → 第几件装置（不是装置时返回 -1） */
-  placementOf(object: number): number {
-    return this.placedObjects.indexOf(object);
-  }
-
-  /** 规划沙盘：执行命令、只走一步物理（不跑规律，什么都不会烧起来），再重算障碍和路线 */
-  private settle(additions: readonly Placement[] = []): void {
+  /** 沙盘和实战共用生成顺序与姿态。回放直接消费已有命令。 */
+  queue(additions: readonly Placement[]): void {
+    const s = this.session;
     for (const p of additions) {
-      this.session.driver.spawn(this.placementDesc(p), { requestId: this.session.placements.length });
-      this.session.placements.push({ ...p });
+      if (!s.replay) {
+        const desc = s.prefab(TOOLS[p.tool].prefab, [p.x, p.y + 0.02, p.z]);
+        s.driver.spawn({ ...desc, rotation: quatY(p.yaw) }, { requestId: s.placements.length });
+      }
+      s.placements.push({ ...p });
     }
-    this.session.driver.settle();
-    this.session.processEvents();
-    this.session.planVersion++;
-    this.session.refreshNavigation();
+  }
+
+  /** 放置、拿取、撤销和读档都只结算一次沙盘，并同步障碍和路线。 */
+  edit(index: number, remove: number, additions: readonly Placement[] = []): Placement | undefined {
+    const s = this.session;
+    if (!s.planning || index < 0 || index + remove > s.placements.length) return;
+    const removed = s.placements.splice(index, remove);
+    for (const p of removed) s.driver.remove(this.objects.get(p)!);
+    this.queue(additions);
+    s.driver.settle();
+    s.processEvents();
+    s.refreshNavigation();
+    return removed[0];
   }
 
   remaining(tool: ToolId): number {
@@ -88,7 +66,7 @@ export class Planner {
     const line = mode === 'line' && !!from;
     if (line || (mode === 'aim' && distance > 0.5)) yaw = Math.atan2(dx, dz);
     const top = rayY ?? (mode === 'line' ? Math.max(start.y, at.y) + 1.2 : start.y + 0.4);
-    const key = [this.session.planVersion, tool, start.x, start.y, start.z, dx, dz, top, yaw].join('|');
+    const key = [this.session.nav.version, tool, start.x, start.y, start.z, dx, dz, top, yaw].join('|');
     if (this.last?.key === key) return this.last.result;
     const placements: Placement[] = [], blocked: Placement[] = [];
     const count = line ? Math.min(8, Math.round(distance) + 1) : 1;

@@ -359,8 +359,10 @@ export class LevelBuilder {
     if (!heart) throw new Error(this.spec.id + ' 没有心核');
     if (!this.rifts.length) throw new Error(this.spec.id + ' 没有裂隙');
     const scene = builder.build(this.spec.id, { min: [0, this.bounds.minY, 0], max: [this.width, this.bounds.maxY, this.depth] });
+    let minY = Infinity, maxY = -Infinity;
+    for (const s of this.surfaces) { minY = Math.min(minY, s.y); maxY = Math.max(maxY, s.y); }
     return {
-      spec: this.spec, scene, width: this.width, depth: this.depth,
+      spec: this.spec, scene, minY, maxY, width: this.width, depth: this.depth,
       columns: this.cols, liquids: this.liquids, surfaces: this.surfaces, blockers: this.blockers,
       hints: this.hints, heart, rifts: this.rifts, killY: Math.min(this.killY, this.bounds.minY - 4),
       objectCount: scene.objects.length, pointCount: builder.pointCount, decor: this.decor,

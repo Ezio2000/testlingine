@@ -10,8 +10,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { Placement, Preview } from '../game/placement';
 import type { Session } from '../game/session';
 import type { ToolId } from '../levels/types';
-import { mainPart } from '../game/devices';
-import { TOOLS } from '../catalog';
+import { gustWidth, TOOLS } from '../catalog';
 import * as S from './shapes';
 
 /** 每种装置作用范围的颜色 */
@@ -65,7 +64,7 @@ function wedge(length: number): BufferGeometry {
   const n = 12;
   for (let i = 0; i < n; i++) {
     const a = (i / n) * length, b = ((i + 1) / n) * length;
-    const wa = 0.7 + a * 0.32, wb = 0.7 + b * 0.32;
+    const wa = gustWidth(a), wb = gustWidth(b);
     pos.push(-wa, 0, a, wa, 0, a, wb, 0, b, -wa, 0, a, wb, 0, b, -wb, 0, b);
   }
   const g = new BufferGeometry();
@@ -90,11 +89,7 @@ export class Overlay {
   private geos = new Map<ToolId, BufferGeometry>();
   private wallGeo = new BoxGeometry(0.96, 0.96, 0.96);
   private wedgeGeo: BufferGeometry;
-  private range(tool: ToolId): number {
-    const info = TOOLS[tool], defs = this.session.defs;
-    if (info.effect) return defs.radius(info.effect);
-    return info.radius ?? defs.initialValue(info.prefab, mainPart(defs.parts(info.prefab)), 'TriggerRadius')!;
-  }
+  private range(tool: ToolId): number { return this.session.defs.tools[tool].range; }
   private ringGeo = new RingGeometry(0.94, 1, 64);
   /** 每件装置脚下的彩色底环：一眼分清哪些是你的装置、各是什么 */
   private feet: InstancedMesh;
@@ -230,7 +225,7 @@ export class Overlay {
   /** 已摆装置的范围圈：布置变化时重建 */
   private updateMarks(): void {
     const s = this.session;
-    const version = s.planning ? s.planVersion : -2;
+    const version = s.planning ? s.nav.version : -2;
     if (version === this.marksVersion) return;
     this.marksVersion = version;
     for (const c of this.marks.children) ((c as Mesh).material as MeshBasicMaterial | SpriteMaterial).dispose();

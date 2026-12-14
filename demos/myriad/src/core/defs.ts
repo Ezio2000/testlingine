@@ -1,6 +1,8 @@
 // 只保留本游戏的气候、难度和初始状态覆盖。
 import type { Binding, CompiledProject, ObjectDesc, PointDesc, Quat, ShapeDesc, Vec3 } from '@ningine/core';
 import { Project } from '@ningine/game';
+import { TOOLS, TOOL_ORDER, type EnemyKind, type ToolId } from '../catalog';
+import { KINDS } from '../game/kinds';
 import type { AttrName, TagName } from './names.generated';
 export type { AttrName, TagName } from './names.generated';
 
@@ -13,6 +15,22 @@ export interface Overrides {
 }
 
 export class Defs extends Project<AttrName, TagName> {
+  // 只在载入项目时解析名称与预制体，预览和实际生成使用相同的部位。
+  readonly tools = Object.fromEntries(TOOL_ORDER.map(id => {
+    const { prefab, anchor, head, effect, radius } = TOOLS[id];
+    const base = this.part(prefab, anchor);
+    const range = effect ? this.radius(effect) : radius ?? this.initialValue(prefab, base, 'TriggerRadius')!;
+    return [id, { base, head: head ? this.part(prefab, head) : base, range, water: this.parts(prefab).water }];
+  })) as Record<ToolId, { base: number; head: number; range: number; water?: number }>;
+
+  readonly enemies = Object.fromEntries(Object.entries(KINDS).map(([kind, info]) => {
+    const parts = this.parts(info.prefab), core = parts.core ?? this.part(info.prefab, 'body');
+    const { material, shape } = this.points(info.prefab)[core]!;
+    const radius = info.radius ?? (shape.kind === 'sphere' ? shape.radius : undefined);
+    if (radius === undefined) throw new Error('缺少导航半径 ' + kind);
+    return [kind, { core, material, radius }];
+  })) as Record<EnemyKind, { core: number; material: number; radius: number }>;
+
   constructor(data: CompiledProject) {
     super(data);
     for (const name of ['Health', 'Speed', 'Charge', 'Temperature'] as const) this.attributeId(name);

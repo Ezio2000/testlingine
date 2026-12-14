@@ -5,18 +5,21 @@ import { KINDS } from './kinds';
 
 interface Pending { kind: EnemyKind; rift: number }
 
-// 每波共用一个轮转下标。指定裂隙的敌人不占用轮转顺序。
-export function waveRifts(rifts: BuiltLevel['rifts']) {
+// 预览按基础队列统计，实战按 swarm 调节数量和间隔。显式指定裂隙的敌人不参与轮转。
+export function* spawns(rifts: BuiltLevel['rifts'], wave: WaveGroup[], swarm = 1) {
   const all = rifts.map((_, i) => i);
   const ground = all.filter(i => !rifts[i]!.air);
   const air = all.filter(i => rifts[i]!.air);
   let cursor = 0;
-  return (group: WaveGroup): number => {
-    if (group.rift != null) return group.rift;
-    const matching = KINDS[group.kind].gait === 'fly' ? air : ground;
+  for (const g of wave) {
+    const matching = KINDS[g.kind].gait === 'fly' ? air : ground;
     const pool = matching.length ? matching : all;
-    return pool[cursor++ % pool.length]!;
-  };
+    const count = Math.max(1, Math.round(g.count * swarm)), every = g.every / Math.sqrt(swarm);
+    for (let k = 0; k < count; k++) {
+      const rift = g.rift ?? pool[cursor++ % pool.length]!;
+      yield { kind: g.kind, rift, delay: ticks((g.delay ?? 0) + k * every) };
+    }
+  }
 }
 
 export class Waves {
@@ -30,20 +33,12 @@ export class Waves {
     for (let p = this.pending.take(tick); p; p = this.pending.take(tick)) this.spawnFoe(p);
   }
 
-  startWave(): void {
-    if (this.session.lastWave) return;
+  private startWave(): void {
     this.session.waveIndex++;
     const { spec, rifts } = this.session.level;
     const wave = spec.waves[this.session.waveIndex]!;
-    const nextRift = waveRifts(rifts);
     const now = this.session.tick;
-    const swarm = spec.swarm ?? 1;
-    for (const g of wave) {
-      const count = Math.max(1, Math.round(g.count * swarm)), every = g.every / Math.sqrt(swarm);
-      for (let k = 0; k < count; k++) {
-        this.pending.schedule(now + ticks((g.delay ?? 0) + k * every), { kind: g.kind, rift: nextRift(g) });
-      }
-    }
+    for (const foe of spawns(rifts, wave, spec.swarm)) this.pending.schedule(now + foe.delay, foe);
     const last = this.pending.lastTick ?? now;
     this.session.nextWaveAt = last * PHYSICS_DT + spec.pause;
     this.session.emit({ type: 'wave', index: this.session.waveIndex, total: this.session.waves });

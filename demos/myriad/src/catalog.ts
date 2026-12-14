@@ -16,8 +16,15 @@ export interface ToolInfo {
   /** 占地半径：装置之间的最小间距由它决定 */
   size: number;
   prefab: string;
+  anchor: string;
+  head?: string;
+  halfWidth?: number;
+  spread?: number;
   hint: string;
 }
 
 export const TOOLS = tools as Record<ToolId, ToolInfo>;
 export const TOOL_ORDER = Object.keys(TOOLS) as ToolId[];
+
+/** 扇形的水平截面。预览与实际受力范围共用。 */
+export const gustWidth = (distance: number) => TOOLS.gust.halfWidth! + distance * TOOLS.gust.spread!;

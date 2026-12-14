@@ -3,7 +3,7 @@ import type { GameEvent, Session } from './session';
 import { GRAVITY_Y, PHYSICS_STEPS_PER_RULE_STEP, type Quat } from '@ningine/core';
 import type { ToolId } from '../levels/types';
 import type { Foe } from './enemies';
-import { TOOLS } from '../catalog';
+import { gustWidth } from '../catalog';
 
 const G = -GRAVITY_Y;
 
@@ -23,14 +23,6 @@ export interface Device {
   spent: boolean;
 }
 
-export function mainPart(parts: Readonly<Record<string, number>>): number {
-  const primary = parts.a_base ?? parts.base ?? parts.basin ?? parts.a;
-  if (primary !== undefined) return primary;
-  const indices = Object.values(parts);
-  if (indices.length === 1) return indices[0]!;
-  throw new Error(`未指定装置主部位：${Object.keys(parts).join(', ')}`);
-}
-
 export class Devices {
   constructor(private readonly session: Session) {}
 
@@ -38,12 +30,11 @@ export class Devices {
   bindDevice(i: number, points: readonly number[]): void {
     const p = this.session.placements[i];
     if (!p) return;
-    const parts = this.session.defs.parts(TOOLS[p.tool].prefab);
+    const { base, head: nozzle, water } = this.session.defs.tools[p.tool];
     // 泉眼在沙盘里也要显示水流。只有开战后才建立触发和冷却状态。
-    if (parts.water !== undefined) this.session.springs.add(points[parts.water]!);
+    if (water !== undefined) this.session.springs.add(points[water]!);
     if (this.session.planning) return;
-    const point = points[mainPart(parts)]!;
-    const head = points[parts.b_head ?? parts.b_barrel ?? parts.b_tank ?? parts.horn ?? -1] ?? point;
+    const point = points[base]!, head = points[nozzle]!;
     const cooldown = intervalTicks(this.session.view.attribute(point, this.session.defs.attr.Cooldown) ?? 0);
     this.session.devices.push({ tool: p.tool, point, head, yaw: p.yaw, aim: p.yaw,
       phase: (i * 47) % cooldown, ready: 0, cooldown, spent: false });
@@ -121,7 +112,7 @@ export class Devices {
       const along = rx * dx + rz * dz;
       if (along < 0.1 || along > L || ry < -2.5 || ry > 3.5) continue;
       const side = Math.abs(rx * dz - rz * dx);
-      if (side > 0.7 + along * 0.32) continue;
+      if (side > gustWidth(along)) continue;
       const m = v.objectMass(o);
       const k = 8 * (1 - (along / L) * 0.45) / Math.max(1, Math.sqrt(m * 1.2));
       this.session.driver.impulse(o, m * dx * k, m * k * 0.32, m * dz * k);

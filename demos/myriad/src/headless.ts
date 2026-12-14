@@ -107,9 +107,7 @@ function searchPlan(s: Session, rng: Rng): Placement[] {
   const h = level.heart;
   const left = (t: ToolId) => s.remaining(t);
 
-  const routes = (): NavNode[][] => level.rifts.filter(r => !r.air)
-    .map(r => s.nav.riftRoute(r))
-    .filter(r => r.length > 3);
+  const routes = () => s.nav.groundRoutes().filter(r => r.length > 3);
   /** 路线上第 t（0 = 裂隙，1 = 心核）处的节点与切向 */
   const at = (route: NavNode[], t: number) => {
     const i = Math.max(1, Math.min(route.length - 2, Math.round(t * (route.length - 1))));

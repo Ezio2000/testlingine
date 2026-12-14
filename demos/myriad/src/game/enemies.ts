@@ -37,15 +37,14 @@ export class Enemies {
     // 旧日志的生成命令没有 label，只在回放时按历史部位材料识别。
     if (label === undefined && replay && points.some(p => v.hasTag(p, defs.tag.Enemy))) {
       label = (Object.keys(KINDS) as EnemyKind[]).find(k => {
-        const name = KINDS[k].prefab, parts = defs.parts(name), i = parts.core ?? parts.body!;
-        return points[i] !== undefined && v.pointMaterial[points[i]] === defs.points(name)[i]!.material;
+        const { core, material } = defs.enemies[k], p = points[core];
+        return p !== undefined && v.pointMaterial[p] === material;
       });
     }
     if (label === undefined) return;
     if (!Object.hasOwn(KINDS, label)) throw new Error('未知敌人 ' + label);
     const kind = label as EnemyKind, info = KINDS[kind], parts = defs.parts(info.prefab);
-    const instance = this.session.driver.instance(points, info.prefab);
-    const core = instance.part(parts.core === undefined ? 'body' : 'core');
+    const core = points[defs.enemies[kind].core]!;
     const hp = v.attribute(core, defs.attr.Health) ?? 1;
     const o = object * v.transformStride;
     this.session.foes.set(core, {

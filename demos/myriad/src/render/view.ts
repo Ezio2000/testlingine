@@ -2,7 +2,7 @@
 import { Color, Vector3 } from 'three';
 import type { Defs } from '../core/defs';
 import type { GameEvent, Session } from '../game/session';
-import { waveRifts } from '../game/waves';
+import { spawns } from '../game/waves';
 import type { EnemyKind } from '../levels/types';
 import { THEMES, type Layer, type Theme } from './themes';
 import { GrassField, type GrassPatch } from '@ningine/presets/vegetation';
@@ -61,14 +61,9 @@ export class GameView {
     if (this.previewList) return this.previewList;
     const s = this.session, L = s.level, h = L.heart;
     const byRift = L.rifts.map(() => new Map<EnemyKind, number>());
-    for (const wave of L.spec.waves) {
-      const nextRift = waveRifts(L.rifts);
-      for (const g of wave) {
-        for (let k = 0; k < g.count; k++) {
-          const counts = byRift[nextRift(g)]!;
-          counts.set(g.kind, (counts.get(g.kind) ?? 0) + 1);
-        }
-      }
+    for (const wave of L.spec.waves) for (const { rift, kind } of spawns(L.rifts, wave)) {
+      const counts = byRift[rift]!;
+      counts.set(kind, (counts.get(kind) ?? 0) + 1);
     }
     const out: FoePreview[] = [];
     L.rifts.forEach((r, i) => {
@@ -104,8 +99,7 @@ export class GameView {
     };
     this.state.onResize = t => { this.shared.uState.value = t; };
     this.state.bind(session.driver, defs);
-    let minY = Infinity, maxY = -Infinity;
-    for (const s of level.surfaces) { minY = Math.min(minY, s.y); maxY = Math.max(maxY, s.y); }
+    const { minY, maxY } = level;
     const center = new Vector3(level.width / 2, (minY + maxY) / 2, level.depth / 2);
     stage.setTheme(theme, center, Math.max(level.width, level.depth));
     this.sunDir = stage.sunDirection;
