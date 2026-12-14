@@ -23,9 +23,15 @@ export const OBJECT_SPLIT = 'object-split';
 /** spawn 命令执行成功。points 独立于物体当前的点表。 */
 export const OBJECT_SPAWNED = 'object-spawned';
 
+/** 订阅的永久效果已提交。point 为来源，other 为目标，modifier 为规律名。 */
+export const MODIFIER_APPLIED = 'modifier-applied';
+
 export interface SimEvent {
+  readonly modifier?: string;
   /** spawn 命令的关联编号与生成时的部位快照（按描述顺序）。 */
   readonly requestId?: number;
+  /** 可选的宿主标记，原样随生成回执返回并保存在命令日志中。 */
+  readonly label?: string;
   readonly points?: readonly number[];
   /** 移除时的世界坐标。点取形状中心，物体取刚体原点。 */
   readonly position?: readonly [number, number, number];

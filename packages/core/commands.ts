@@ -27,6 +27,8 @@ export interface ImpulseCommand {
 export interface SpawnCommand {
   readonly type: 'spawn';
   readonly requestId?: number;
+  /** 可选的宿主标记，原样随生成回执返回并保存在命令日志中。 */
+  readonly label?: string;
   /** 刚体初始世界线速度，固定物体忽略。 */
   readonly velocity?: Vec3;
   readonly desc: ObjectDesc;

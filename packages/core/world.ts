@@ -40,6 +40,8 @@ import { createSpatialIndex, queryRadius, rebuild, reserve } from './spatial';
 export const DEFAULT_SPATIAL_CELL_SIZE = 2;
 
 export interface SimOptions {
+  /** 按名称订阅永久效果的 MODIFIER_APPLIED 事件。默认不收集，不影响模拟指纹。 */
+  observeModifiers?: readonly string[];
   /** 空间查询的桶边长。只影响快慢，不影响结果。 */
   spatialCellSize?: number;
   /** 新建或拆分重建碰撞体后，通过 read(id) 读取该点当前的生效值。 */
@@ -51,6 +53,7 @@ export interface SimOptions {
 }
 
 export interface Sim {
+  readonly observedModifiers?: ReadonlySet<string>;
   definitions: Definitions;
   onShapeReady?: SimOptions['onShapeReady'];
   modified: Set<number>;
@@ -98,11 +101,18 @@ const IDENTITY_ROTATION = [0, 0, 0, 1] as const;
 
 /** 创建空的 sim。需要先 initPhysics()。 */
 export function createSim(definitions: Definitions, options: SimOptions = {}): Sim {
+  const observedModifiers = options.observeModifiers?.length ? new Set(options.observeModifiers) : undefined;
+  if (observedModifiers) for (const name of observedModifiers) {
+    const rule = definitions.modifiers.find(m => m.name === name);
+    if (!rule) throw new Error('未知引用 modifiers.' + name);
+    if (!rule.effects.some(e => e.type !== 'ModifyAttribute')) throw new Error('规律没有可订阅的永久效果 ' + name);
+  }
   // 内容指纹独立于视图与场景取景框。改变执行语义时递增版本。
   const content = JSON.stringify([2, STRICT_MATH_VERSION, definitions]);
   let fingerprint = HASH_SEED;
   for (let i = 0; i < content.length; i++) fingerprint = hashInt(fingerprint, content.charCodeAt(i));
   const sim: Sim = {
+    observedModifiers,
     definitions,
     onShapeReady: options.onShapeReady,
     modified: new Set(),
@@ -253,14 +263,15 @@ function execute(sim: Sim, command: Command): void {
       }
       break;
     case 'spawn': {
-      const { requestId, velocity } = command;
+      const { requestId, label, velocity } = command;
+      if (label !== undefined && typeof label !== 'string') throw new Error('无效 spawn.label');
       if (requestId !== undefined && !Number.isSafeInteger(requestId)) throw new Error('无效 requestId');
       if (velocity && (velocity.length !== 3 || !velocity.every(v => Number.isFinite(Math.fround(v))))) {
         throw new Error('无效初速度');
       }
       const object = spawnObject(sim, command.desc);
       if (velocity) sim.physics.setVelocity(object, velocity);
-      pushEvent(sim.events, { tick: sim.tick, kind: OBJECT_SPAWNED, object, requestId,
+      pushEvent(sim.events, { tick: sim.tick, kind: OBJECT_SPAWNED, object, requestId, ...(label !== undefined && { label }),
         points: sim.objectPoints[object]!.slice(), point: -1, other: -1, value: 0 });
       break;
     }

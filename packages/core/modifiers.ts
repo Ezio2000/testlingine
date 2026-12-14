@@ -1,4 +1,5 @@
 import type { Modification, Modifier } from './definitions';
+import { MODIFIER_APPLIED } from './events';
 import { RULE_DT } from './constants';
 import { activate, normalize } from './active';
 import { checkBounds, finite, type StepContext } from './errors';
@@ -86,7 +87,11 @@ function select(sim: Sim, source: number, selector: Modifier['target'], out: Int
 export function stepModifiers(sim: Sim, context: StepContext): void {
   const { ruleContext: ctx, points, definitions } = sim;
   const width = points.attributes.length;
-  const values = new Map<number, { value: number; source: number; rule: string; index: number }>();
+  type Origin = { rule: string; source: number };
+  const values = new Map<number, Origin & { value: number; index: number; writers?: Origin[] }>();
+  const observed = sim.observedModifiers;
+  const tagWriters = observed && new Map<number, Origin>();
+  const removals = observed && new Map<number, Origin[]>();
   const tags = new Map<number, boolean>();
   const cells = new Map<number, Groups>();
   const continuous = new Set<number>();
@@ -114,6 +119,7 @@ export function stepModifiers(sim: Sim, context: StepContext): void {
       continuous.add(source);
       if (targets.length < points.count) targets = new Int32Array(points.count);
     }
+    const watch = observed?.has(rule.name);
     const size = select(sim, source, rule.target, targets);
     for (let k = 0; k < size; k++) {
       const target = targets[k]!;
@@ -126,8 +132,16 @@ export function stepModifiers(sim: Sim, context: StepContext): void {
         site.index = i;
         if (effect.type === 'RemovePoint') {
           ctx.requestRemoval(target);
+          if (watch) {
+            let list = removals!.get(target);
+            if (!list) removals!.set(target, list = []);
+            list.push({ rule: rule.name, source });
+          }
         } else if ('tag' in effect) {
-          tags.set(effect.tag * points.count + target, effect.type === 'AddTag');
+          const key = effect.tag * points.count + target;
+          tags.set(key, effect.type === 'AddTag');
+          if (watch) tagWriters!.set(key, { rule: rule.name, source });
+          else tagWriters?.delete(key);
         } else {
           const id = effect.attribute;
           if (!ctx.hasAttribute(target, id)) continue;
@@ -143,10 +157,16 @@ export function stepModifiers(sim: Sim, context: StepContext): void {
             list.push({ source, value, name: rule.name });
           } else {
             const delta = effect.perSecond ? value * RULE_DT : value;
-            const prev = values.get(key)?.value ?? ctx.baseAttribute(target, id)!;
+            const previous = values.get(key);
+            const prev = previous?.value ?? ctx.baseAttribute(target, id)!;
             const next = finite(effect.type === 'SetAttribute' ? delta :
               effect.type === 'AddAttribute' ? prev + delta : prev - delta, effect.type);
-            values.set(key, { value: next, source, rule: rule.name, index: i });
+            // Set 覆盖先前来源。加减保留同批贡献，最终无净变化时整批不通知。
+            let writers = effect.type === 'SetAttribute' ? undefined : previous?.writers;
+            if (watch && (effect.type === 'SetAttribute' || next !== prev)) {
+              (writers ??= []).push({ rule: rule.name, source });
+            }
+            values.set(key, { value: next, source, rule: rule.name, index: i, writers });
           }
         }
       }
@@ -167,14 +187,35 @@ export function stepModifiers(sim: Sim, context: StepContext): void {
     for (const rule of permanent) run(rule, ctx, source, false);
     if (!continuous.has(source)) ctx.sleep(source);
   }
-  for (const [key, { value, source, rule, index }] of values) {
+  const removed = sim.removalRequests.length && (observed || cells.size) ? new Set(sim.removalRequests) : undefined;
+  const reported = observed && new Set<string>();
+  function notify({ rule, source }: Origin, target: number) {
+    const key = rule + ':' + source + ':' + target;
+    if (reported!.has(key)) return;
+    reported!.add(key);
+    sim.events.push({ kind: MODIFIER_APPLIED, modifier: rule, tick: sim.tick, object: -1, point: source, other: target, value: 0 });
+  }
+  for (const [key, { value, source, rule, index, writers }] of values) {
     const target = Math.floor(key / width);
     context.at = { rule, section: 'effects', index, source, target };
-    ctx.setAttribute(target, key % width, value);
+    const id = key % width;
+    const before = writers && ctx.baseAttribute(target, id);
+    ctx.setAttribute(target, id, value);
+    if (writers && !removed?.has(target) && before !== ctx.baseAttribute(target, id)) {
+      for (const origin of writers) notify(origin, target);
+    }
   }
   context.at = 'setTag';
-  for (const [key, value] of tags) ctx.setTag(key % points.count, Math.floor(key / points.count), value);
+  for (const [key, value] of tags) {
+    const target = key % points.count, tag = Math.floor(key / points.count);
+    const writer = tagWriters?.get(key);
+    if (writer && !removed?.has(target) && ctx.hasTag(target, tag) !== value) notify(writer, target);
+    ctx.setTag(target, tag, value);
+  }
+  if (removals) for (const [target, origins] of removals) {
+    for (const origin of origins) notify(origin, target);
+  }
   if (cells.size && (values.size || sim.removalRequests.length)) {
-    refresh(sim, context, cells, sim.removalRequests.length ? new Set(sim.removalRequests) : undefined);
+    refresh(sim, context, cells, removed);
   }
 }
