@@ -1,5 +1,5 @@
 export { OrbitCamera } from './camera';
-export { RenderStage, ResolutionScale } from './stage';
+export { RenderStage, ResolutionScale, disposeOwned } from './stage';
 export { PointLights } from './lights';
 export { RibbonBatch, pathGeometry } from './ribbons';
 export { ParticlePool } from './particles';

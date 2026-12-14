@@ -7,7 +7,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { Theme } from './themes';
 import type { Decor } from '../contracts';
 import type { Scenery } from '../picture';
-import { NOISE } from '@ningine/renderer-three';
+import { disposeOwned, NOISE } from '@ningine/renderer-three';
 import { boulder } from '@ningine/presets/geometry';
 
 function cloudGeometry(): IcosahedronGeometry {
@@ -117,11 +117,5 @@ export class DecorView {
     if (this.seaMat) this.seaMat.uniforms.uTime!.value = time;
   }
 
-  dispose(): void {
-    for (const o of [this.clouds, this.rocks, this.sea, ...this.extra]) {
-      if (!o) continue;
-      o.removeFromParent();
-      o.geometry.dispose();
-    }
-  }
+  dispose(): void { disposeOwned(this.clouds, this.rocks, this.sea, ...this.extra); }
 }

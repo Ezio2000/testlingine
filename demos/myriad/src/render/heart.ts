@@ -1,4 +1,5 @@
 // 心核与裂隙的外观。
+import { disposeOwned } from '@ningine/renderer-three';
 import {
   AdditiveBlending, CircleGeometry, Color, CylinderGeometry, DoubleSide, Group, IcosahedronGeometry, Mesh,
   MeshStandardMaterial, OctahedronGeometry, type Scene, ShaderMaterial, TorusGeometry,
@@ -63,7 +64,7 @@ export class HeartView {
     this.gemMat.emissive.setRGB(0.4 + this.hurt * 0.6, 0.95 - this.hurt * 0.6, 0.85 - this.hurt * 0.6);
   }
 
-  dispose(): void { this.group.removeFromParent(); }
+  dispose(): void { disposeOwned(this.group); }
 }
 
 const RIFT_FRAG = /* glsl */ `
@@ -121,5 +122,5 @@ export class RiftsView {
     }
   }
 
-  dispose(): void { this.group.removeFromParent(); }
+  dispose(): void { disposeOwned(this.group); }
 }

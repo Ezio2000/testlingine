@@ -4,7 +4,7 @@ import {
   AdditiveBlending, BoxGeometry, Float32BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial,
   RingGeometry, type Scene, ShaderMaterial, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace,
 } from 'three';
-import { geometry, pathGeometry } from '@ningine/renderer-three';
+import { disposeOwned, geometry, pathGeometry } from '@ningine/renderer-three';
 import badges from '../content/badges.json';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Placement, Preview } from '../contracts';
@@ -55,7 +55,6 @@ export class Overlay {
   private fan: Mesh;
   private wall = new Group();
   private marks = new Group();
-  private marksVersion = -1;
   private routes: Mesh;
   private routeMat: ShaderMaterial;
   private version = -1;
@@ -116,7 +115,6 @@ export class Overlay {
   bind(source: Picture): void {
     this.source = source;
     this.version = -1;
-    this.marksVersion = -1;
   }
 
   private geometry(tool: ToolId): BufferGeometry {
@@ -200,9 +198,6 @@ export class Overlay {
   /** 已摆装置的范围圈：布置变化时重建 */
   private updateMarks(): void {
     const s = this.source;
-    const version = s.planning ? s.version : -2;
-    if (version === this.marksVersion) return;
-    this.marksVersion = version;
     for (const c of this.marks.children) ((c as Mesh).material as MeshBasicMaterial | SpriteMaterial).dispose();
     this.marks.clear();
     if (!s.planning) return;
@@ -246,7 +241,7 @@ export class Overlay {
 
   update(time: number): void {
     this.routeMat.uniforms.uTime!.value = time;
-    this.updateMarks();
+    if (this.source.version !== this.version && (this.source.planning || this.version < 0)) this.updateMarks();
     this.updateFeet(time);
     if (this.source.version === this.version) return;
     this.version = this.source.version;
@@ -258,16 +253,7 @@ export class Overlay {
   set routeAlpha(a: number) { this.routeMat.uniforms.uAlpha!.value = a; }
 
   dispose(): void {
-    for (const m of [this.ring, this.inner, this.routes]) { m.removeFromParent(); m.geometry.dispose(); }
-    this.ghost.removeFromParent();
-    this.fan.removeFromParent();
-    for (const g of this.geos.values()) g.dispose();
-    for (const t of this.badges.values()) t.dispose();
-    this.wallGeo.dispose(); this.wedgeGeo.dispose(); this.ringGeo.dispose();
-    this.wall.removeFromParent();
-    this.marks.removeFromParent();
-    this.feet.removeFromParent();
-    this.feet.geometry.dispose();
-    (this.feet.material as MeshBasicMaterial).dispose();
+    disposeOwned(this.ring, this.inner, this.routes, this.ghost, this.fan, this.wall, this.marks, this.feet,
+      this.badMat, this.wallGeo, this.wedgeGeo, this.ringGeo, ...this.geos.values(), ...this.badges.values());
   }
 }
