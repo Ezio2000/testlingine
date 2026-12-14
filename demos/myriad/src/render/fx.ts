@@ -1,10 +1,9 @@
 import { ParticleKind as P, ParticleEffects } from '@ningine/presets/effects';
-import type { Placement } from '../contracts';
+import type { Placement, Position } from '../contracts';
 import bursts from '../content/bursts.json';
 import debris from '../content/debris.json';
 export { P };
 
-type Position = Pick<Placement, 'x' | 'y' | 'z'>;
 export type Burst = keyof typeof bursts;
 export interface Emission {
   kind: keyof typeof P;

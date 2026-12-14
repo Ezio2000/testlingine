@@ -1,5 +1,6 @@
 // 合成音效与环境音乐（WebAudio，不需要任何音频文件）。
 import { AmbientSynth, type MusicalCue } from '@ningine/presets/audio';
+import scales from '../content/scales.json';
 import sounds from '../content/sounds.json';
 import type { Theme } from '../render/themes';
 
@@ -7,17 +8,9 @@ export type Cues = Record<string, MusicalCue>;
 const cues = sounds as Record<keyof typeof sounds, MusicalCue>;
 export type SoundName = keyof typeof cues | 'explosion' | 'zap';
 
-const SCALES: Record<Theme['music']['mode'], number[]> = {
-  major: [0, 2, 4, 7, 9, 12, 14, 16],
-  minor: [0, 3, 5, 7, 10, 12, 15, 17],
-  dorian: [0, 2, 3, 7, 9, 12, 14, 15],
-  lydian: [0, 2, 4, 6, 7, 11, 12, 14],
-  phrygian: [0, 1, 3, 7, 8, 12, 13, 15],
-};
-
 export class Sound extends AmbientSynth {
   music({ music, night }: Theme): void {
-    this.setMusic({ root: music.root, pace: music.pace, scale: SCALES[music.mode], cutoff: night ? 520 : 760 });
+    this.setMusic({ root: music.root, pace: music.pace, scale: scales[music.mode], cutoff: night ? 520 : 760 });
   }
 
   play(name: SoundName, power = 1): void {

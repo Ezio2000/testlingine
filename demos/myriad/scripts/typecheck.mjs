@@ -27,6 +27,7 @@ try {
   check('cues', `Record<string, import('~/render/view').Cue>`);
   check('bursts', `Record<string, import('~/render/fx').Emission[]>`);
   check('debris', `Record<string, import('~/render/fx').Burst>`);
+  check('scales', 'Record<string, [number, ...number[]]>');
   check('sounds', `import('~/ui/audio').Cues`);
   check('scenery', `import('~/render/shapes').SceneryKits`);
   check('actors', `import('~/render/creatures').Cast`);

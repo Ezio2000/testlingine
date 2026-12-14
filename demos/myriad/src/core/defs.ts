@@ -1,6 +1,6 @@
 // 只保留本游戏的气候、难度和初始状态覆盖。
 import type { Binding, CompiledProject, ObjectDesc, PointDesc, Quat, ShapeDesc, Vec3 } from '@ningine/core';
-import { EntityCatalog, Project } from '@ningine/game';
+import { EntityCatalog, Project, type EntityPlan, type EntityDefinition } from '@ningine/game';
 import { TOOLS, type ToolInfo } from '../catalog';
 import { KINDS, type KindInfo } from '../game/kinds';
 import { enemies, type EnemyRegistry, type Foe } from '../game/enemies';
@@ -30,7 +30,7 @@ export class Defs extends Project<AttrName, TagName> {
   }
 
   /** 以材料（或已有绑定）为基础，叠加覆盖，得到一个合法的初始绑定。 */
-  overrides(material: number, over: Overrides, base?: Binding) {
+  private overrides(material: number, over: Overrides, base?: Binding) {
     const src = base ?? this.binding(material);
     const values = src.values;
     const attrs: Overrides['attrs'] = {};
@@ -59,9 +59,8 @@ export class Defs extends Project<AttrName, TagName> {
   }
 
   /** 保留编译好的连接、形状和部位绑定，只覆盖关卡相关的值。 */
-  prefab(name: string, position: Vec3, over?: Overrides): ObjectDesc {
-    return this.instantiate(name, {
-      position, perPoint: over && (p => this.overrides(p.material, over, p.initial)),
-    });
+  prefab(source: string | EntityPlan<EntityDefinition>, position: Vec3, over?: Overrides): ObjectDesc {
+    const perPoint = over && ((p: PointDesc) => this.overrides(p.material, over, p.initial));
+    return typeof source === 'string' ? this.instantiate(source, { position, perPoint }) : source.instantiate({ position, perPoint });
   }
 }

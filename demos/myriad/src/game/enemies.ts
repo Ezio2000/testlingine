@@ -25,7 +25,7 @@ export const enemies: EnemyRegistry = {
 
 export function bindEnemies(s: Session): EntityBinding<Session, KindInfo, Foe> {
   return {
-    active: session => session.state === 'playing' && !session.planning,
+    active: session => session.active,
     identify({ requestId, label, points }) {
       if (s.planning || (requestId !== undefined && requestId >= 0)) return;
       if (label !== undefined || !s.replay || !points?.some(p => s.view.hasTag(p, s.defs.tag.Enemy))) return label;

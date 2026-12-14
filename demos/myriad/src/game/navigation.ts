@@ -32,13 +32,10 @@ export class Nav extends Navigation<Support> {
     if (!this.goals.length) throw new Error(level.spec.id + '：心核周围没有可站立的位置');
   }
 
+  /** 提示与自动布防共用裂隙落脚点。先回到地表，再按预览体的中心和半径定位。 */
   groundRoutes(): NavNode[][] {
-    return this.level.rifts.filter(r => !r.air).map(r => this.riftRoute(r));
-  }
-
-  /** 路线提示与自动布防从同一个裂隙落脚点出发。 */
-  riftRoute({ x, y, z }: BuiltLevel['rifts'][number]): NavNode[] {
-    return this.route(Math.floor(x), Math.floor(z), y - 0.6 + 0.5 - 0.3);
+    return this.level.rifts.filter(r => !r.air).map(({ x, y, z }) =>
+      this.route(Math.floor(x), Math.floor(z), y - 0.6 + 0.5 - 0.3));
   }
 
   /** 动态物体（敌人除外）登记为导航障碍 */

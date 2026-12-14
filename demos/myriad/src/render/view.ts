@@ -14,15 +14,6 @@ import weather from '../content/weather.json';
 import type { SoundName } from '../ui/audio';
 import type { Burst } from './fx';
 
-export interface Cue {
-  sound?: SoundName;
-  burst?: Burst;
-  flash?: number;
-  shake?: number;
-  ring?: [lift: number, size: number, life: number, color: string];
-  light?: [lift: number, color: string, strength: number, range: number, life: number];
-}
-const cues = profiles as unknown as Record<string, Cue>;
 import { Creatures, glow } from './creatures';
 import { DecorView } from './decor';
 import { Fx, P } from './fx';
@@ -33,6 +24,16 @@ import { StateTexture } from './state';
 import { Terrain } from './terrain';
 import { generateTextures } from './texgen';
 import { Things } from './things';
+
+export interface Cue {
+  sound?: SoundName;
+  burst?: Burst;
+  flash?: number;
+  shake?: number;
+  ring?: [lift: number, size: number, life: number, color: string];
+  light?: [lift: number, color: string, strength: number, range: number, life: number];
+}
+const cues = profiles as unknown as Record<string, Cue>;
 
 export class GameView {
   source: Picture;

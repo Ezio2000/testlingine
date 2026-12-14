@@ -1,8 +1,10 @@
 // 关卡与表现共用的纯数据，不携带会话、物理世界、AI 或导航图。
 import type { BadgeId, ChapterId, Discovery, EnemyKind, ToolId } from './catalog';
 
+export interface Position { x: number; y: number; z: number }
+
 /** 一件布置好的装置：放在哪、朝哪（鼓风机） */
-export interface Placement { tool: ToolId; x: number; y: number; z: number; yaw: number }
+export interface Placement extends Position { tool: ToolId; yaw: number }
 
 export interface Preview { placements: readonly Placement[]; blocked: readonly Placement[] }
 
@@ -43,9 +45,8 @@ export interface LiquidTile {
 }
 
 /** 纯装饰（不进模拟）：远景岩柱、云、灯光等，由主题渲染。 */
-export interface Decor {
+export interface Decor extends Position {
   kind: string;
-  x: number; y: number; z: number;
   scale?: number;
   rot?: number;
   color?: number;
@@ -72,26 +73,23 @@ export interface Panel {
 // 闪光比较相邻规律步，血条比较相邻显示帧。二者共用同一个可见伤害阈值。
 export const visibleDamage = (before: number, after: number) => after < before - 0.5;
 
-export type GameEvent =
-  | { type: 'explosion'; x: number; y: number; z: number; radius: number; big: boolean }
-  | { type: 'kill'; x: number; y: number; z: number; kind: EnemyKind; reward: number }
-  | { type: 'devoured'; x: number; y: number; z: number; kind: EnemyKind }
+type SpatialEvent = Position & (
+  | { type: 'split' | 'fuse' | 'roll' | 'ignite' | 'freeze' | 'lightning' }
+  | { type: 'spawn' | 'devoured'; kind: EnemyKind }
+  | { type: 'kill'; kind: EnemyKind; reward: number }
+  | { type: 'removed'; point: number; material: string; burned: boolean }
+  | { type: 'splash'; lava: boolean }
+  | { type: 'explosion'; radius: number; big: boolean }
+  | { type: 'arc'; targets: [number, number, number][] }
+  | { type: 'gust'; radius: number; dx: number; dz: number }
+  | { type: 'launch'; dx: number; dz: number }
+  | { type: 'pull'; radius: number }
+  | { type: 'beacon'; tx: number; ty: number; tz: number }
+  | { type: 'shot'; tool: ToolId; tx: number; ty: number; tz: number }
+);
+
+export type GameEvent = SpatialEvent
   | { type: 'heartHit'; damage: number; hp: number }
-  | { type: 'removed'; point: number; material: string; x: number; y: number; z: number; burned: boolean }
-  | { type: 'split'; x: number; y: number; z: number }
-  | { type: 'splash'; x: number; y: number; z: number; lava: boolean }
-  | { type: 'spawn'; kind: EnemyKind; x: number; y: number; z: number }
-  | { type: 'fuse'; x: number; y: number; z: number }
-  | { type: 'roll'; x: number; y: number; z: number }
-  | { type: 'beacon'; x: number; y: number; z: number; tx: number; ty: number; tz: number }
-  | { type: 'arc'; x: number; y: number; z: number; targets: [number, number, number][] }
-  | { type: 'ignite'; x: number; y: number; z: number }
-  | { type: 'freeze'; x: number; y: number; z: number }
-  | { type: 'gust'; x: number; y: number; z: number; radius: number; dx: number; dz: number }
-  | { type: 'shot'; tool: ToolId; x: number; y: number; z: number; tx: number; ty: number; tz: number }
-  | { type: 'launch'; x: number; y: number; z: number; dx: number; dz: number }
-  | { type: 'pull'; x: number; y: number; z: number; radius: number }
-  | { type: 'lightning'; x: number; y: number; z: number }
   | { type: 'wave'; index: number; total: number }
   | { type: 'discovery'; key: Discovery }
   | { type: 'end'; won: boolean };

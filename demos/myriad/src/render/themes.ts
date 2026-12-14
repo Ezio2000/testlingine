@@ -1,5 +1,6 @@
 import type { TextureLayer } from '@ningine/presets/materials';
 import type { Recipe } from './texgen';
+import type scales from '../content/scales.json';
 import type weather from '../content/weather.json';
 import themes from '../content/themes.json';
 import palette from '../content/palette.json';
@@ -8,13 +9,11 @@ import type { StageTheme } from '@ningine/presets/lighting';
 // 十个世界的视觉主题：天空、光照、雾、调色、天气、水色、贴图配方与配色。
 // 贴图由 GPU 按配方程序化生成（见 render/texgen.ts），同一配方在不同主题下换色。
 
-export type ThemeName = ChapterId;
-export type Weather = keyof typeof weather;
 /** 一个贴图层：配方 + 三个颜色参数（深、中、亮）+ 一个变化参数 */
 export type Layer = TextureLayer<Recipe>;
 
 export interface Theme extends StageTheme {
-  weather: Weather;
+  weather: keyof typeof weather;
   camera?: { yaw?: number; pitch?: number; zoom?: number };
   aurora?: boolean;
   /** 云海在脚下（空岛、星巅） */
@@ -28,7 +27,7 @@ export interface Theme extends StageTheme {
   /** 立体沙盘四周的剖面底色 */
   slab: string;
   /** 环境音色基调（Hz）与情绪 */
-  music: { root: number; mode: 'major' | 'minor' | 'dorian' | 'lydian' | 'phrygian'; pace: number };
+  music: { root: number; mode: keyof typeof scales; pace: number };
 }
 
 // 每章只写颜色与变化项。岩层等可以显式覆盖默认配方，平铺顺序决定图集层号。

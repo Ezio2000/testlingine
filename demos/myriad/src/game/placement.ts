@@ -1,4 +1,4 @@
-import type { Placement, Preview } from '../contracts';
+import type { Placement, Position, Preview } from '../contracts';
 export type { Placement } from '../contracts';
 import type { Session } from './session';
 import { quatY } from '@ningine/game';
@@ -13,8 +13,7 @@ export function snapshotPlan(placements: readonly Placement[]): Placement[] {
   }));
 }
 
-type Location = Pick<Placement, 'x' | 'y' | 'z'>;
-export interface Gesture { tool: ToolId; at: Location; from?: Location | null; yaw?: number; rayY?: number }
+export interface Gesture { tool: ToolId; at: Position; from?: Position | null; yaw?: number; rayY?: number }
 export class Planner {
   readonly items: Placement[] = [];
   private last?: { key: string; result: Preview };
@@ -33,11 +32,8 @@ export class Planner {
     const s = this.session;
     for (const p of additions) {
       if (!s.replay) {
-        const desc = s.defs.tools.get(p.tool).instantiate({
-          position: [p.x, p.y + 0.02, p.z], rotation: quatY(p.yaw),
-          perPoint: point => s.defs.overrides(point.material, { climate: s.level.spec.climate }, point.initial),
-        });
-        s.driver.spawn(desc, { requestId: this.items.length });
+        const desc = s.defs.prefab(s.defs.tools.get(p.tool), [p.x, p.y + 0.02, p.z], { climate: s.level.spec.climate });
+        s.driver.spawn({ ...desc, rotation: quatY(p.yaw) }, { requestId: this.items.length });
       }
       this.items.push({ ...p });
     }

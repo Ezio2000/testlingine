@@ -126,7 +126,7 @@ export const devices: DeviceRegistry = {
 export function mountDevices(s: Session): Device[] {
   const result: Device[] = [];
   s.defs.tools.attach(s.driver, s, {
-    active: world => !world.planning && world.state === 'playing',
+    active: world => world.active,
     identify: e => e.requestId === undefined ? undefined : s.placements[e.requestId]?.tool,
     create(_, e) {
       const i = e.spawn.requestId!, p = s.placements[i]!;

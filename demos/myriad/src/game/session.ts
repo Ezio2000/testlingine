@@ -3,14 +3,10 @@
 // 从头新建一局，装置在第 0 步生成，之后全部自行运作，玩家只需观看。
 // 宿主只做两件事：读只读视图、下命令（生成、冲量、属性修改、移除）。伤害、燃烧、冻结、导电、爆炸
 // 全由 data/ 里的规律决定。回放模式下不下任何命令，只按日志重放，画面由同样的状态推导。
-import {
-  OBJECT_SPLIT, PHYSICS_HZ, POINT_REMOVED,
-  type CommandLog, type ObjectDesc, type SimEvent, type Vec3,
-} from '@ningine/core';
+import { PHYSICS_HZ, type CommandLog, type ObjectDesc, type Vec3 } from '@ningine/core';
 import type { Discovery } from '../catalog';
-import { Defs } from '../core/defs';
-import type { Overrides } from '../core/defs';
-import { Game, GameSession, Rng, type PointSubscription } from '@ningine/game';
+import type { Defs, Overrides } from '../core/defs';
+import { Game, GameSession, Rng } from '@ningine/game';
 import type { BuiltLevel, EnemyKind, ToolId } from '../levels/types';
 import { Nav } from './navigation';
 import { gait } from './kinds';
@@ -33,7 +29,7 @@ export interface SessionOptions {
 }
 
 export class Session extends GameSession<GameEvent> {
-  readonly changes: PointSubscription;
+  readonly changes = this.driver.watchPoints({ attributes: ['Health', 'Speed', 'Charge'] });
   readonly nav: Nav;
   readonly rng: Rng;
   readonly foes: ReadonlyMap<number, Foe>;
@@ -48,16 +44,15 @@ export class Session extends GameSession<GameEvent> {
   state: 'playing' | 'won' | 'lost' = 'playing';
   private readonly waveManager = new Waves(this);
   private readonly planner = new Planner(this);
-  private readonly effects: GameEvents;
+  private readonly effects = new GameEvents(this);
   private readonly environment: Hazards;
   /** 按生成顺序保存布置，沙盘中可修改。 */
   get placements(): readonly Placement[] { return this.planner.items; }
   /** 开战后的装置（画面读它们的瞄准方向） */
   readonly devices: readonly Device[];
   readonly visualRng: Rng;
-  private found = new Set<string>();
+  private found = new Set<Discovery>();
   readonly cruise: number;
-  private tmp = [0, 0, 0];
   get heartPoint() { return this.level.heart.point; }
   readonly kills: Record<string, number> = {};
   get stats() {
@@ -71,8 +66,6 @@ export class Session extends GameSession<GameEvent> {
       scene: level.scene, replay: opts.replay, trackPoints: true, observeModifiers: ['Devour', 'Arc', 'CoilVent'],
     }), { maxDelta: 0.1, maxSteps: 5, carry: 0.99 });
     this.planning = !!opts.planning;
-    this.changes = this.driver.watchPoints({ attributes: ['Health', 'Speed', 'Charge'] });
-    this.effects = new GameEvents(this);
     this.visualRng = new Rng(level.spec.seed * 17 + 13);
     this.rng = new Rng(level.spec.seed * 31 + 7);
     this.nav = new Nav(level, defs, this.driver.view);
@@ -80,13 +73,10 @@ export class Session extends GameSession<GameEvent> {
     this.nextWaveAt = level.spec.lead ?? 3;
     this.cruise = Math.max(0, level.maxY) + 2.2;
     this.environment = new Hazards(this);
-    const active = () => !this.planning && this.state === 'playing';
-    this.driver.use({
-      before: tick => { if (active()) this.waveManager.update(tick, this.time); },
-      event: e => this.processEvent(e),
-    });
+    this.driver.use(this.effects);
+    this.driver.use({ before: tick => { if (this.active) this.waveManager.update(tick, this.time); } });
     this.devices = mountDevices(this);
-    this.driver.use({ before: () => { if (active()) this.environment.hazards(this.time); } });
+    this.driver.use({ before: () => { if (this.active) this.environment.hazards(this.time); } });
     this.foes = defs.enemies.attach(this.driver, this, bindEnemies(this));
     this.driver.use({ after: (tick, rule) => { if (rule) this.ruleTick(tick); } });
     const plan = opts.plan ?? [];
@@ -98,6 +88,7 @@ export class Session extends GameSession<GameEvent> {
     }
   }
 
+  get active() { return !this.planning && this.state === 'playing'; }
   get targets() { return this.foes; }
   airborne(f: Foe) { return gait(f.info) === 'fly'; }
   large(f: Foe) { return !!f.info.large; }
@@ -116,10 +107,8 @@ export class Session extends GameSession<GameEvent> {
   readonly isFoeCore = (point: number) => this.foes.has(point);
 
   spawnEnemy(kind: EnemyKind, position: Vec3, over?: Overrides): void {
-    const options = { climate: this.level.spec.climate, ...over };
-    this.driver.spawn(this.defs.enemies.get(kind).instantiate({
-      position, perPoint: p => this.defs.overrides(p.material, options, p.initial),
-    }), { label: kind });
+    const desc = this.defs.prefab(this.defs.enemies.get(kind), position, { climate: this.level.spec.climate, ...over });
+    this.driver.spawn(desc, { label: kind });
   }
 
   foeRadius(kind: EnemyKind): number {
@@ -130,18 +119,6 @@ export class Session extends GameSession<GameEvent> {
 
   materialAt(point: number): string {
     return this.defs.materialName(this.view.pointMaterial[point]!);
-  }
-
-  /** 战斗和规划沙盘共用同一批生成、拆分和移除回执。 */
-  private processEvent(e: SimEvent): void {
-    if (e.kind === OBJECT_SPLIT) {
-      this.view.pointPosition(e.point, this.tmp);
-      this.emit({ type: 'split', x: this.tmp[0]!, y: this.tmp[1]!, z: this.tmp[2]! });
-    } else if (e.kind === POINT_REMOVED && e.position) {
-      const [x, y, z] = e.position;
-      this.springs.delete(e.point);
-      if (!this.planning) this.effects.onRemoved({ point: e.point, object: e.object, x, y, z });
-    }
   }
 
   // ------------------------------------------------------------------ 规律步之后的检查（10 Hz）
@@ -158,14 +135,10 @@ export class Session extends GameSession<GameEvent> {
     this.environment.sinkAndFall();
     // 每半秒：重建障碍与流场
     if (tick % (PHYSICS_HZ / 2) === 0) this.refreshNavigation();
-    // 胜负
-    if (this.state === 'playing') {
-      if (this.heartHp <= 0) this.finish(false);
-      else if (this.lastWave && this.waveManager.empty && this.foes.size === 0) this.finish(true);
-    }
-  }
-
-  private finish(won: boolean): void {
+    // 同一步心核与最后一只敌人同时消失时判负。
+    if (this.state !== 'playing') return;
+    const won = this.heartHp > 0;
+    if (won && (!this.lastWave || !this.waveManager.empty || this.foes.size)) return;
     this.state = won ? 'won' : 'lost';
     this.emit({ type: 'end', won });
   }
