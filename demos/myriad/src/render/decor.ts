@@ -1,13 +1,15 @@
 // 装饰：不进模拟的云、浮石、火山口，以及空岛与星巅脚下的云海。
 import {
-  Color, DoubleSide, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion,
-  type Scene, ShaderMaterial, UniformsLib, UniformsUtils, Vector3, ConeGeometry, Euler,
+  Color, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion,
+  type Scene, Vector2, Vector3, Euler,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { scenery } from './shapes';
 import type { Theme } from './themes';
 import type { Decor } from '../contracts';
 import type { Scenery } from '../picture';
-import { disposeOwned, NOISE } from '@ningine/renderer-three';
+import { field, type Clock } from './field';
+import { disposeOwned, geometry } from '@ningine/renderer-three';
 import { boulder } from '@ningine/presets/geometry';
 
 function cloudGeometry(): IcosahedronGeometry {
@@ -33,9 +35,8 @@ export class DecorView {
   private m = new Matrix4();
   private q = new Quaternion();
   readonly vents: Decor[] = [];
-  private seaMat?: ShaderMaterial;
 
-  constructor(scene: Scene, level: Scenery, theme: Theme) {
+  constructor(scene: Scene, level: Scenery, theme: Theme, clock: Clock) {
     for (const d of level.decor) {
       if (d.kind === 'cloud') this.cloudItems.push(d);
       else if (d.kind === 'rock') this.rockItems.push(d);
@@ -55,40 +56,21 @@ export class DecorView {
       this.rocks.castShadow = true;
       scene.add(this.rocks);
     }
-    for (const v of this.vents) {
-      const cone = new Mesh(new ConeGeometry(1.1, 1.3, 10, 1, true), new MeshStandardMaterial({ color: '#1a1412', roughness: 0.9, side: DoubleSide }));
-      cone.position.set(v.x, v.y + 0.3, v.z);
-      const glow = new Mesh(new IcosahedronGeometry(0.45, 1), new MeshStandardMaterial({ color: '#000000', emissive: new Color('#ff5a12'), emissiveIntensity: 2.2 }));
-      glow.position.set(v.x, v.y + 0.85, v.z);
-      glow.scale.set(1, 0.4, 1);
-      scene.add(cone, glow);
-      this.extra.push(cone, glow);
+    for (const v of this.vents) for (const mesh of Object.values(geometry.assembleMeshes(scenery.vent))) {
+      mesh.position.add(new Vector3(v.x, v.y, v.z));
+      scene.add(mesh);
+      this.extra.push(mesh);
     }
     if (theme.cloudSea) {
       let minY = 0;
       for (const c of level.columns) if (c) minY = Math.min(minY, c.bottom);
-      this.seaMat = new ShaderMaterial({
-        uniforms: { ...UniformsUtils.clone(UniformsLib.fog), uTime: { value: 0 }, uColor: { value: new Color(theme.cloudSea) }, uShade: { value: new Color(theme.backdrop[1]) } },
-        vertexShader: `varying vec3 vW; #include <fog_pars_vertex>
-          void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vec4 mvPosition = viewMatrix * w; gl_Position = projectionMatrix * mvPosition; #include <fog_vertex> }`.replace(/#include <(\w+)>/g, '\n#include <$1>\n'),
-        fragmentShader: `uniform float uTime; uniform vec3 uColor; uniform vec3 uShade; varying vec3 vW;
-          ${NOISE}
-          #include <common>
-          #include <fog_pars_fragment>
-          void main() {
-            vec2 p = vW.xz * 0.045 + vec2(uTime * 0.008, uTime * 0.005);
-            float c = fbm3(vec3(p, uTime * 0.01)) * 0.7 + fbm3(vec3(p * 2.7, uTime * 0.02)) * 0.3;
-            float puff = smoothstep(0.35, 0.75, c);
-            vec3 col = mix(uShade, uColor, 0.4 + puff * 0.6);
-            float r = length(vW.xz - vec2(${(level.width / 2).toFixed(1)}, ${(level.depth / 2).toFixed(1)}));
-            gl_FragColor = vec4(col, (0.55 + puff * 0.45) * smoothstep(140.0, 60.0, r));
-            #include <fog_fragment>
-          }`,
-        transparent: true, depthWrite: false, fog: true,
+      const center = new Vector2(level.width / 2, level.depth / 2);
+      const material = field('CLOUD', clock, {
+        uCenter: { value: center }, uColor: { value: new Color(theme.cloudSea) }, uShade: { value: new Color(theme.backdrop[1]) },
       });
-      this.sea = new Mesh(new PlaneGeometry(320, 320), this.seaMat);
+      this.sea = new Mesh(new PlaneGeometry(320, 320), material);
       this.sea.rotation.x = -Math.PI / 2;
-      this.sea.position.set(level.width / 2, minY - 6, level.depth / 2);
+      this.sea.position.set(center.x, minY - 6, center.y);
       this.sea.renderOrder = -5;
       scene.add(this.sea);
     }
@@ -114,7 +96,6 @@ export class DecorView {
       });
       this.rocks.instanceMatrix.needsUpdate = true;
     }
-    if (this.seaMat) this.seaMat.uniforms.uTime!.value = time;
   }
 
   dispose(): void { disposeOwned(this.clouds, this.rocks, this.sea, ...this.extra); }

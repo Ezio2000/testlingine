@@ -27,6 +27,7 @@ try {
   check('bursts', `Record<string, import('~/render/fx').Emission[]>`);
   check('debris', `Record<string, import('~/render/fx').Burst>`);
   check('sounds', `import('~/ui/audio').Cues`);
+  check('scenery', `import('~/render/shapes').SceneryKits`);
   check('actors', `import('~/render/creatures').Cast`);
   check('forms', `Record<string, import('~/render/shapes').Parts>`);
   check('models', `Record<string, import('~/render/things').Model>`);

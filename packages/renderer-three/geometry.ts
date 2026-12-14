@@ -1,7 +1,7 @@
 // 单位模型由部位矩阵缩放。盒子边长为 1，球体半径为 1。
 import {
   BoxGeometry, BufferGeometry, ConeGeometry, CylinderGeometry, IcosahedronGeometry, LatheGeometry, PlaneGeometry,
-  SphereGeometry, TorusGeometry, Vector2, Vector3,
+  Mesh, MeshStandardMaterial, type MeshStandardMaterialParameters, OctahedronGeometry, SphereGeometry, TorusGeometry, Vector2, Vector3,
 } from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -61,7 +61,7 @@ export function sphere(detail = 3): BufferGeometry {
 
 const primitives = {
   box: BoxGeometry, rounded: RoundedBoxGeometry, cone: ConeGeometry, cylinder: CylinderGeometry,
-  ico: IcosahedronGeometry, plane: PlaneGeometry, sphere: SphereGeometry, torus: TorusGeometry,
+  octa: OctahedronGeometry, ico: IcosahedronGeometry, plane: PlaneGeometry, sphere: SphereGeometry, torus: TorusGeometry,
 };
 type XYZ = [number, number, number];
 type Solid = {
@@ -75,10 +75,14 @@ export type Primitive = (Solid | { shape: 'lathe'; profile: [number, number][]; 
 };
 
 /** 使用 Three.js 构造参数装配静态部件。依次应用旋转（弧度）、缩放和平移。 */
-export function primitive(part: Primitive): BufferGeometry {
-  const g = part.shape === 'lathe'
+function baseGeometry(part: Primitive): BufferGeometry {
+  return part.shape === 'lathe'
     ? new LatheGeometry(part.profile.map(([x, y]) => new Vector2(x, y)), part.sides)
     : Reflect.construct(primitives[part.shape], part.args) as BufferGeometry;
+}
+
+export function primitive(part: Primitive): BufferGeometry {
+  const g = baseGeometry(part);
   if (part.rotation) {
     const [x, y, z] = part.rotation;
     if (x) g.rotateX(x);
@@ -88,4 +92,30 @@ export function primitive(part: Primitive): BufferGeometry {
   if (part.scale) g.scale(...part.scale);
   if (part.position) g.translate(...part.position);
   return g;
+}
+
+/** 命名部件共用材质，保留局部变换供宿主逐帧修改。调用方拥有返回的资源。 */
+export type MeshKit<M extends string, K extends string> = {
+  materials: Record<M, MeshStandardMaterialParameters>;
+  parts: Record<K, Primitive & { material: M; cast?: boolean; receive?: boolean }>;
+};
+
+export function assembleMeshes<M extends string, K extends string>(kit: MeshKit<M, K>) {
+  const materials = new Map<M, MeshStandardMaterial>();
+  return Object.fromEntries((Object.keys(kit.parts) as K[]).map(name => {
+    const { material, rotation, scale, position, cast, receive } = kit.parts[name];
+    if (!Object.hasOwn(kit.materials, material)) throw new Error('部件 ' + name + ' 缺少材质 ' + material);
+    let m = materials.get(material);
+    if (!m) {
+      m = new MeshStandardMaterial(kit.materials[material]);
+      materials.set(material, m);
+    }
+    const mesh = new Mesh(baseGeometry(kit.parts[name]), m);
+    if (position) mesh.position.set(...position);
+    if (rotation) mesh.rotation.set(...rotation);
+    if (scale) mesh.scale.set(...scale);
+    mesh.castShadow = !!cast;
+    mesh.receiveShadow = !!receive;
+    return [name, mesh];
+  })) as Record<K, Mesh<BufferGeometry, MeshStandardMaterial>>;
 }

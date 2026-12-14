@@ -2,9 +2,10 @@
 // 以及敌人此刻路线的流光提示（摆一块墙，路线立刻改道）。
 import {
   AdditiveBlending, BoxGeometry, Float32BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Group, Mesh, MeshBasicMaterial,
-  RingGeometry, type Scene, ShaderMaterial, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace,
+  RingGeometry, type Scene, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace,
 } from 'three';
 import { disposeOwned, geometry, InstanceLayer, pathGeometry } from '@ningine/renderer-three';
+import { field, type Clock } from './field';
 import { badges } from '../ui/hud';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Placement, Preview } from '../contracts';
@@ -52,7 +53,7 @@ export class Overlay {
   private wall = new Group();
   private marks = new Group();
   private routes: Mesh;
-  private routeMat: ShaderMaterial;
+  private routeOpacity = { value: 0.55 };
   private version = -1;
   private ghostMat: MeshBasicMaterial;
   private fanMat: MeshBasicMaterial;
@@ -64,7 +65,7 @@ export class Overlay {
   private feet: InstanceLayer;
   private footC = new Color();
 
-  constructor(scene: Scene, private source: Picture) {
+  constructor(scene: Scene, private source: Picture, clock: Clock = { value: 0 }) {
     this.wallGeo = new BoxGeometry(...source.outline('wall')[0]!.size);
     this.wedgeGeo = wedge(source.range('gust'), source.gustWidth);
     this.ring = new Mesh(new RingGeometry(0.93, 1, 72), new MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.75, depthWrite: false, side: DoubleSide }));
@@ -83,21 +84,8 @@ export class Overlay {
     scene.add(this.wall, this.marks);
     this.feet = new InstanceLayer(scene, new RingGeometry(0.56, 0.86, 40).rotateX(-Math.PI / 2),
       new MeshBasicMaterial({ transparent: true, opacity: 0.95, depthWrite: false, side: DoubleSide, blending: AdditiveBlending }), 128, 9);
-    this.routeMat = new ShaderMaterial({
-      uniforms: { uTime: { value: 0 }, uAlpha: { value: 0.55 } },
-      vertexShader: 'attribute float aT; varying float vT; varying float vS; attribute float aS; void main(){ vT = aT; vS = aS; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `uniform float uTime; uniform float uAlpha; varying float vT; varying float vS;
-        void main(){
-          float lane = abs(vS);
-          float phase = fract(vT * 0.78 - uTime * 0.85 + lane * 0.24);
-          float arrow = smoothstep(0.36, 0.42, phase) * (1.0 - smoothstep(0.59, 0.65, phase));
-          vec3 fill = mix(vec3(0.94, 0.24, 0.16), vec3(1.0, 0.96, 0.71), arrow);
-          vec3 color = mix(fill, vec3(0.19, 0.045, 0.08), smoothstep(0.68, 0.82, lane));
-          gl_FragColor = vec4(color, (1.0 - smoothstep(0.88, 1.0, lane)) * uAlpha);
-        }`,
-      transparent: true, depthWrite: false, side: DoubleSide,
-    });
-    this.routes = new Mesh(new BufferGeometry(), this.routeMat);
+    const material = field('PATH', clock, { uAlpha: this.routeOpacity });
+    this.routes = new Mesh(new BufferGeometry(), material);
     this.routes.renderOrder = 8;
     this.routes.frustumCulled = false;
     scene.add(this.routes);
@@ -227,7 +215,6 @@ export class Overlay {
   }
 
   update(time: number): void {
-    this.routeMat.uniforms.uTime!.value = time;
     if (this.source.version !== this.version && (this.source.planning || this.version < 0)) this.updateMarks();
     this.updateFeet(time);
     if (this.source.version === this.version) return;
@@ -237,7 +224,7 @@ export class Overlay {
     this.routes.geometry = g;
   }
 
-  set routeAlpha(a: number) { this.routeMat.uniforms.uAlpha!.value = a; }
+  set routeAlpha(a: number) { this.routeOpacity.value = a; }
 
   dispose(): void {
     disposeOwned(this.ring, this.inner, this.routes, this.ghost, this.fan, this.wall, this.marks, this.feet,

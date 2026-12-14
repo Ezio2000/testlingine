@@ -7,6 +7,12 @@ import {
 import { geometry } from '@ningine/renderer-three';
 import { boulder, trunk, crystals, crown } from '@ningine/presets/geometry';
 import forms from '../content/forms.json';
+import kits from '../content/scenery.json';
+
+export type SceneryKits = {
+  [K in keyof typeof kits]: geometry.MeshKit<string & keyof typeof kits[K]['materials'], string & keyof typeof kits[K]['parts']>;
+};
+export const scenery = kits as unknown as SceneryKits;
 
 const { shapeHash, plainGeometry, displace, joinShapes } = geometry;
 

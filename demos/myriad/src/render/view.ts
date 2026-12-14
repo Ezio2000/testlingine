@@ -90,9 +90,9 @@ export class GameView {
     this.creatures = new Creatures(scene, this.shared);
     this.fx = new Fx(scene, stage.quality, stage.camera);
     this.heart = new HeartView(scene, level, theme.night ? '#7affe0' : '#5ff0d8');
-    this.rifts = new RiftsView(scene, level);
-    this.overlay = new Overlay(scene, source);
-    this.decor = new DecorView(scene, level, theme);
+    this.rifts = new RiftsView(scene, level, this.shared.uTime);
+    this.overlay = new Overlay(scene, source, this.shared.uTime);
+    this.decor = new DecorView(scene, level, theme, this.shared.uTime);
     this.rig = new CameraRig(stage.camera);
     const cam = theme.camera ?? {};
     this.rig.fit(level.width, level.depth, Math.min(minY, 0), maxY + 1.5, cam.yaw ?? -0.62, cam.pitch ?? 0.98, cam.zoom ?? 0.84);
