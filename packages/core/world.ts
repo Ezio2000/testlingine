@@ -149,20 +149,41 @@ export function destroySim(sim: Sim): void {
   sim.physics.free();
 }
 
+function finiteFloat(value: number): boolean {
+  return Number.isFinite(value) && Number.isFinite(Math.fround(value));
+}
+
+function finiteVector(values: readonly number[], size: number): boolean {
+  if (!Array.isArray(values) || values.length !== size) return false;
+  for (const value of values) if (!finiteFloat(value)) return false;
+  return true;
+}
+
+function validatePose({ position, rotation }: Pick<ObjectDesc, 'position' | 'rotation'>): void {
+  if (!finiteVector(position, 3) || (rotation !== undefined && !finiteVector(rotation, 4))) {
+    throw new Error('生成物体：无效位置或旋转');
+  }
+}
+
 /**
  * 检查物体定义：至少一个点，材料都存在，连接引用的点存在、不自连、不重复，
  * 并且所有点靠连接连成一片。有问题就报错，此时 sim 还没有被改动。
  */
 function validateObject(sim: Sim, desc: ObjectDesc): void {
+  validatePose(desc);
   const n = desc.points.length;
   if (n === 0) throw new Error('生成物体：至少要有一个点');
   for (const point of desc.points) {
+    validatePose(point);
+    const shape = point.shape;
+    const dimensions = shape.kind === 'box' ? [shape.hx, shape.hy, shape.hz] : [shape.radius];
+    if (!dimensions.every(d => finiteFloat(d) && Math.fround(d) > 0)) throw new Error('生成物体：无效形状尺寸');
     const initial = point.initial;
     if (initial) {
       const defs = sim.definitions;
       if (initial.values.length !== defs.attributes.length ||
           initial.values.some((v, i) => v === null ? defs.attributes[i]!.default !== null :
-            !Number.isFinite(Math.fround(v)) ||
+            !finiteFloat(v) ||
             v < (defs.attributes[i]!.min ?? -Infinity) || v > (defs.attributes[i]!.max ?? Infinity)) ||
           initial.tags.some(id => !Number.isInteger(id) || id < 0 || id >= defs.tags.length)) {
         throw new Error('生成物体：初始状态与定义不符');
@@ -195,8 +216,6 @@ function validateObject(sim: Sim, desc: ObjectDesc): void {
 
 /** 生成一个物体：一个刚体，每个点一个碰撞形状，再加上连接。返回物体编号。 */
 function spawnObject(sim: Sim, desc: ObjectDesc): number {
-  validateObject(sim, desc);
-
   const body = sim.physics.addBody(desc.position, desc.rotation ?? IDENTITY_ROTATION, desc.fixed ?? false);
   const id = registerObject(sim, body);
 
@@ -238,7 +257,10 @@ function isMaterial(sim: Sim, material: number): boolean {
 export function loadScene(sim: Sim, scene: SceneData): void {
   if (sim.tick !== 0) throw new Error('loadScene 只能在模拟开始之前调用；运行中请用 spawn 命令');
   if (sim.commandLog.sceneHash !== '' || sim.objectCount !== 0) throw new Error('loadScene：这个 sim 已经加载过场景了');
-  for (const object of scene.objects) spawnObject(sim, object);
+  for (const object of scene.objects) {
+    validateObject(sim, object);
+    spawnObject(sim, object);
+  }
   sim.commandLog = { ...sim.commandLog, scene: scene.name, sceneHash: hashToHex(hashState(sim)) };
 }
 
@@ -247,8 +269,41 @@ export function registerRule(sim: Sim, rule: Rule): void {
   sim.rules.push(rule);
 }
 
-/** 输入命令入队，下一个物理步开头执行。 */
+/** 实时输入和回放共用入队校验。目标是否存活由下一物理步按执行顺序判断。 */
 export function enqueueCommand(sim: Sim, command: Command): void {
+  switch (command.type) {
+    case 'impulse': {
+      if (!Number.isSafeInteger(command.object)) throw new Error('无效 impulse.object');
+      const { ix, iy, iz, px, py, pz } = command;
+      if (![ix, iy, iz, px, py, pz].every(finiteFloat)) {
+        throw new Error('impulse 冲量与作用点需要有限的 Float32 数值');
+      }
+      break;
+    }
+    case 'spawn': {
+      const { requestId, label, velocity } = command;
+      if (label !== undefined && typeof label !== 'string') throw new Error('无效 spawn.label');
+      if (requestId !== undefined && !Number.isSafeInteger(requestId)) throw new Error('无效 requestId');
+      if (velocity !== undefined && !finiteVector(velocity, 3)) {
+        throw new Error('无效初速度');
+      }
+      validateObject(sim, command.desc);
+      break;
+    }
+    case 'setAttribute': {
+      if (!Number.isSafeInteger(command.point)) throw new Error('无效 setAttribute.point');
+      const { attribute, value } = command;
+      if (!Number.isInteger(attribute) || !sim.definitions.attributes[attribute] || !finiteFloat(value)) {
+        throw new Error('无效属性编号或数值');
+      }
+      break;
+    }
+    case 'remove':
+      if (!Number.isSafeInteger(command.object)) throw new Error('无效 remove.object');
+      break;
+    default:
+      throw new Error('未知命令类型');
+  }
   sim.commands.push(command);
 }
 
@@ -268,11 +323,6 @@ function execute(sim: Sim, command: Command): void {
       break;
     case 'spawn': {
       const { requestId, label, velocity } = command;
-      if (label !== undefined && typeof label !== 'string') throw new Error('无效 spawn.label');
-      if (requestId !== undefined && !Number.isSafeInteger(requestId)) throw new Error('无效 requestId');
-      if (velocity && (velocity.length !== 3 || !velocity.every(v => Number.isFinite(Math.fround(v))))) {
-        throw new Error('无效初速度');
-      }
       const object = spawnObject(sim, command.desc);
       if (velocity) sim.physics.setVelocity(object, velocity);
       sim.events.push({ tick: sim.tick, kind: OBJECT_SPAWNED, object, requestId, ...(label !== undefined && { label }),
@@ -281,9 +331,6 @@ function execute(sim: Sim, command: Command): void {
     }
     case 'setAttribute': {
       const { point, attribute, value } = command;
-      if (!Number.isInteger(attribute) || !sim.definitions.attributes[attribute] || !Number.isFinite(value)) {
-        throw new Error('无效属性编号或数值');
-      }
       sim.ruleContext.setAttribute(point, attribute, value);
       break;
     }

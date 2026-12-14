@@ -329,19 +329,16 @@ try {
   while (edge.tick < ruleStep) edge.step();
   assert.deepEqual(deaths, ['devoured', 'kill']);
   assert.equal(edge.stats.kills, 1);
-  // 同帧同种兵有各自的 object 和 points。没有 label 的老日志也应复现判定。
-  for (const legacy of [false, true]) {
-    const replay = JSON.parse(JSON.stringify(edge.driver.log));
-    if (legacy) for (const { command } of replay.commands) delete command.label;
-    const copy = new Session(defs, level, { replay });
-    try {
-      const events = [];
-      copy.on(e => { if (e.kind) events.push([e.type, e.kind]); });
-      while (copy.tick < edge.tick) copy.step();
-      assert.deepEqual(events, ['spawn', 'spawn', ...deaths].map(type => [type, 'slime']));
-      assert.equal(copy.driver.hash(), edge.driver.hash());
-    } finally { copy.destroy(); }
-  }
+  // 同帧同种兵有各自的 object 和 points。
+  const { log: replay } = edge.driver.captureReplay();
+  const copy = new Session(defs, level, { replay });
+  try {
+    const events = [];
+    copy.on(e => { if (e.kind) events.push([e.type, e.kind]); });
+    while (copy.tick < edge.tick) copy.step();
+    assert.deepEqual(events, ['spawn', 'spawn', ...deaths].map(type => [type, 'slime']));
+    assert.equal(copy.driver.hash(), edge.driver.hash());
+  } finally { copy.destroy(); }
 } finally {
   edge.destroy();
 }

@@ -188,12 +188,6 @@ export class Game {
   /** 所有外部写入都进入下一物理步。回放只接受录制的命令。 */
   command(command: Command): void {
     if (this.recording) return;
-    if (command.type === 'impulse') {
-      const { ix, iy, iz, px, py, pz } = command;
-      if (![ix, iy, iz, px, py, pz].every(n => Number.isFinite(Math.fround(n)))) {
-        throw new Error('impulse 冲量与作用点需要有限的 Float32 数值');
-      }
-    }
     enqueueCommand(this.sim, command);
   }
 

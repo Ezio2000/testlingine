@@ -54,10 +54,15 @@ test('生成、按名写入、标签通知、规律回执、移除与逐步回�
     assert.throws(() => live.setAttribute(head, 'Tempera', 5), /Tempera/);
     assert.throws(() => live.impulse(spawn.object, Infinity, 0, 0), /impulse/);
     assert.throws(() => live.impulse(spawn.object, 0, 0, 0, [0, 1e100, 0]), /impulse/);
+    assert.throws(() => live.spawn('Torch', { velocity: [NaN, 0, 0] }), /初速度/);
+    assert.throws(() => live.spawn('Torch', { position: [Infinity, 0, 0] }), /位置/);
+    assert.throws(() => live.spawn({ position: [0, 0, 0], points: [] }), /至少要有一个点/);
+    assert.throws(() => live.setAttribute(head, 'Temperature', 1e100), /属性/);
     live.setAttribute(head, 'Temperature', 500);
     step();
     assert.equal(live.view.events.length, 0);
     assert.equal(live.attribute(head, 'Temperature'), 500);
+    assert.deepEqual(live.log.commands.map(c => c.command.type), ['spawn', 'setAttribute']);
     while (live.view.tick < 60) step();
     assert.equal(live.hasTag(head, 'Burning'), true);
     assert.ok(changes.some(([p, name, value]) => p === head && name === 'Burning' && value));

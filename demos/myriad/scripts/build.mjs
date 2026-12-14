@@ -29,7 +29,7 @@ async function compileData() {
     external: [core], bundle: true, write: false, format: 'esm',
   });
   const { Defs } = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'));
-  try { new Defs(data); } catch (error) { throw new Error(error.message); }
+  new Defs(data);
   await writeFile(join(out, 'project.json'), JSON.stringify(data));
   await writeFile(join(here, 'src/core/names.generated.ts'), generateTypes(data));
   const d = data.definitions;

@@ -2,7 +2,7 @@ import { type EntityBinding, type Registry } from '@ningine/game';
 import { motionData, pursuit, type Mobile } from '@ningine/presets/behaviors';
 import type { EnemyKind } from '../catalog';
 import type { Session } from './session';
-import { KINDS, type KindInfo } from './kinds';
+import type { KindInfo } from './kinds';
 
 // hp 和 pose.speed 是上个规律步的观测值，命令只写模拟属性。
 export interface Foe extends Mobile {
@@ -16,7 +16,10 @@ export interface Foe extends Mobile {
 export type EnemyRegistry = Registry<Session, KindInfo, Foe>;
 export const enemies: EnemyRegistry = {
   columns: [motionData], components: pursuit,
-  validate({ data, project, root }) {
+  validate({ data, project, root, initialValue }) {
+    for (const name of ['Health', 'Speed']) {
+      if (initialValue(name) === null) throw new Error('敌人核心缺少 ' + name);
+    }
     for (const wing of data.wings ?? []) project.part(data.prefab, wing);
     const motion = data.components?.filter(c => ['hop', 'roll', 'fly'].includes(c)) ?? [];
     if (motion.length > 1) throw new Error('移动组件冲突 ' + motion.join(', '));
@@ -27,18 +30,13 @@ export const enemies: EnemyRegistry = {
 export function bindEnemies(s: Session): EntityBinding<Session, KindInfo, Foe> {
   return {
     active: session => session.active,
-    identify({ requestId, label, points }) {
+    identify({ requestId, label }) {
       if (s.planning || (requestId !== undefined && requestId >= 0)) return;
-      if (label !== undefined || !s.replay || !points?.some(p => s.view.hasTag(p, s.defs.tag.Enemy))) return label;
-      // 无标签的历史日志按核心材料识别。
-      return Object.keys(KINDS).find(id => {
-        const { anchor, root } = s.defs.enemies.get(id), p = points[anchor];
-        return p !== undefined && s.view.pointMaterial[p] === root.material;
-      });
+      return label;
     },
     create(_, entity) {
       const { point: core, plan: { id, data: info }, instance } = entity;
-      const kind = id as EnemyKind, hp = s.driver.attribute(core, 'Health') ?? 1;
+      const kind = id as EnemyKind, hp = s.driver.attribute(core, 'Health')!;
       const pose = entity.get(motionData);
       pose.phase = Math.floor(s.rng.next() * 12);
       pose.yaw = s.visualRng.range(-Math.PI, Math.PI);
