@@ -7,6 +7,7 @@ export interface SurfaceModel extends Omit<PartModel, 'material'> {
   tint?: string;
   metal?: number;
   mode?: number;
+  motion?: number;
   glow?: string;
   texScale?: number;
   double?: boolean;
@@ -25,11 +26,12 @@ const material = (shared: AtlasUniforms, spec: SurfaceModel, effects: PartEffect
     uTint: { value: new Color(spec.tint ?? '#ffffff') },
     uGlow: { value: new Color(spec.glow ?? '#000000') },
     uMode: { value: spec.mode ?? 0 },
+    uMotion: { value: spec.motion ?? 0 },
     uTexScale: { value: spec.texScale ?? 0.9 },
   };
   return standardSurface(u, {
     varyings: `varying vec3 vTexPos, vTexN, vR0, vR1, vR2, vLocal; varying float vPoint, vSeed;`,
-    vertexHeader: `attribute float aPoint, aSeed; uniform float uTime; uniform int uMode;`,
+    vertexHeader: `attribute float aPoint, aSeed; uniform float uTime; uniform int uMode, uMotion;`,
     vertex: `
         mat3 imx = mat3(instanceMatrix);
         vec3 sc = vec3(length(imx[0]), length(imx[1]), length(imx[2]));

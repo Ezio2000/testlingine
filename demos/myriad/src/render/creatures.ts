@@ -10,11 +10,16 @@ import { visibleDamage } from '../contracts';
 import type { Picture, StandIn } from '../picture';
 import type { ActorId } from '../catalog';
 import models from '../content/actors.json';
+import vertex from './shaders/actor.vert.glsl' with { type: 'text' };
+import fragment from './shaders/actor.frag.glsl' with { type: 'text' };
+import { symbols } from './shapes';
 import { SURFACE_STATE } from '@ningine/presets/materials';
 import { Billboards, disposeOwned, geometry, standardSurface, PointBatch, interpolate, NOISE } from '@ningine/renderer-three';
 
-/** 部件：0 身体 1 发光眼 2 翅膀 3 发光部件 4 凝胶 */
-function part(g: BG, color: string, kind = 0): BG {
+const finishes = ['body', 'eye', 'wing', 'fire', 'gel'] as const;
+type Finish = typeof finishes[number];
+function part(g: BG, color: string, finish: Finish = 'body'): BG {
+  const kind = finishes.indexOf(finish);
   const geo = geometry.plainGeometry(g);
   const n = geo.getAttribute('position').count;
   const c = new Color(color);
@@ -32,10 +37,10 @@ const sph = (r: number, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1,
 const toonEyes = (x: number, y: number, z: number, r: number, iris = '#1a120c') => [
   part(sph(r, x, y, z, 1, 1.1, 0.75, 2), '#fbf6ea'), part(sph(r, -x, y, z, 1, 1.1, 0.75, 2), '#fbf6ea'),
   part(sph(r * 0.52, x * 1.02, y - r * 0.05, z + r * 0.55, 1, 1.1, 0.6, 2), iris), part(sph(r * 0.52, -x * 1.02, y - r * 0.05, z + r * 0.55, 1, 1.1, 0.6, 2), iris),
-  part(sph(r * 0.16, x + r * 0.2, y + r * 0.3, z + r * 0.78, 1, 1, 1, 1), '#ffffff', 1), part(sph(r * 0.16, -x + r * 0.2, y + r * 0.3, z + r * 0.78, 1, 1, 1, 1), '#ffffff', 1),
+  part(sph(r * 0.16, x + r * 0.2, y + r * 0.3, z + r * 0.78, 1, 1, 1, 1), '#ffffff', 'eye'), part(sph(r * 0.16, -x + r * 0.2, y + r * 0.3, z + r * 0.78, 1, 1, 1, 1), '#ffffff', 'eye'),
 ];
 
-type Piece = (geometry.Primitive & { color: string; pair?: boolean; kind?: number })
+type Piece = (geometry.Primitive & { color: string; pair?: boolean; finish?: Finish })
   | { shape: 'eyes'; position: [number, number, number]; radius: number; color: string }
   | { shape: 'wings' } | { shape: 'halo' } | { shape: 'bands' };
 interface ActorModel { glow: string; flap?: number; parts: Piece[]; palette?: Record<string, string> }
@@ -63,19 +68,19 @@ function model(kind: ActorId): BG {
           const x = pos.getX(i), z = pos.getZ(i);
           pos.setZ(i, z - Math.abs(Math.sin(x * 2.2)) * 0.35 * (Math.abs(x) - 0.6));
         }
-        P.push(part(w, '#5a3a6a', 2));
+        P.push(part(w, '#5a3a6a', 'wing'));
       }
     } else if (p.shape === 'halo') {
       for (let i = 0; i < 5; i++) P.push(part(new ConeGeometry(0.14, 0.7, 5)
-        .rotateX(-0.3).rotateZ(Math.sin(i * 1.3) * 0.5).translate(Math.sin(i * 1.3) * 0.45, 0.95, -0.2 + Math.cos(i * 1.3) * 0.3), '#e4fbff', 4));
+        .rotateX(-0.3).rotateZ(Math.sin(i * 1.3) * 0.5).translate(Math.sin(i * 1.3) * 0.45, 0.95, -0.2 + Math.cos(i * 1.3) * 0.3), '#e4fbff', 'gel'));
     } else {
       const color = palette?.[p.color] ?? p.color;
       if (p.shape === 'eyes') P.push(...toonEyes(...p.position, p.radius, color));
       else {
-        P.push(part(geometry.primitive(p), color, p.kind));
+        P.push(part(geometry.primitive(p), color, p.finish));
         if (p.pair) {
           const [x, y, z] = p.position!, [rx, ry, rz] = p.rotation ?? [0, 0, 0];
-          P.push(part(geometry.primitive({ ...p, position: [-x, y, z], rotation: [rx, ry, -rz] }), color, p.kind));
+          P.push(part(geometry.primitive({ ...p, position: [-x, y, z], rotation: [rx, ry, -rz] }), color, p.finish));
         }
       }
     }
@@ -102,47 +107,9 @@ export class Creatures {
       vertexColors: true,
       varyings: 'varying float vPart, vPoint, vSeed; varying vec3 vObj;',
       vertexHeader: 'attribute float aPoint, aPart; attribute vec4 aAnim; uniform float uTime;',
-      vertex: `
-        // aAnim: x 挤压拉伸 y 相位 z 拍翅频率 w 保留
-        float sq = aAnim.x;
-        transformed.y *= sq;
-        transformed.xz *= inversesqrt(max(sq, 0.2));
-        if (aPart > 1.5 && aPart < 2.5) {
-          float f = sin(uTime * aAnim.z + aAnim.y * 6.28) * 0.75;
-          float side = sign(transformed.x);
-          float d = abs(transformed.x) - 0.6;
-          if (d > 0.0) { transformed.y += sin(f) * d * side * side; transformed.x = side * (0.6 + d * cos(f)); }
-        }
-        vPart = aPart; vPoint = aPoint; vObj = position; vSeed = aAnim.y;`,
-      fragmentHeader: `uniform float uTime;
-        ${NOISE}
-        ${SURFACE_STATE}`,
-      fragment: `
-        vec4 sa, sb; readState(vPoint, sa, sb);
-        gEmissive = vec3(0.0); gRough = 0.55;
-        vec3 vd = normalize(vViewPosition);
-        float rim = pow(1.0 - abs(dot(normalize(vNormal), vd)), 2.5);
-        if (vPart > 0.5 && vPart < 1.5) { gEmissive += diffuseColor.rgb * 2.2; gRough = 0.2; }
-        if (vPart > 2.5 && vPart < 3.5) {
-          float n = vnoise3(vObj * 3.0 + vec3(0.0, uTime * 1.5, 0.0));
-          gEmissive += diffuseColor.rgb * (1.2 + 2.0 * smoothstep(0.4, 0.9, n));
-          float cr = smoothstep(0.45, 0.55, vnoise3(vObj * 5.0 + uTime * 0.3));
-          gEmissive += vec3(1.0, 0.5, 0.12) * cr * 2.5 * step(0.5, sa.g + 0.5);
-        }
-        if (vPart > 3.5) { gEmissive += diffuseColor.rgb * rim * 0.9; gRough = 0.12; }
-        gEmissive += diffuseColor.rgb * rim * 0.25;
-        // 状态
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.04, 0.035), sa.b * 0.85);
-        diffuseColor.rgb *= 1.0 - sa.a * 0.25;
-        gRough = mix(gRough, 0.15, sa.a * 0.6);
-        float frost = sb.r;
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.75, 0.9, 1.0), frost * 0.8);
-        gEmissive += vec3(0.5, 0.8, 1.0) * frost * rim * 1.5;
-        float flick = 0.6 + 0.4 * sin(uTime * 17.0 + vSeed * 30.0);
-        gEmissive += vec3(1.0, 0.4, 0.08) * sa.g * flick * 1.8;
-        gEmissive += vec3(1.0, 0.35, 0.08) * pow(sa.r, 1.5) * 1.5;
-        gEmissive += vec3(0.55, 0.85, 1.0) * sb.g * (0.5 + 0.5 * sin(uTime * 45.0 + vObj.y * 20.0)) * 2.5;
-        gEmissive += vec3(1.0) * sb.b * 2.0;`,
+      vertex: symbols(finishes) + vertex,
+      fragmentHeader: `uniform float uTime;\n${NOISE}\n${SURFACE_STATE}`,
+      fragment: symbols(finishes) + fragment,
     }, { roughness: 0.55, side: DoubleSide });
     this.bars = new Billboards(scene, 256, 0.13, 20, `
       vec2 q = vUv2;

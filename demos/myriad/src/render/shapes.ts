@@ -13,6 +13,7 @@ const { shapeHash, plainGeometry, displace, joinShapes } = geometry;
 const generated = { barrel, wing, bramble, boulder, trunk, crystals,
   cylinder: geometry.cylinder, roundedBox: geometry.roundedBox, sphere: geometry.sphere,
 };
+export const symbols = (names: readonly string[]) => names.map((name, i) => `const int ${name.toUpperCase()} = ${i};`).join('\n');
 export type Parts = geometry.Primitive[];
 export type Form = keyof typeof forms | keyof typeof generated | 'pine' | 'mushroom';
 
