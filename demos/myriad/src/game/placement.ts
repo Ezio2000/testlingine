@@ -80,10 +80,7 @@ export class Planner {
     return result;
   }
 
-  /**
-   * 这里能不能放：必须落在可站立的表面上（地面、桥面、平台），不能压着深水或熔岩，
-   * 不能贴着心核和裂隙，也不能和别的装置挤在一起。
-   */
+  /** 同时检查可站立表面、危险液面、保留区域和同批占地。 */
   private canPlace(tool: ToolId, x: number, y: number, z: number, batch: readonly Placement[]): boolean {
     const L = this.session.level, info = TOOLS[tool];
     if (x < 0.3 || z < 0.3 || x > L.width - 0.3 || z > L.depth - 0.3) return false;

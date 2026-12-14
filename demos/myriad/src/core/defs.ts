@@ -1,11 +1,10 @@
 // 只保留本游戏的气候、难度和初始状态覆盖。
 import type { Binding, CompiledProject, ObjectDesc, PointDesc, Quat, ShapeDesc, Vec3 } from '@ningine/core';
 import { EntityCatalog, Project, type EntityPlan, type EntityDefinition } from '@ningine/game';
-import { TOOLS, type ToolInfo } from '../catalog';
-import { KINDS, type KindInfo } from '../game/kinds';
-import { enemies, type EnemyRegistry, type Foe } from '../game/enemies';
-import { devices, type Device, type DeviceRegistry } from '../game/devices';
-import type { Session } from '../game/session';
+import { TOOLS } from '../catalog';
+import { KINDS } from '../game/kinds';
+import { enemies, type EnemyRegistry } from '../game/enemies';
+import { devices, type DeviceRegistry } from '../game/devices';
 import type { AttrName, TagName } from './names.generated';
 
 export interface Overrides {
@@ -17,8 +16,8 @@ export interface Overrides {
 }
 
 export class Defs extends Project<AttrName, TagName> {
-  readonly tools: EntityCatalog<Session, ToolInfo, Device>;
-  readonly enemies: EntityCatalog<Session, KindInfo, Foe>;
+  readonly tools;
+  readonly enemies;
 
   constructor(data: CompiledProject, extra: { enemies?: Partial<EnemyRegistry>; tools?: Partial<DeviceRegistry> } = {}) {
     super(data);
@@ -30,16 +29,14 @@ export class Defs extends Project<AttrName, TagName> {
 
   /** 以材料（或已有绑定）为基础，叠加覆盖，得到一个合法的初始绑定。 */
   private overrides(material: number, over: Overrides, base?: Binding) {
-    const src = base ?? this.binding(material);
-    const values = src.values;
+    const { values } = base ?? this.binding(material);
     const attrs: Overrides['attrs'] = {};
     const hp = values[this.attr.Health];
     if (over.hpScale !== undefined && hp != null) attrs.Health = hp * over.hpScale;
     if (over.climate) {
       const { ambient, humidity } = over.climate;
       attrs.Ambient = ambient;
-      const temp = values[this.attr.Temperature];
-      if (temp === this.defaultValue('Temperature')) attrs.Temperature = ambient;
+      if (values[this.attr.Temperature] === this.defaultValue('Temperature')) attrs.Temperature = ambient;
       // 按材料判断防潮，保留花岗岩等材料在预制体中被点燃前的环境湿度。
       const tags = this.binding(material).tags;
       const dry = (['Burning', 'HeatSource', 'Lava', 'Cataclysm', 'ColdSource', 'Splash'] as const)
