@@ -10,15 +10,13 @@ export interface TextureLayer<R extends string> {
 }
 
 /** 每个配方只写采样体，输入 uv，输出 c 颜色、h 高度、r 粗糙度、g 发光。 */
-interface Recipe { strength: number; body: string }
+export interface Recipe { strength: number; body: string }
 
 export function surfaceBaker<R extends string>(recipes: Record<R, Recipe>) {
   const names = Object.keys(recipes) as R[];
-  const branches = names.map((name, id) => {
-    return `if (uRecipe == ${id}) {
+  const branches = names.map((name, id) => `if (uRecipe == ${id}) {
 ${recipes[name].body}
-}`;
-  });
+}`);
   const fragment = /* glsl */ `
 precision highp float;
 precision highp int;

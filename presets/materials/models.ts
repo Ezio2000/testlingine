@@ -1,6 +1,6 @@
-import { Color, DoubleSide, FrontSide, MeshStandardMaterial, type Scene } from 'three';
-import { NOISE, PartMeshes, type PartModel } from '@ningine/renderer-three';
-import { SURFACE_STATE, TRIPLANAR, type AtlasUniforms } from './state';
+import { Color, DoubleSide, FrontSide, type Scene } from 'three';
+import { standardSurface, PartMeshes, type PartModel } from '@ningine/renderer-three';
+import { ATLAS, type AtlasUniforms } from './state';
 
 export interface SurfaceModel extends Omit<PartModel, 'material'> {
   layer: number;
@@ -27,37 +27,20 @@ const material = (shared: AtlasUniforms, spec: SurfaceModel, effects: PartEffect
     uMode: { value: spec.mode ?? 0 },
     uTexScale: { value: spec.texScale ?? 0.9 },
   };
-  const m = new MeshStandardMaterial({ roughness: 1, metalness: spec.metal ?? 0, side: spec.double ? DoubleSide : FrontSide });
-  const key = JSON.stringify([effects.vertex, effects.fragment]);
-  m.customProgramCacheKey = () => key;
-  m.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, u);
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>
-        attribute float aPoint; attribute float aSeed;
-        uniform float uTime; uniform int uMode;
-        varying vec3 vTexPos; varying vec3 vTexN; varying vec3 vR0; varying vec3 vR1; varying vec3 vR2;
-        varying float vPoint; varying float vSeed; varying vec3 vLocal;`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
+  return standardSurface(u, {
+    varyings: `varying vec3 vTexPos, vTexN, vR0, vR1, vR2, vLocal; varying float vPoint, vSeed;`,
+    vertexHeader: `attribute float aPoint, aSeed; uniform float uTime; uniform int uMode;`,
+    vertex: `
         mat3 imx = mat3(instanceMatrix);
         vec3 sc = vec3(length(imx[0]), length(imx[1]), length(imx[2]));
         vR0 = imx[0] / sc.x; vR1 = imx[1] / sc.y; vR2 = imx[2] / sc.z;
         vTexPos = position * sc + aSeed * 13.7;
         vTexN = normalize(normal / sc);
         vLocal = position; vPoint = aPoint; vSeed = aSeed;
-        ${effects.vertex ?? ''}`);
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>
-        precision highp sampler2DArray;
-        uniform sampler2DArray uAlbedo; uniform sampler2DArray uNormal;
-        uniform float uTime, uLayer, uTexScale; uniform vec3 uTint, uGlow; uniform int uMode;
-        varying vec3 vTexPos; varying vec3 vTexN; varying vec3 vR0; varying vec3 vR1; varying vec3 vR2;
-        varying float vPoint; varying float vSeed; varying vec3 vLocal;
-        ${NOISE}
-        ${TRIPLANAR}
-        ${SURFACE_STATE}
-        vec3 gEmissive; float gRough; vec3 gN;`)
-      .replace('#include <map_fragment>', `
+        ${effects.vertex ?? ''}`,
+    fragmentHeader: `${ATLAS}
+      uniform float uLayer, uTexScale; uniform vec3 uTint; uniform int uMode;`,
+    fragment: `
         Surf s = triplanar(uAlbedo, uNormal, uLayer, vTexPos, normalize(vTexN), uTexScale, 4.0);
         vec3 alb = s.albedo * uTint;
         float rough = s.rough;
@@ -81,15 +64,8 @@ const material = (shared: AtlasUniforms, spec: SurfaceModel, effects: PartEffect
         gEmissive += vec3(1.0) * sb.b * 1.2;
         gRough = clamp(rough, 0.04, 1.0);
         diffuseColor.rgb = alb;
-        gN = normalize(mat3(vR0, vR1, vR2) * tn);`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;')
-      .replace('#include <normal_fragment_maps>', `normal = normalize((viewMatrix * vec4(gN, 0.0)).xyz);
-        #ifdef DOUBLE_SIDED
-          normal *= faceDirection;
-        #endif`)
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += gEmissive;');
-  };
-  return m;
+        gN = normalize(mat3(vR0, vR1, vR2) * tn);`,
+  }, { metalness: spec.metal ?? 0, side: spec.double ? DoubleSide : FrontSide });
 };
 
 export class SurfaceMeshes extends PartMeshes {

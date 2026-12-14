@@ -135,10 +135,8 @@ export class Stage extends RenderStage {
   readonly hemi = new HemisphereLight(0xffffff, 0x444444, 1);
   readonly sky: Mesh<SphereGeometry, ShaderMaterial>;
   readonly back: Mesh<SphereGeometry, ShaderMaterial>;
-  readonly composer;
   readonly bloom: UnrealBloomPass;
   readonly final: ShaderPass;
-  private size = new Vector2();
   flash = 0;
   fade = 0;
   private fogCenter = new Vector3();
@@ -156,7 +154,7 @@ export class Stage extends RenderStage {
     r.shadowMap.enabled = quality !== 'low';
     r.shadowMap.type = PCFShadowMap;
     this.scene.add(this.sun, this.sun.target, this.hemi);
-    this.sun.castShadow = quality !== 'low';
+    this.sun.castShadow = r.shadowMap.enabled;
     const map = quality === 'high' ? 4096 : 2048;
     this.sun.shadow.mapSize.set(map, map);
     this.sun.shadow.bias = -0.0004;
@@ -181,13 +179,12 @@ export class Stage extends RenderStage {
     this.scene.add(this.back);
 
     const samples = quality === 'high' ? 4 : quality === 'medium' ? 2 : 0;
-    const rt = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples });
-    this.composer = this.postprocess(rt);
+    const composer = this.postprocess(new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples }));
     this.bloom = new UnrealBloomPass(new Vector2(256, 256), 0.4, 0.6, 0.9);
-    if (quality !== 'low') this.composer.addPass(this.bloom);
-    this.composer.addPass(new OutputPass());
+    if (quality !== 'low') composer.addPass(this.bloom);
+    composer.addPass(new OutputPass());
     this.final = new ShaderPass(FINAL);
-    this.composer.addPass(this.final);
+    composer.addPass(this.final);
   }
 
   setTheme(theme: StageTheme, center: Vector3, span: number): void {
@@ -246,9 +243,8 @@ export class Stage extends RenderStage {
     this.w = width; this.h = height;
     const dpr = Math.min(devicePixelRatio || 1, this.quality === 'high' ? 1.75 : this.quality === 'medium' ? 1.3 : 1) * this.resolution.scale;
     super.resize(width, height, dpr);
-    this.size.set(width * dpr, height * dpr);
-    (this.final.uniforms.uRes!.value as Vector2).copy(this.size);
-    (this.back.material.uniforms.uRes!.value as Vector2).copy(this.size);
+    (this.final.uniforms.uRes!.value as Vector2).set(width * dpr, height * dpr);
+    (this.back.material.uniforms.uRes!.value as Vector2).set(width * dpr, height * dpr);
     this.bloom.resolution.set(width * dpr / 2, height * dpr / 2);
   }
 

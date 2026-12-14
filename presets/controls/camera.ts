@@ -1,11 +1,10 @@
 // 俯视地图的相机范围、阻尼、震屏与观战跟随。
-import { MathUtils, type PerspectiveCamera, Vector3 } from 'three';
+import { Box3, MathUtils, type PerspectiveCamera, Vector3 } from 'three';
 import { OrbitCamera } from '@ningine/renderer-three';
 
 export class CameraRig extends OrbitCamera {
   private shakeAmp = 0;
   private shakeTime = 0;
-  private home = { target: new Vector3(), yaw: 0, dist: 30 };
 
   constructor(camera: PerspectiveCamera) {
     super(camera, 0.95, 30);
@@ -15,24 +14,11 @@ export class CameraRig extends OrbitCamera {
 
   /** 让整张地图正好出现在画面里 */
   fit(width: number, depth: number, minY: number, maxY: number, yaw: number, pitch: number, zoom = 1): void {
-    this.pitch = pitch;
-    const center = new Vector3(width / 2, (minY + maxY) / 2, depth / 2);
+    this.frame(new Box3(new Vector3(0, minY, 0), new Vector3(width, maxY, depth)), yaw, pitch, 0.94, zoom);
     this.bounds = { minX: -2, maxX: width + 2, minZ: -2, maxZ: depth + 2 };
-    const dist = this.fitDistance(width, depth, minY, maxY, yaw, pitch, center, 0.94) * zoom;
-    this.home = { target: center.clone(), yaw, dist };
-    this.reset();
-    this.target.copy(center);
-    this.yaw = yaw;
-    this.dist = dist;
-    this.minDist = Math.max(5, dist * 0.32);
-    this.maxDist = dist * 1.35;
+    this.minDist = Math.max(5, this.dist * 0.32);
+    this.maxDist = this.dist * 1.35;
     this.renderPose();
-  }
-
-  reset(): void {
-    this.goal.target.copy(this.home.target);
-    this.goal.yaw = this.home.yaw;
-    this.goal.dist = this.home.dist;
   }
 
   shake(amount: number): void {
