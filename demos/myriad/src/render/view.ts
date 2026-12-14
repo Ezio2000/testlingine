@@ -5,18 +5,17 @@ import type { GameEvent, Session } from '../game/session';
 import { waveRifts } from '../game/waves';
 import type { EnemyKind } from '../levels/types';
 import { THEMES, type Layer, type Theme } from '../levels/themes';
-import { CameraRig, type Stage, type TextureSet } from '@ningine/renderer-three';
+import { CameraRig, GrassField, type GrassPatch, type Stage, type AtlasUniforms, type TextureSet } from '@ningine/renderer-three';
 import { Creatures } from './creatures';
 import { DecorView } from './decor';
 import { Fx, P } from './fx';
-import { Grass } from './grass';
 import { HeartView, RiftsView } from './heart';
 import { Liquids } from './liquids';
 import { Overlay } from './overlay';
 import { StateTexture } from './state';
 import { Terrain } from './terrain';
 import { generateTextures } from './texgen';
-import { Things, type SharedUniforms } from './things';
+import { Things } from './things';
 
 const KILL_COLOR: Record<string, number> = {
   slime: 0x8aff6a, goblin: 0xc8ff6a, ogre: 0xd8a0ff, beetle: 0x8adcff, bat: 0xff7aa8, imp: 0xffa040, wisp: 0xbff4ff,
@@ -35,14 +34,14 @@ export class GameView {
   readonly terrain: Terrain;
   readonly things: Things;
   readonly liquids: Liquids;
-  readonly grass: Grass;
+  readonly grass: GrassField;
   readonly creatures: Creatures;
   readonly fx: Fx;
   readonly heart: HeartView;
   readonly rifts: RiftsView;
   readonly overlay: Overlay;
   readonly decor: DecorView;
-  readonly shared: SharedUniforms;
+  readonly shared: AtlasUniforms;
   private stateTimer = 0;
   private lastTick = -1;
   private off: () => void;
@@ -114,9 +113,10 @@ export class GameView {
     });
     this.terrain.bind(session.view);
     this.things = new Things(scene, level, theme, this.textures, this.shared);
-    this.liquids = new Liquids(level, theme, scene, this.shared.uState, this.shared.uTime, this.sunDir);
-    this.grass = new Grass(session, scene, this.shared, { a: theme.foliage.a, b: theme.layers.Grass?.colors[2] ?? theme.foliage.b },
-      stage.quality === 'low' ? 2 : stage.quality === 'medium' ? 4 : 6);
+    this.liquids = new Liquids(level, theme, scene, this.shared, this.sunDir);
+    const density = stage.quality === 'low' ? 2 : stage.quality === 'medium' ? 4 : 6;
+    this.grass = new GrassField(scene, grassPatches(session, density), this.shared,
+      [theme.foliage.a, theme.layers.Grass?.colors[2] ?? theme.foliage.b]);
     this.creatures = new Creatures(scene, this.shared);
     this.fx = new Fx(scene, stage.quality, stage.camera);
     this.heart = new HeartView(scene, level, theme.night ? '#7affe0' : '#5ff0d8');
@@ -493,4 +493,12 @@ const RIFT = new Color('#a050ff');
 
 function darken(hex: string): string {
   return '#' + new Color(hex).multiplyScalar(0.45).getHexString();
+}
+
+function* grassPatches(s: Session, density: number): Iterable<GrassPatch> {
+  for (const c of s.level.columns) {
+    if (!c?.cap || c.capPoint < 0 || !s.view.hasTag(c.capPoint, s.defs.tag.Grass)) continue;
+    const style = c.cap === 'Moss' ? 'moss' : c.cap === 'DryGrass' ? 'dry' : undefined;
+    yield { x: c.x, z: c.z, y: c.top, point: c.capPoint, style, density: style === 'moss' ? density * 0.6 : density };
+  }
 }

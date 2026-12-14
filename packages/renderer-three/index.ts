@@ -8,3 +8,7 @@ export { ChunkMeshes } from './chunks';
 export { PointTexture } from './point-texture';
 export { bakeTextures, type TextureLayer, type TextureSet } from './textures';
 export { surfaceBaker, surfaces } from './surfaces';
+export { SURFACE_STATE, type SurfaceUniforms, type AtlasUniforms } from './surface-state';
+export { ColumnTerrain, type TerrainCell, type TerrainUniforms } from './terrain';
+export { GrassField, type GrassPatch } from './grass';
+export { FluidLayers, type FluidCell } from './fluids';

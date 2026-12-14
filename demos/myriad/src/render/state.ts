@@ -50,14 +50,3 @@ export class StateTexture extends PointTexture {
     this.texture.needsUpdate = true;
   }
 }
-
-/** 着色器里按点编号取状态 */
-export const STATE_GLSL = /* glsl */ `
-uniform sampler2D uState;
-void readState(float id, out vec4 a, out vec4 b) {
-  int i = int(id + 0.5);
-  int x = (i % ${STATE_COLUMNS}) * 2, y = i / ${STATE_COLUMNS};
-  a = texelFetch(uState, ivec2(x, y), 0);
-  b = texelFetch(uState, ivec2(x + 1, y), 0);
-}
-`;

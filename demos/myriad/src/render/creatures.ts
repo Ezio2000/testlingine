@@ -9,8 +9,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { Foe, Session } from '../game/session';
 import { KINDS } from '../game/kinds';
 import type { EnemyKind } from '../levels/types';
-import { PointBatch, interpolate, NOISE } from '@ningine/renderer-three';
-import { STATE_GLSL } from './state';
+import { SURFACE_STATE, PointBatch, interpolate, NOISE } from '@ningine/renderer-three';
 
 /** 部件：0 身体 1 发光眼 2 翅膀 3 发光部件 4 凝胶 */
 function part(g: BG, color: string, kind = 0): BG {
@@ -187,7 +186,7 @@ export class Creatures {
           uniform float uTime;
           varying float vPart; varying float vPoint; varying vec3 vObj; varying float vSeed;
           ${NOISE}
-          ${STATE_GLSL}
+          ${SURFACE_STATE}
           vec3 gE; float gR;`)
         .replace('#include <color_fragment>', `#include <color_fragment>
           vec4 sa, sb; readState(vPoint, sa, sb);

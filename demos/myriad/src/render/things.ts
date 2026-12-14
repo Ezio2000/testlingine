@@ -1,22 +1,14 @@
 // 非地形部位点的实例化绘制。外观由材料（与关卡给出的提示）决定，状态从状态纹理读取。
 import {
   BufferGeometry, Color, DoubleSide, FrontSide, Matrix4, MeshStandardMaterial, Quaternion,
-  type Scene, type Texture, Vector3,
+  type Scene, Vector3,
 } from 'three';
 import type { Session } from '../game/session';
 import { TRANSFORM_STRIDE, type ShapeDesc } from '@ningine/core';
 import type { Theme } from '../levels/themes';
 import type { BuiltLevel } from '../levels/types';
-import { PointBatch, interpolate, NOISE, TRIPLANAR, type TextureSet } from '@ningine/renderer-three';
+import { SURFACE_STATE, PointBatch, interpolate, NOISE, TRIPLANAR, type AtlasUniforms, type TextureSet } from '@ningine/renderer-three';
 import * as S from './shapes';
-import { STATE_GLSL } from './state';
-
-export interface SharedUniforms {
-  uAlbedo: { value: Texture };
-  uNormal: { value: Texture };
-  uState: { value: Texture };
-  uTime: { value: number };
-}
 
 /** 外观模式：0 普通 1 木桶 2 线圈 3 炽热 4 晶体 5 水球 6 树叶 7 符文石 8 翅膀 */
 interface KindSpec {
@@ -87,7 +79,7 @@ function specs(theme: Theme): Record<string, KindSpec> {
   };
 }
 
-const material = (shared: SharedUniforms, spec: KindSpec, layer: number) => {
+const material = (shared: AtlasUniforms, spec: KindSpec, layer: number) => {
   const u = {
     ...shared,
     uLayer: { value: layer },
@@ -131,7 +123,7 @@ const material = (shared: SharedUniforms, spec: KindSpec, layer: number) => {
         varying float vPoint; varying float vSeed; varying vec3 vLocal;
         ${NOISE}
         ${TRIPLANAR}
-        ${STATE_GLSL}
+        ${SURFACE_STATE}
         vec3 gEmissive; float gRough; vec3 gN;`)
       .replace('#include <map_fragment>', `
         Surf s = triplanar(uAlbedo, uNormal, uLayer, vTexPos, normalize(vTexN), uTexScale, 4.0);
@@ -240,7 +232,7 @@ export class Things {
   private aimS = new Vector3();
   private aimP = [0, 0, 0];
 
-  constructor(private scene: Scene, private level: BuiltLevel, theme: Theme, private textures: TextureSet, private shared: SharedUniforms) {
+  constructor(private scene: Scene, private level: BuiltLevel, theme: Theme, private textures: TextureSet, private shared: AtlasUniforms) {
     this.specs = specs(theme);
     this.terrainPoints = new Uint8Array(level.pointCount + 1);
     for (const c of level.columns) {

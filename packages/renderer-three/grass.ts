@@ -1,11 +1,10 @@
 // 草丛：长在可燃地表上的实例化草簇。随风摇摆；着火时发光收缩，烧焦变黑变矮，结霜发白。
 import {
   Float32BufferAttribute, BufferGeometry, Color, DoubleSide, InstancedBufferAttribute, InstancedMesh, Matrix4,
-  MeshStandardMaterial, Quaternion, type Scene, type Texture, Vector3,
+  MeshStandardMaterial, Quaternion, type Scene, Vector3,
 } from 'three';
-import type { Session } from '../game/session';
-import { NOISE } from '@ningine/renderer-three';
-import { STATE_GLSL } from './state';
+import { NOISE } from './glsl';
+import { SURFACE_STATE, type SurfaceUniforms } from './surface-state';
 
 function tuftGeometry(): BufferGeometry {
   const pos: number[] = [], nor: number[] = [], h: number[] = [];
@@ -30,36 +29,40 @@ function tuftGeometry(): BufferGeometry {
   return g;
 }
 
-export class Grass {
-  mesh?: InstancedMesh;
+export interface GrassPatch {
+  x: number; y: number; z: number;
+  point: number;
+  density: number;
+  style?: 'dry' | 'moss';
+}
 
-  constructor(session: Session, scene: Scene, shared: { uState: { value: Texture }; uTime: { value: number } }, colors: { a: string; b: string }, density: number) {
-    const { level, view, defs } = session;
-    const items: { x: number; y: number; z: number; point: number; s: number; r: number }[] = [];
-    let seed = 1;
+export class GrassField {
+  readonly mesh?: InstancedMesh<BufferGeometry, MeshStandardMaterial>;
+
+  constructor(scene: Scene, patches: Iterable<GrassPatch>, shared: SurfaceUniforms, colors: [string, string], seed = 1) {
+    const matrices: number[] = [], points: number[] = [], styles: number[] = [];
+    const matrix = new Matrix4(), position = new Vector3(), size = new Vector3();
+    const q = new Quaternion(), up = new Vector3(0, 1, 0);
     const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-    for (const c of level.columns) {
-      if (!c || !c.cap || c.capPoint < 0) continue;
-      if (!view.hasTag(c.capPoint, defs.tag.Grass)) continue;
-      const n = Math.round(density * (c.cap === 'Moss' ? 0.6 : 1) * (0.6 + rnd() * 0.8));
-      for (let i = 0; i < n; i++) {
-        items.push({ x: c.x + 0.08 + rnd() * 0.84, y: c.top, z: c.z + 0.08 + rnd() * 0.84, point: c.capPoint, s: 0.7 + rnd() * 0.7, r: rnd() * Math.PI * 2 });
+    for (const c of patches) {
+      const count = Math.round(c.density * (0.6 + rnd() * 0.8));
+      for (let i = 0; i < count; i++) {
+        position.set(c.x + 0.08 + rnd() * 0.84, c.y, c.z + 0.08 + rnd() * 0.84);
+        const scale = 0.7 + rnd() * 0.7;
+        q.setFromAxisAngle(up, rnd() * Math.PI * 2);
+        const height = scale * (0.8 + (points.length % 5) * 0.1);
+        matrix.compose(position, q, size.set(scale, height, scale)).toArray(matrices, points.length * 16);
+        points.push(c.point);
+        styles.push(c.style === 'dry' ? 1 : c.style === 'moss' ? 2 : 0);
       }
     }
-    if (!items.length) return;
+    if (!points.length) return;
     const g = tuftGeometry();
-    const pts = new InstancedBufferAttribute(new Float32Array(items.map(i => i.point)), 1);
-    const capOf = new Map<number, string>();
-    for (const c of level.columns) if (c && c.cap) capOf.set(c.capPoint, c.cap);
-    const dry = new InstancedBufferAttribute(new Float32Array(items.map(i => {
-      const cap = capOf.get(i.point);
-      return cap === 'DryGrass' ? 1 : cap === 'Moss' ? 2 : 0;
-    })), 1);
-    g.setAttribute('aPoint', pts);
-    g.setAttribute('aDry', dry);
+    g.setAttribute('aPoint', new InstancedBufferAttribute(new Float32Array(points), 1));
+    g.setAttribute('aDry', new InstancedBufferAttribute(new Float32Array(styles), 1));
     const u = {
-      ...shared,
-      uA: { value: new Color(colors.a) }, uB: { value: new Color(colors.b) },
+      uState: shared.uState, uTime: shared.uTime,
+      uA: { value: new Color(colors[0]) }, uB: { value: new Color(colors[1]) },
     };
     const m = new MeshStandardMaterial({ roughness: 0.85, side: DoubleSide });
     m.onBeforeCompile = shader => {
@@ -70,7 +73,7 @@ export class Grass {
           uniform float uTime;
           varying float vTip; varying float vPoint; varying float vDry; varying vec3 vWorld;
           ${NOISE}
-          ${STATE_GLSL}`)
+          ${SURFACE_STATE}`)
         .replace('#include <begin_vertex>', `#include <begin_vertex>
           vec4 sa, sb; readState(aPoint, sa, sb);
           vec3 wp = (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
@@ -88,7 +91,7 @@ export class Grass {
           uniform vec3 uA, uB; uniform float uTime;
           varying float vTip; varying float vPoint; varying float vDry; varying vec3 vWorld;
           ${NOISE}
-          ${STATE_GLSL}
+          ${SURFACE_STATE}
           vec3 gE;`)
         .replace('#include <map_fragment>', `
           vec4 sa, sb; readState(vPoint, sa, sb);
@@ -103,13 +106,8 @@ export class Grass {
           gE = vec3(1.0, 0.4, 0.08) * sa.g * vTip * 3.0 * (0.6 + 0.4 * sin(uTime * 13.0 + vWorld.x * 5.0));`)
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += gE;');
     };
-    const mesh = new InstancedMesh(g, m, items.length);
-    const mat = new Matrix4(), q = new Quaternion(), up = new Vector3(0, 1, 0);
-    items.forEach((it, i) => {
-      q.setFromAxisAngle(up, it.r);
-      mat.compose(new Vector3(it.x, it.y, it.z), q, new Vector3(it.s, it.s * (0.8 + (i % 5) * 0.1), it.s));
-      mesh.setMatrixAt(i, mat);
-    });
+    const mesh = new InstancedMesh(g, m, points.length);
+    mesh.instanceMatrix.array.set(matrices);
     mesh.frustumCulled = false;
     mesh.receiveShadow = true;
     mesh.castShadow = false;
@@ -121,6 +119,7 @@ export class Grass {
     if (!this.mesh) return;
     this.mesh.removeFromParent();
     this.mesh.geometry.dispose();
-    (this.mesh.material as MeshStandardMaterial).dispose();
+    this.mesh.material.dispose();
+    this.mesh.dispose();
   }
 }
