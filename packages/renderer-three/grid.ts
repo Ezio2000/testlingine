@@ -3,21 +3,21 @@ import { BufferGeometry, Float32BufferAttribute, Matrix4, Quaternion, Vector3 } 
 export interface GridTile { x: number; z: number; y: number; depth: number; point: number }
 
 /** 水平单位格。每个角保存与相邻格的边界标记、厚度及部位编号。 */
-export function tileGeometry(tiles: readonly GridTile[], land: (x: number, z: number) => boolean): BufferGeometry {
-  const pos: number[] = [], points: number[] = [], shore: number[] = [], depth: number[] = [];
+export function tileGeometry(tiles: readonly GridTile[], occupied: (x: number, z: number) => boolean): BufferGeometry {
+  const pos: number[] = [], points: number[] = [], boundary: number[] = [], depth: number[] = [];
   for (const tile of tiles) {
     for (const [dx, dz] of [[0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [1, 0]] as const) {
       const x = tile.x + dx, z = tile.z + dz;
       pos.push(x, tile.y, z);
       points.push(tile.point);
       depth.push(tile.depth);
-      shore.push(land(x - 1, z - 1) || land(x, z - 1) || land(x - 1, z) || land(x, z) ? 1 : 0);
+      boundary.push(occupied(x - 1, z - 1) || occupied(x, z - 1) || occupied(x - 1, z) || occupied(x, z) ? 1 : 0);
     }
   }
   const g = new BufferGeometry();
   g.setAttribute('position', new Float32BufferAttribute(pos, 3));
   g.setAttribute('aPoint', new Float32BufferAttribute(points, 1));
-  g.setAttribute('aShore', new Float32BufferAttribute(shore, 1));
+  g.setAttribute('aBoundary', new Float32BufferAttribute(boundary, 1));
   g.setAttribute('aDepth', new Float32BufferAttribute(depth, 1));
   g.computeBoundingSphere();
   return g;

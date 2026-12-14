@@ -8,12 +8,12 @@ import { SURFACE_STATE, type SurfaceUniforms } from '../materials/state';
 import type { StageTheme } from '../lighting';
 
 const VERT = /* glsl */ `
-  attribute float aPoint; attribute float aShore; attribute float aDepth;
+  attribute float aPoint; attribute float aBoundary; attribute float aDepth;
   varying vec3 vW; varying float vPoint; varying float vShore; varying float vDepth;
   #include <fog_pars_vertex>
   void main() {
     vec4 w = modelMatrix * vec4(position, 1.0);
-    vW = w.xyz; vPoint = aPoint; vShore = aShore; vDepth = aDepth;
+    vW = w.xyz; vPoint = aPoint; vShore = aBoundary; vDepth = aDepth;
     vec4 mvPosition = viewMatrix * w;
     gl_Position = projectionMatrix * mvPosition;
     #include <fog_vertex>

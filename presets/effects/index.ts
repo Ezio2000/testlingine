@@ -1,9 +1,9 @@
 // 特效配方包含粒子外观、闪电、冲击波和动态点光源。
-import { ParticlePool } from '@ningine/renderer-three';
+import { ParticlePool, PointLights, RibbonBatch } from '@ningine/renderer-three';
 import type { Quality } from '../lighting';
 import {
-  AdditiveBlending, BufferAttribute, BufferGeometry, Color, DoubleSide, DynamicDrawUsage, Mesh,
-  PointLight, RingGeometry, type Scene, ShaderMaterial, type PerspectiveCamera, Vector3,
+  AdditiveBlending, Color, DoubleSide, Mesh,
+  RingGeometry, type Scene, ShaderMaterial, type PerspectiveCamera, Vector3,
 } from 'three';
 
 export enum ParticleKind { Glow = 0, Flame = 1, Smoke = 2, Spark = 3, Chip = 4, Snow = 5, Petal = 6, Leaf = 7, Rain = 8, Star = 9, Drop = 10 }
@@ -43,39 +43,21 @@ const FRAG = /* glsl */ `
 
 interface Bolt { pts: Vector3[]; life: number; max: number; width: number; color: Color; from: Vector3; to: Vector3; jag: number; t: number }
 interface Ring { mesh: Mesh; life: number; max: number; size: number }
-interface LightReq { x: number; y: number; z: number; color: Color; intensity: number; distance: number }
+interface Flash { x: number; y: number; z: number; color: Color; intensity: number; distance: number; life: number; max: number }
 
 export class ParticleEffects extends ParticlePool<ParticleKind> {
   private bolts: Bolt[] = [];
-  private boltMesh: Mesh;
-  private boltGeo: BufferGeometry;
+  private readonly ribbons: RibbonBatch;
   private rings: Ring[] = [];
   private ringPool: Mesh[] = [];
-  private lights: PointLight[] = [];
-  private requests: LightReq[] = [];
-  private flashes: (LightReq & { life: number; max: number })[] = [];
+  private readonly lights: PointLights;
+  private flashes: Flash[] = [];
 
   constructor(private scene: Scene, quality: Quality, private camera: PerspectiveCamera) {
     super(scene, quality === 'high' ? 5000 : quality === 'medium' ? 3000 : 1500,
       FRAG, t => Math.min(1, t * 8) * (1 - t * t), 11);
-    this.boltGeo = new BufferGeometry();
-    this.boltGeo.setAttribute('position', new BufferAttribute(new Float32Array(6 * 3 * 2000), 3).setUsage(DynamicDrawUsage));
-    this.boltGeo.setAttribute('color', new BufferAttribute(new Float32Array(6 * 4 * 2000), 4).setUsage(DynamicDrawUsage));
-    this.boltMesh = new Mesh(this.boltGeo, new ShaderMaterial({
-      vertexShader: 'attribute vec4 color; varying vec4 vC; void main(){ vC = color; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
-      fragmentShader: 'varying vec4 vC; void main(){ gl_FragColor = vC; }',
-      transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide,
-    }));
-    this.boltMesh.frustumCulled = false;
-    this.boltMesh.renderOrder = 13;
-    scene.add(this.boltMesh);
-    const nLights = quality === 'low' ? 2 : 6;
-    for (let i = 0; i < nLights; i++) {
-      const l = new PointLight(0xffffff, 0, 8, 1.6);
-      l.castShadow = false;
-      scene.add(l);
-      this.lights.push(l);
-    }
+    this.ribbons = new RibbonBatch(scene, 2000, AdditiveBlending, 13);
+    this.lights = new PointLights(scene, quality === 'low' ? 2 : 6, 1.6);
   }
 
   ring(x: number, y: number, z: number, size: number, life: number, color: number): void {
@@ -103,7 +85,7 @@ export class ParticleEffects extends ParticlePool<ParticleKind> {
 
   /** 每帧的持续光源请求（火堆、熔岩、心核） */
   light(x: number, y: number, z: number, color: Color, intensity: number, distance: number): void {
-    this.requests.push({ x, y, z, color, intensity, distance });
+    this.lights.add(x, y, z, color, intensity, distance);
   }
 
   bolt(from: Vector3, to: Vector3, life = 0.22, width = 0.08, color = 0xbfe6ff): void {
@@ -138,45 +120,19 @@ export class ParticleEffects extends ParticlePool<ParticleKind> {
       r.mesh.scale.set(s, s, s);
       (r.mesh.material as ShaderMaterial).uniforms.uA!.value = (1 - t) * 0.9;
     }
-    // 光源：闪光优先，其次是持续光源
+    // 短暂闪光随寿命衰减，和持续光源共用同一预算。
     for (let i = this.flashes.length - 1; i >= 0; i--) {
       const f = this.flashes[i]!;
       f.life += dt;
       if (f.life >= f.max) { this.flashes.splice(i, 1); continue; }
       const k = 1 - f.life / f.max;
-      this.requests.push({ ...f, intensity: f.intensity * k * k });
+      this.lights.add(f.x, f.y, f.z, f.color, f.intensity * k * k, f.distance);
     }
-    this.requests.sort((a, b) => b.intensity - a.intensity);
-    this.lights.forEach((l, i) => {
-      const r = this.requests[i];
-      if (!r) { l.intensity = 0; return; }
-      l.position.set(r.x, r.y, r.z);
-      l.color.copy(r.color);
-      l.intensity = r.intensity;
-      l.distance = r.distance;
-    });
-    this.requests.length = 0;
+    this.lights.finish();
   }
 
   private updateBolts(dt: number): void {
-    const pos = this.boltGeo.getAttribute('position') as BufferAttribute;
-    const col = this.boltGeo.getAttribute('color') as BufferAttribute;
-    const P3 = pos.array as Float32Array, C4 = col.array as Float32Array;
-    let v = 0;
     const cam = this.camera.position;
-    const seg = new Vector3(), toCam = new Vector3(), side = new Vector3();
-    const quad = (a: Vector3, b: Vector3, width: number, r: number, g: number, bl: number, al: number) => {
-      if (v + 6 > P3.length / 3) return;
-      seg.subVectors(b, a);
-      toCam.subVectors(cam, a);
-      side.crossVectors(seg, toCam).normalize().multiplyScalar(width);
-      const corners = [[a, 1], [b, 1], [b, -1], [a, 1], [b, -1], [a, -1]] as const;
-      for (const [p, s] of corners) {
-        P3[v * 3] = p.x + side.x * s; P3[v * 3 + 1] = p.y + side.y * s; P3[v * 3 + 2] = p.z + side.z * s;
-        C4[v * 4] = r; C4[v * 4 + 1] = g; C4[v * 4 + 2] = bl; C4[v * 4 + 3] = al;
-        v++;
-      }
-    };
     for (let i = this.bolts.length - 1; i >= 0; i--) {
       const b = this.bolts[i]!;
       b.life += dt;
@@ -199,21 +155,17 @@ export class ParticleEffects extends ParticlePool<ParticleKind> {
       const fade = 1 - b.life / b.max;
       const flick = 0.6 + Math.random() * 0.4;
       for (let k = 0; k + 1 < b.pts.length; k++) {
-        quad(b.pts[k]!, b.pts[k + 1]!, b.width * 3.5, b.color.r * 0.35, b.color.g * 0.45, b.color.b * 0.7, 0.35 * fade * flick);
-        quad(b.pts[k]!, b.pts[k + 1]!, b.width, 1, 1, 1, fade * flick);
+        this.ribbons.add(cam, b.pts[k]!, b.pts[k + 1]!, b.width * 3.5, b.color.r * 0.35, b.color.g * 0.45, b.color.b * 0.7, 0.35 * fade * flick);
+        this.ribbons.add(cam, b.pts[k]!, b.pts[k + 1]!, b.width, 1, 1, 1, fade * flick);
       }
     }
-    this.boltGeo.setDrawRange(0, v);
-    pos.needsUpdate = true;
-    col.needsUpdate = true;
+    this.ribbons.finish();
   }
 
   override dispose(): void {
     super.dispose();
-    this.boltMesh.removeFromParent();
-    this.boltGeo.dispose();
-    (this.boltMesh.material as ShaderMaterial).dispose();
+    this.ribbons.dispose();
+    this.lights.dispose();
     for (const r of [...this.rings.map(r => r.mesh), ...this.ringPool]) { r.removeFromParent(); r.geometry.dispose(); (r.material as ShaderMaterial).dispose(); }
-    for (const l of this.lights) l.removeFromParent();
   }
 }

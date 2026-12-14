@@ -1,10 +1,10 @@
 // 舞台：WebGL 渲染器、相机、光照、环境贴图、后期（泛光 → 色调映射 → 移轴、调色、暗角、颗粒）。
 import {
   NeutralToneMapping, BackSide, Color, DirectionalLight, HalfFloatType, HemisphereLight, Mesh, PCFShadowMap,
-  PerspectiveCamera, PMREMGenerator, Scene, ShaderMaterial, SphereGeometry, Vector2, Vector3,
+  PerspectiveCamera, ShaderMaterial, SphereGeometry, Vector2, Vector3,
   WebGLRenderTarget, Fog, type Texture,
 } from 'three';
-import { RenderStage } from '@ningine/renderer-three';
+import { RenderStage, ResolutionScale } from '@ningine/renderer-three';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
@@ -138,8 +138,6 @@ export class Stage extends RenderStage {
   readonly composer;
   readonly bloom: UnrealBloomPass;
   readonly final: ShaderPass;
-  private pmrem: PMREMGenerator;
-  private envTarget?: WebGLRenderTarget;
   private size = new Vector2();
   flash = 0;
   fade = 0;
@@ -157,7 +155,6 @@ export class Stage extends RenderStage {
     r.toneMapping = NeutralToneMapping;
     r.shadowMap.enabled = quality !== 'low';
     r.shadowMap.type = PCFShadowMap;
-    this.pmrem = new PMREMGenerator(r);
     this.scene.add(this.sun, this.sun.target, this.hemi);
     this.sun.castShadow = quality !== 'low';
     const map = quality === 'high' ? 4096 : 2048;
@@ -236,41 +233,18 @@ export class Stage extends RenderStage {
     f.uLift!.value = theme.grade.lift;
     f.uTilt!.value = this.quality === 'low' ? 0 : this.tilt;
     // 环境贴图：用天空本身生成
-    this.envTarget?.dispose();
-    const envScene = new Scene();
-    envScene.add(this.sky);
-    this.envTarget = this.pmrem.fromScene(envScene, 0.04);
-    envScene.remove(this.sky);
-    this.scene.environment = this.envTarget.texture;
+    this.bakeEnvironment(this.sky, 0.04);
     this.scene.environmentIntensity = theme.night ? 0.35 : 0.6;
   }
 
-  /** 动态分辨率：帧时间长时降低渲染倍率，有余量时再升回来 */
-  private scale = 1;
-  private frameAvg = 16;
-  private calm = 0;
+  private readonly resolution = new ResolutionScale(0.55, 30, 17);
   private w = 1;
   private h = 1;
   adaptive = true;
-  adapt(dt: number): void {
-    if (!this.adaptive) return;
-    this.frameAvg += (dt * 1000 - this.frameAvg) * 0.05;
-    this.calm += dt;
-    if (this.calm < 1.5) return;
-    if (this.frameAvg > 30 && this.scale > 0.55) {
-      this.scale = Math.max(0.55, this.scale * 0.85);
-      this.calm = 0;
-      this.resize(this.w, this.h);
-    } else if (this.frameAvg < 17 && this.scale < 1 && this.calm > 5) {
-      this.scale = Math.min(1, this.scale * 1.1);
-      this.calm = 0;
-      this.resize(this.w, this.h);
-    }
-  }
 
   override resize(width: number, height: number): void {
     this.w = width; this.h = height;
-    const dpr = Math.min(devicePixelRatio || 1, this.quality === 'high' ? 1.75 : this.quality === 'medium' ? 1.3 : 1) * this.scale;
+    const dpr = Math.min(devicePixelRatio || 1, this.quality === 'high' ? 1.75 : this.quality === 'medium' ? 1.3 : 1) * this.resolution.scale;
     super.resize(width, height, dpr);
     this.size.set(width * dpr, height * dpr);
     (this.final.uniforms.uRes!.value as Vector2).copy(this.size);
@@ -279,7 +253,7 @@ export class Stage extends RenderStage {
   }
 
   render(time: number, dt: number): void {
-    this.adapt(dt);
+    if (this.adaptive && this.resolution.update(dt)) this.resize(this.w, this.h);
     const fog = this.scene.fog;
     if (fog && 'near' in fog) {
       const d = this.camera.position.distanceTo(this.fogCenter);
@@ -297,8 +271,6 @@ export class Stage extends RenderStage {
   }
 
   override dispose(): void {
-    this.envTarget?.dispose();
-    this.pmrem.dispose();
     for (const mesh of [this.sky, this.back]) {
       mesh.geometry.dispose();
       mesh.material.dispose();

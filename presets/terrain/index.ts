@@ -1,6 +1,6 @@
 // 分块柱形地形。每个格子可指定表面、侧面和支撑点，负编号表示未绑定。
 import { Float32BufferAttribute, BufferGeometry, Color, Mesh, MeshStandardMaterial, type Scene } from 'three';
-import { ChunkMeshes, NOISE } from '@ningine/renderer-three';
+import { GridMeshes, NOISE } from '@ningine/renderer-three';
 import { TRIPLANAR, SURFACE_STATE, type AtlasUniforms } from '../materials/state';
 
 export interface TerrainCell {
@@ -88,31 +88,17 @@ function terrainMaterial(u: TerrainUniforms): MeshStandardMaterial {
   return m;
 }
 
-export class ColumnTerrain {
-  private readonly chunks: ChunkMeshes;
-  private readonly alive: Uint8Array;
-  private readonly bases = new Map<number, number>();
-  private readonly changed = new Set<number>();
+export class ColumnTerrain extends GridMeshes<TerrainCell> {
   readonly material: MeshStandardMaterial;
-  get meshes() { return this.chunks.meshes; }
 
-  constructor(scene: Scene, private width: number, private depth: number,
-    private cells: readonly (TerrainCell | null)[], uniforms: TerrainUniforms,
-    private chunkSize = 8, private bevel = 0.07) {
-    if (cells.length !== width * depth) throw new Error('地形尺寸与格子数量不匹配');
-    cells.forEach((c, i) => { if (c && c.basePoint >= 0) this.bases.set(c.basePoint, i); });
-    this.alive = new Uint8Array(cells.length).fill(1);
+  constructor(scene: Scene, width: number, depth: number, cells: readonly (TerrainCell | null)[],
+    uniforms: TerrainUniforms, chunkSize = 8, private bevel = 0.07) {
+    super(scene, width, depth, cells, chunkSize, c => c.basePoint);
     this.material = terrainMaterial(uniforms);
-    this.chunks = new ChunkMeshes(scene, width, depth, chunkSize, (x, z) => this.build(x, z));
     this.chunks.flush();
   }
 
-  private cell(x: number, z: number) {
-    if (x < 0 || z < 0 || x >= this.width || z >= this.depth) return null;
-    return this.cells[z * this.width + x];
-  }
-
-  private build(cx: number, cz: number): Mesh | undefined {
+  protected build(cx: number, cz: number): Mesh | undefined {
     const pos: number[] = [], nor: number[] = [], lay: number[] = [], pts: number[] = [], ao: number[] = [], kind: number[] = [];
     const { width: W, chunkSize: CHUNK, bevel: BEVEL } = this;
     const tri = (a: number[], b: number[], c: number[], la: number[], pa: number[], aa: number[], k: number) => {
@@ -128,14 +114,11 @@ export class ColumnTerrain {
     for (let z = cz * CHUNK; z < Math.min(this.depth, (cz + 1) * CHUNK); z++) {
       for (let x = cx * CHUNK; x < Math.min(W, (cx + 1) * CHUNK); x++) {
         const c = this.cell(x, z);
-        if (!c || !this.alive[z * W + x]) continue;
+        if (!c) continue;
         const top = c.top, bottom = c.bottom;
         const la = [c.cap, c.side], pa = [c.capPoint, top];
         const k = c.bed ? 1 : 0;
-        const nb = (dx: number, dz: number) => {
-          const n = this.cell(x + dx, z + dz);
-          return n && this.alive[(z + dz) * W + x + dx] ? n : null;
-        };
+        const nb = (dx: number, dz: number) => this.cell(x + dx, z + dz);
         // 四个方向是否暴露：邻居更矮（或不存在）
         const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]] as const;
         const exposed = dirs.map(([dx, dz]) => { const n = nb(dx, dz); return !n || n.top < top - BEVEL * 0.6; });
@@ -146,7 +129,7 @@ export class ColumnTerrain {
           const sx = i <= 1 ? -1 : 1, sz = j <= 1 ? -1 : 1;
           let n = 0;
           for (const [dx, dz] of [[sx, 0], [0, sz], [sx, sz]]) {
-            const o = this.cell(x + dx!, z + dz!);
+            const o = this.cell(x + dx!, z + dz!, true);
             if (o && o.top > top + 0.2) n += Math.min(1, (o.top - top) / 0.6);
           }
           const edge = i === 0 || i === 3 || j === 0 || j === 3;
@@ -200,34 +183,8 @@ export class ColumnTerrain {
     return mesh;
   }
 
-  bind(view: { readonly pointAlive: ArrayLike<number> }): void {
-    for (const point of this.bases.keys()) this.changed.add(point);
-    this.sync(view);
-  }
-
-  removed(point: number): void {
-    if (this.bases.has(point)) this.changed.add(point);
-  }
-
-  /** 支撑点移除或换局时，只重建自身和相邻的区块。 */
-  sync(view: { readonly pointAlive: ArrayLike<number> }): void {
-    if (!this.changed.size) return;
-    for (const point of this.changed) {
-      const i = this.bases.get(point)!;
-      const alive = view.pointAlive[point] === 1 ? 1 : 0;
-      if (alive === this.alive[i]) continue;
-      this.alive[i] = alive;
-      const x = i % this.width, z = Math.floor(i / this.width);
-      for (const [dx, dz] of [[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1]] as const) {
-        this.chunks.invalidate(x + dx, z + dz);
-      }
-    }
-    this.changed.clear();
-    this.chunks.flush();
-  }
-
-  dispose(): void {
-    this.chunks.dispose();
+  override dispose(): void {
+    super.dispose();
     this.material.dispose();
   }
 }

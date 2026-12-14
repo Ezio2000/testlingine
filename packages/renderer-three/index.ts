@@ -1,10 +1,12 @@
 export { OrbitCamera } from './camera';
-export { RenderStage } from './stage';
+export { RenderStage, ResolutionScale } from './stage';
+export { PointLights } from './lights';
+export { RibbonBatch } from './ribbons';
 export { ParticlePool } from './particles';
 export { interpolate } from './transform';
 export { NOISE } from './glsl';
 export { PointBatch } from './batch';
-export { ChunkMeshes } from './chunks';
+export { ChunkMeshes, GridMeshes } from './chunks';
 export { PointTexture } from './point-texture';
 export { bakeTextures, type BakeOptions, type TextureSet } from './textures';
 export { tileGeometry, scatter, type GridTile } from './grid';
