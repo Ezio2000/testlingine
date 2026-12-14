@@ -6,7 +6,7 @@ import {
 } from 'three';
 import { geometry } from '@ningine/renderer-three';
 import { boulder, trunk, crystals, crown } from '@ningine/presets/geometry';
-import forms from '../content/forms.json';
+import forms from '../../dist/catalog/display/forms.json';
 import kits from '../content/scenery.json';
 
 export type SceneryKits = {

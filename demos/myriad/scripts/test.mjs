@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { compileProject, generateTypes, readProject } from '@ningine/compiler';
+import { compileCatalog } from './content.mjs';
 import { buildHeadless, here } from './engine.mjs';
 
 const sources = readProject(join(here, 'data'));
-const project = compileProject(sources);
+const { project } = compileCatalog();
 assert.equal(readFileSync(join(here, 'src/core/names.generated.ts'), 'utf8'), generateTypes(project));
 const { wasm, module: api } = await buildHeadless('session', {
   stdin: { resolveDir: join(here, 'src'), contents: `

@@ -6,7 +6,7 @@ import { crown as treeCrown } from '@ningine/presets/geometry';
 import type { TextureSet } from '@ningine/renderer-three';
 import { SurfaceMeshes, type SurfaceModel, type AtlasUniforms } from '@ningine/presets/materials';
 import { make, symbols, type Form } from './shapes';
-import assets from '../content/models.json';
+import assets from '../../dist/catalog/display/models.json';
 
 import finish from './shaders/finish.glsl' with { type: 'text' };
 import motion from './shaders/motion.glsl' with { type: 'text' };

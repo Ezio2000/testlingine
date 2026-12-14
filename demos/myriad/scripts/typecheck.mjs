@@ -1,37 +1,18 @@
 // tsc 导入 JSON 时会把字面量和元组拓宽。把同一份内容按原字面量交给源接口检查，
 // 使拼错敌人、章节、配方或配色分量时能定位到具体文件与行，无需再维护一套 schema。
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { here as root } from './engine.mjs';
+import { compileCatalog, content } from './content.mjs';
 
-const root = fileURLToPath(new URL('../', import.meta.url));
 const src = join(root, 'src');
 const dir = mkdtempSync(join(tmpdir(), 'myriad-'));
 try {
-  // 类型能检查字段形状，直接检查跨表引用还能报告出错实体及完整资源路径。
-  const load = name => JSON.parse(readFileSync(join(src, 'content', name + '.json'), 'utf8'));
-  const badges = load('badges'), actors = load('actors').actors, cues = load('cues'), bursts = load('bursts');
-  function requireRef(id, owner, resource, key) {
-    if (!Object.hasOwn(resource, key)) throw new Error(`实体 ${id} / ${owner} 缺少引用 ${String(key)}`);
-  }
-  const tools = load('tools');
-  for (const [id, tool] of Object.entries(tools)) {
-    requireRef(id, 'badge', badges, tool.badge);
-    const badge = badges[tool.badge];
-    if (tool.mode === 'aim') {
-      const guide = badge.guide ?? id;
-      requireRef(id, 'guide', tools, guide);
-      const shape = tools[guide];
-      if (shape.mode !== 'aim' || shape.halfWidth == null || shape.spread == null) throw new Error(`实体 ${id} / guide ${guide} 缺少扇形参数`);
-    }
-    if (badge.place) requireRef(id, `badges.${tool.badge}.place`, bursts, badge.place);
-    if (badge.shot) requireRef(id, `badges.${tool.badge}.shot`, cues, badge.shot);
-  }
-  for (const [id, unit] of Object.entries(load('enemies'))) requireRef(id, 'actor', actors, unit.actor);
+  const { logic, display } = compileCatalog();
   const check = (name, type) => {
-    const json = readFileSync(join(src, 'content', name + '.json'), 'utf8');
+    const json = JSON.stringify(logic[name] ?? display[name] ?? content(name), null, 2);
     const contract = type.replaceAll('~/', src + '/');
     writeFileSync(join(dir, name + '.ts'), `export const data: ${contract} = ${json};`);
   };

@@ -1,9 +1,8 @@
 import type { EntityDefinition } from '@ningine/game';
-import type { ActorId, EnemyKind } from '../catalog';
-import enemies from '../content/enemies.json';
+import type { EnemyKind } from '../catalog';
+import enemies from '../../dist/catalog/logic/enemies.json';
 
 export interface KindInfo extends EntityDefinition {
-  actor: ActorId;
   wings?: string[];
   /** 基础水平速度（米/秒），乘以模拟里 Speed 的生效值 */
   speed: number;

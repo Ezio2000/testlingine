@@ -14,7 +14,7 @@ import weather from '../content/weather.json';
 import type { SoundName } from '../ui/audio';
 import type { Burst } from './fx';
 
-import { Creatures, glow } from './creatures';
+import { actors, Creatures, glow } from './creatures';
 import { DecorView } from './decor';
 import { Fx, P } from './fx';
 import { HeartView, RiftsView } from './heart';
@@ -114,9 +114,10 @@ export class GameView {
   /** 同一提示同时驱动场景与声音，声音在粒子生成后交给宿主。 */
   event(e: GameEvent): SoundName | undefined {
     const fx = this.fx;
-    const id = e.type === 'shot' ? badges[this.source.chapter.badge(e.tool)].shot
+    const id = e.type === 'shot' ? badges[e.tool].shot
+      : 'kind' in e ? actors[e.kind].feedback[e.type] ?? e.type
       : e.type === 'splash' && e.lava ? 'lava' : e.type;
-    const cue = id && cues[id];
+    const cue = id ? cues[id] : undefined;
     if (cue) {
       const at = 'x' in e ? e : this.source.level.heart;
       if (cue.burst && e.type !== 'lightning') fx.scatter(cue.burst, at);
@@ -138,7 +139,7 @@ export class GameView {
         this.stage.flash = Math.max(this.stage.flash, e.big ? 0.6 : 0.25);
         break;
       case 'kill': {
-        const c = glow(this.source.actor(e.kind));
+        const c = glow(e.kind);
         fx.burst(P.Star, e.x, e.y, e.z, 10, 2.5, 0.8, 0.22, c, 0xffffff, true, { drag: 2 });
         fx.burst(P.Smoke, e.x, e.y, e.z, 5, 0.8, 1.4, 0.35, 0x5a5560, 0x8a8890, false, { up: 0.6, alpha: 0.5 });
         const h = this.source.level.heart;
@@ -225,7 +226,7 @@ export class GameView {
   /** 塔开火：炮口、弩弦、喷嘴 */
   private shot(e: Extract<GameEvent, { type: 'shot' }>): void {
     const fx = this.fx;
-    const shot = badges[this.source.chapter.badge(e.tool)].shot;
+    const shot = badges[e.tool].shot;
     const dx = e.tx - e.x, dz = e.tz - e.z, len = Math.hypot(dx, dz) || 1;
     if (shot === 'spark') {
       fx.spawn(P.Spark, e.x, e.y, e.z, (dx / len) * 20, 0, (dz / len) * 20, 0.12, 0.05, 0.02, 0xffffff, 0xffe8c0, 0.7, true, { drag: 0, stretch: 0.25 });

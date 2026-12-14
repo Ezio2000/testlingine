@@ -1,8 +1,8 @@
 // 极简 HUD。布置阶段：装置栏（剩余数量）、撤销、清空、开战；观战阶段：心核、波次、速度、暂停。
 import type { Panel } from '../contracts';
 import discoveries from '../content/discoveries.json';
-import type { BadgeId, Discovery, ToolId } from '../catalog';
-import artwork from '../content/badges.json';
+import type { Discovery, ToolId } from '../catalog';
+import artwork from '../../dist/catalog/display/badges.json';
 import type { Burst } from '../render/fx';
 
 export interface Badge {
@@ -10,7 +10,7 @@ export interface Badge {
   scale?: [number, number, number]; parts?: number;
   guide?: ToolId; width?: number; lift?: number; place?: Burst; shot?: 'spark' | 'flame' | 'flash';
 }
-export const badges = artwork as unknown as Record<BadgeId, Badge>;
+export const badges = artwork as unknown as Record<ToolId, Badge>;
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 export function chapterLabel(index: number): string {
@@ -37,7 +37,7 @@ export class Hud {
     this.toolsEl.innerHTML = '';
     this.buttons.clear();
     spec.tools.forEach((t, i) => {
-      const b = document.createElement('button'), badge = badges[spec.badge(t)];
+      const b = document.createElement('button'), badge = badges[t];
       b.className = 'tool';
       b.setAttribute('aria-label', badge.name);
       b.title = badge.name;

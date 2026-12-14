@@ -1,20 +1,15 @@
 import type { ActionSpec } from '@ningine/presets/behaviors';
-import type badges from './content/badges.json';
-import tools from './content/tools.json';
-import type actors from './content/actors.json';
-import type enemies from './content/enemies.json';
+import tools from '../dist/catalog/logic/tools.json';
+import type enemies from '../dist/catalog/logic/enemies.json';
 import type discoveries from './content/discoveries.json';
 import type chapters from './content/chapters.json';
 
 export type Discovery = keyof typeof discoveries;
 export type ChapterId = keyof typeof chapters;
-export type ActorId = keyof typeof actors.actors;
 export type EnemyKind = keyof typeof enemies;
 export type ToolId = keyof typeof tools;
 
-export type BadgeId = keyof typeof badges;
 export interface ToolInfo extends ActionSpec {
-  badge: BadgeId;
   search?: { order: number; start: number; end: number; offset: number; max: number; grass?: boolean; guardAir?: boolean };
   spring?: string;
   turns?: boolean;

@@ -1,0 +1,44 @@
+{
+  "$schema": "../../../../../packages/compiler/schemas/project.json",
+  "entity": {
+    "order": 3,
+    "extends": "tower",
+    "body": {"prefab": "Mortar", "head": "b_barrel"},
+    "behavior": {"components": ["cluster", "lob"], "cadence": "rule", "projectile": "Shell", "sense": {"height": 9, "offset": 0.6, "minimum": 3, "ground": true}},
+    "gameplay": {"size": 0.68, "search": {"order": 2, "start": 0.55, "end": 0.95, "offset": 3.5, "max": 6.0}},
+    "appearance": {
+      "name": "臼炮",
+      "hint": "朝最密的敌群抛射炮弹，炸断木桥、震开冰面",
+      "tint": "#ff9a6a",
+      "badge": 1.95,
+      "icon": "<svg viewBox=\"0 0 32 32\"><rect x=\"5\" y=\"22\" width=\"22\" height=\"6\" rx=\"2\" fill=\"#8a8078\"/><path d=\"M10 23l3-13h9l1 13z\" fill=\"#4a4c54\"/><rect x=\"11.5\" y=\"7.5\" width=\"12\" height=\"4\" rx=\"1.5\" fill=\"#70727a\"/><circle cx=\"24.5\" cy=\"5\" r=\"3.2\" fill=\"#2a2a30\"/><path d=\"M26.5 2.5l3-2\" stroke=\"#ffb040\" stroke-width=\"2\" stroke-linecap=\"round\"/></svg>"
+    },
+    "feedback": {"shot": "flash"}
+  },
+  "prefabs": {
+    "Mortar": {
+      "fixed": true,
+      "points": {
+        "a_base": {"attributes": {"TriggerRadius": 11, "Cooldown": 2.7, "Avoidance": 7}, "material": "TowerStone", "position": [0, 0.32, 0], "shape": {"kind": "box", "hx": 0.54, "hy": 0.32, "hz": 0.54}},
+        "b_barrel": {"material": "MortarBarrel", "position": [0, 1.02, 0], "shape": {"kind": "box", "hx": 0.38, "hy": 0.38, "hz": 0.38}}
+      },
+      "connections": [["a_base", "b_barrel"]]
+    },
+    "Shell": {"points": {"shell": {"material": "Shell", "position": [0, 0, 0], "shape": {"kind": "sphere", "radius": 0.18}}}}
+  },
+  "materials": {
+    "MortarBarrel": {"traits": {"Construct": {"Health": 120, "Hardness": 7}}, "tags": ["Conductive"]},
+    "Shell": {"attributes": {"Temperature": 400, "Ignition": 100, "Fuel": 1, "BurnRate": 1, "Hardness": 2}, "tags": ["Shell", "Burning", "Consumable", "FireProof"]}
+  },
+  "resources": {
+    "models": {
+      "MortarBarrel": {"form": "mortarBarrel", "layer": "Metal", "metal": 0.75, "tint": "#c88a4a", "texScale": 1.2},
+      "Shell": {"form": "sphere", "args": [2], "layer": "Metal", "metal": 0.6, "tint": "#3a3a42"}
+    },
+    "forms": {
+      "mortarBarrel": [
+        {"shape": "lathe", "profile": [[0, -0.5], [0.42, -0.5], [0.47, -0.32], [0.38, 0.18], [0.42, 0.36], [0.48, 0.5], [0.32, 0.5], [0.29, 0.2], [0, 0.1]], "sides": 18, "rotation": [0.42, 0, 0]}
+      ]
+    }
+  }
+}

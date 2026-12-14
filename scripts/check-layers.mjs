@@ -129,9 +129,11 @@ for (const [layer, imports] of Object.entries(allowed)) {
 // Myriad 的组合入口可以装配两侧。数据契约与适配器单向连接玩法和表现。
 const myriad = join(root, 'demos/myriad/src');
 function side(path) {
+  if (/^\.\.\/dist\/catalog\/logic\//.test(path)) return 'logic';
+  if (/^\.\.\/dist\/catalog\/display\//.test(path)) return 'display';
   if (/^contracts(\.ts)?$/.test(path)) return 'shared';
   if (/^catalog(\.ts)?$/.test(path)) return 'catalog';
-  if (/^(core|game|levels)(\/|$)|^headless(\.ts)?$|^content\/(tools|chapters|enemies|layouts)\.json$/.test(path)) return 'logic';
+  if (/^(core|game|levels)(\/|$)|^headless(\.ts)?$|^content\/(chapters|layouts)\.json$/.test(path)) return 'logic';
   if (/^(render|ui|content)\//.test(path)) return 'display';
   if (/^picture(\.ts)?$/.test(path)) return 'picture';
   if (/^present(\.ts)?$/.test(path)) return 'adapter';
@@ -159,8 +161,8 @@ for (const file of files) {
       const to = local ? side(target)
         : target === '@ningine/presets/behaviors' || /^@ningine\/(core|game|navigation)$/.test(target) ? 'logic'
         : /^(three(\/|$)|@ningine\/(presets\/|renderer-three$|browser\/))/.test(target) ? 'display' : undefined;
-      if (from === 'catalog' && typeOnly && (target === '@ningine/presets/behaviors' || /^content\/(discoveries|actors|badges)\.json$/.test(target))) continue;
-      if (from === 'catalog' && /^content\/(tools|chapters|enemies|layouts)\.json$/.test(target)) continue;
+      if (from === 'catalog' && typeOnly && (target === '@ningine/presets/behaviors' || target === 'content/discoveries.json')) continue;
+      if (from === 'catalog' && /^(content\/chapters|\.\.\/dist\/catalog\/logic\/(tools|enemies))\.json$/.test(target)) continue;
       if (from === 'picture' && typeOnly && target === '@ningine/renderer-three') continue;
       if (!edges[from]?.includes(to) || (['shared', 'picture', 'display'].includes(from) && to === 'catalog' && !typeOnly)) {
         report(line, 'Myriad 依赖越界 ' + specifier);

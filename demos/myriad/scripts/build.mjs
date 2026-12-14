@@ -10,7 +10,8 @@ import { existsSync, watch } from 'node:fs';
 import { copyFile, mkdir, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import * as esbuild from 'esbuild';
-import { compileProject, generateTypes, readProject } from '@ningine/compiler';
+import { generateTypes } from '@ningine/compiler';
+import { compileCatalog } from './content.mjs';
 import { buildEngine, here } from './engine.mjs';
 
 const out = join(here, 'dist');
@@ -18,7 +19,7 @@ const vendor = join(here, 'vendor/node_modules');
 const serve = process.argv.includes('--serve');
 
 async function compileData() {
-  const data = compileProject(readProject(join(here, 'data')));
+  const { project: data } = compileCatalog();
   await mkdir(out, { recursive: true });
   await writeFile(join(out, 'project.json'), JSON.stringify(data));
   await writeFile(join(here, 'src/core/names.generated.ts'), generateTypes(data));

@@ -8,8 +8,8 @@ import {
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { visibleDamage } from '../contracts';
 import type { Picture, StandIn } from '../picture';
-import type { ActorId } from '../catalog';
-import models from '../content/actors.json';
+import type { EnemyKind } from '../catalog';
+import models from '../../dist/catalog/display/actors.json';
 import vertex from './shaders/actor.vert.glsl' with { type: 'text' };
 import fragment from './shaders/actor.frag.glsl' with { type: 'text' };
 import { symbols } from './shapes';
@@ -43,15 +43,18 @@ const toonEyes = (x: number, y: number, z: number, r: number, iris = '#1a120c') 
 type Piece = (geometry.Primitive & { color: string; pair?: boolean; finish?: Finish })
   | { shape: 'eyes'; position: [number, number, number]; radius: number; color: string }
   | { shape: 'wings' } | { shape: 'halo' } | { shape: 'bands' };
-interface ActorModel { glow: string; flap?: number; parts: Piece[]; palette?: Record<string, string> }
-export type Cast = { goblinBody: Piece[]; actors: Record<ActorId, ActorModel> };
-const { actors, goblinBody } = models as unknown as Cast;
-export const glow = (kind: ActorId) => parseInt(actors[kind].glow.slice(1), 16);
+interface ActorModel {
+  glow: string; flap?: number; parts: Piece[]; palette?: Record<string, string>;
+  feedback: Partial<Record<'spawn' | 'kill' | 'devoured', string>>;
+}
+export type Cast = Record<EnemyKind, ActorModel>;
+export const actors = models as unknown as Cast;
+export const glow = (kind: EnemyKind) => parseInt(actors[kind].glow.slice(1), 16);
 
-function model(kind: ActorId): BG {
+function model(kind: EnemyKind): BG {
   const P: BG[] = [];
   const { palette, parts } = actors[kind];
-  for (const p of palette ? [...goblinBody, ...parts] : parts) {
+  for (const p of parts) {
     if (p.shape === 'bands') {
       for (let i = -3; i <= 3; i++) {
         const t = new TorusGeometry(Math.cos(i * 0.36) * 1.0, 0.07, 5, 24);
@@ -92,7 +95,7 @@ function model(kind: ActorId): BG {
 
 
 export class Creatures {
-  private herds = new Map<ActorId, PointBatch>();
+  private herds = new Map<EnemyKind, PointBatch>();
   private material: MeshStandardMaterial;
   private readonly bars: Billboards;
   private m = new Matrix4();
@@ -119,7 +122,7 @@ export class Creatures {
       diffuseColor = vec4(c, vData.y * (0.35 + 0.65 * inside));`);
   }
 
-  private herd(kind: ActorId): PointBatch {
+  private herd(kind: EnemyKind): PointBatch {
     let batch = this.herds.get(kind);
     if (!batch) {
       batch = new PointBatch(this.scene, model(kind), this.material, { attribute: 'aAnim', size: 4, capacity: 64, receiveShadow: false });

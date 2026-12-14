@@ -9,7 +9,7 @@ import type { Picture, StandIn } from './picture';
 
 export function chapter(spec: LevelSpec): Chapter {
   const { id, hint, name, kit, waves } = spec;
-  return { id, hint, name, badge: t => TOOLS[t].badge, tools: TOOL_ORDER.filter(t => (kit[t] ?? 0) > 0), waves: waves.length };
+  return { id, hint, name, tools: TOOL_ORDER.filter(t => (kit[t] ?? 0) > 0), waves: waves.length };
 }
 
 /** 布置阶段：每个裂隙旁边站着从那里出来的几种敌人（数量最多的排在前面） */
@@ -29,7 +29,7 @@ function preview(s: Session): StandIn[] {
       const d = r.air ? 1.2 : 1.9;
       const x = r.x + Math.sin(a) * d, z = r.z + Math.cos(a) * d;
       const y = r.air ? r.y - 0.4 : (s.groundAt(x, z, r.y + 2) ?? r.y - 0.6);
-      out.push({ kind: KINDS[kind].actor, x, y, z, yaw: toward, radius: s.foeRadius(kind), fly: gait(KINDS[kind]) === 'fly', phase: i * 1.7 + k * 2.3 });
+      out.push({ kind, x, y, z, yaw: toward, radius: s.foeRadius(kind), fly: gait(KINDS[kind]) === 'fly', phase: i * 1.7 + k * 2.3 });
     });
   });
   return out;
@@ -69,7 +69,6 @@ export function present(s: Session): Picture {
         ?? defs.initialValue(data.prefab, anchor, 'TriggerRadius')!;
     },
     mode: tool => TOOLS[tool].mode,
-    actor: kind => KINDS[kind].actor,
     guides: TOOL_ORDER.filter(t => TOOLS[t].mode === 'line' || (TOOLS[t].mode === 'aim' && TOOLS[t].halfWidth != null)),
     gustWidth: (tool, distance) => gustWidth(TOOLS[tool], distance),
     routes: () => s.nav.groundRoutes().map(path => path.map(({ x, y, z }) => ({ x: x + 0.5, y, z: z + 0.5 }))),
@@ -95,7 +94,7 @@ export function present(s: Session): Picture {
       for (const f of s.foes.values()) {
         if (!v.pointAlive[f.core]) continue;
         const shape = v.pointShape(f.core);
-        draw(f.info.actor, f.core, f.object, gait(f.info), f.yaw, f.vy, f.phase,
+        draw(f.kind, f.core, f.object, gait(f.info), f.yaw, f.vy, f.phase,
           shape.kind === 'sphere' ? shape.radius : s.foeRadius(f.kind), f.hit, f.hp, f.hpMax);
       }
     },

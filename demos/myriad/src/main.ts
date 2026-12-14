@@ -186,7 +186,7 @@ class App {
         const { placements } = this.preview(action.tool, action.at, action.from);
         if (!placements.length) return this.sound.play('ui');
         s.placeMany(placements);
-        for (const p of placements) this.view.fx.place(p, badges[TOOLS[p.tool].badge].place);
+        for (const p of placements) this.view.fx.place(p, badges[p.tool].place);
       }
       this.history.push(before);
       if (this.history.length > 80) this.history.shift();
@@ -289,7 +289,7 @@ class App {
     LEVELS.forEach((l, i) => {
       const b = document.createElement('button');
       b.className = 'card';
-      const tags = chapter(l).tools.map(t => badges[TOOLS[t].badge].name).join(' · ');
+      const tags = chapter(l).tools.map(t => badges[t].name).join(' · ');
       b.innerHTML = `${emblem(l.id)}<span class="no">${chapterLabel(i)}</span><span class="name">${l.name}</span><span class="tag">${tags}</span>${this.saved.done.includes(l.id) ? '<span class="done">已守住</span>' : ''}`;
       b.addEventListener('click', () => this.startLevel(i));
       cards.append(b);

@@ -1,6 +1,7 @@
 // 检查打包器实际遍历和输出的模块。第三方运行时作为外部依赖，根工作区无需安装 Three.js。
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
+import { compileCatalog } from '../demos/myriad/scripts/content.mjs';
 
 async function check(entry, { physics = false, renderer = false, presets = [] } = {}) {
   const { metafile } = await build({
@@ -8,6 +9,10 @@ async function check(entry, { physics = false, renderer = false, presets = [] } 
     external: ['three', '*.wasm'], define: { DEV: 'false' },
   });
   const inputs = Object.keys(metafile.inputs);
+  for (const file of inputs) {
+    if (/dist\/catalog\/display\//.test(file)) assert.ok(renderer || entry.endsWith('/ui/hud.ts'), entry + ' 引入了实体表现资源');
+    if (/dist\/catalog\/logic\//.test(file)) assert.ok(physics, entry + ' 引入了实体玩法数据');
+  }
   const outputs = Object.values(metafile.outputs);
   const used = outputs.flatMap(o => Object.keys(o.inputs).filter(file => o.inputs[file].bytesInOutput > 0));
   const modules = files => new Set(files.filter(file => file.startsWith('presets/')).map(file => file.split('/')[1]));
@@ -25,6 +30,7 @@ async function check(entry, { physics = false, renderer = false, presets = [] } 
 
 await check('packages/game/index.ts', { physics: true });
 await check('presets/behaviors/index.ts', { physics: true, presets: ['behaviors'] });
+compileCatalog();
 await check('demos/myriad/src/headless.ts', { physics: true, presets: ['behaviors'] });
 await check('packages/renderer-three/index.ts', { renderer: true });
 await check('presets/materials/index.ts', { renderer: true, presets: ['materials'] });

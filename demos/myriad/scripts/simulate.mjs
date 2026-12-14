@@ -5,10 +5,11 @@
 //   其他参数：--minutes 7  --seed 1  --trace
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { compileProject, readProject } from '@ningine/compiler';
+import { compileCatalog } from './content.mjs';
 import { buildHeadless, here } from './engine.mjs';
 
 if (process.argv.includes('--trace')) globalThis.TRACE = true;
+const { project } = compileCatalog(false);
 const { wasm, module: { runHeadless } } = await buildHeadless('headless', {
   entryPoints: [join(here, 'src/headless.ts')], target: 'es2022', logLevel: 'warning', define: { DEV: 'false' },
 });
@@ -19,5 +20,4 @@ const tries = value('--search', 0);
 const seed = value('--seed', 1);
 const levels = args.filter((a, i) => !a.startsWith('--') && !['--minutes', '--search', '--seed'].includes(args[i - 1]));
 const mode = tries > 0 ? 'search' : args.includes('--idle') ? 'idle' : 'solution';
-const project = compileProject(readProject(join(here, 'data')));
 await runHeadless(project, readFileSync(wasm), { levels, mode, tries, minutes, seed, log: s => console.log(s) });

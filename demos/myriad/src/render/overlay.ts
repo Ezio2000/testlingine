@@ -16,7 +16,7 @@ import { models } from './things';
 
 /** 虚影按真实部位定位。塔基和线圈画轮廓，荆棘只画主簇。 */
 function ghostGeometry(source: Picture, tool: ToolId): BufferGeometry {
-  const style = badges[source.chapter.badge(tool)];
+  const style = badges[tool];
   const parts = source.outline(tool).slice(0, style.parts);
   parts.sort((a, b) => a.position[1] - b.position[1]);
   const shapes = parts.map(({ material, position, size, round }) => {
@@ -106,7 +106,7 @@ export class Overlay {
   private aimWedge(mesh: Mesh, p: Placement, lift: number): void {
     mesh.position.set(p.x, p.y + lift, p.z);
     mesh.rotation.y = p.yaw;
-    const { guide = p.tool, width = 1 } = badges[this.source.chapter.badge(p.tool)];
+    const { guide = p.tool, width = 1 } = badges[p.tool];
     mesh.geometry = this.wedges.get(guide)!;
     mesh.scale.set(width, 1, this.source.range(p.tool) / this.source.range(guide));
   }
@@ -138,13 +138,13 @@ export class Overlay {
     if (this.source.mode(tool) === 'aim') {
       this.fan.visible = true;
       this.fanMat.color.set(ok ? '#f0f8ff' : '#ff7a6a');
-      this.aimWedge(this.fan, base, badges[this.source.chapter.badge(tool)].lift ?? 0.08);
+      this.aimWedge(this.fan, base, badges[tool].lift ?? 0.08);
       return;
     }
     const radius = Math.max(0.5, this.source.range(tool));
     for (const ring of [this.ring, this.inner]) {
       ring.visible = true;
-      (ring.material as MeshBasicMaterial).color.set(ok ? badges[this.source.chapter.badge(tool)].tint : '#ff7a6a');
+      (ring.material as MeshBasicMaterial).color.set(ok ? badges[tool].tint : '#ff7a6a');
       ring.position.set(x, y + 0.06, z);
       ring.scale.setScalar(radius);
     }
@@ -165,14 +165,14 @@ export class Overlay {
       g.clearRect(0, 0, 96, 96);
       g.beginPath(); g.arc(48, 48, 43, 0, Math.PI * 2);
       g.fillStyle = 'rgba(18, 16, 24, 0.82)'; g.fill();
-      g.lineWidth = 6; g.strokeStyle = badges[this.source.chapter.badge(tool)].tint; g.stroke();
+      g.lineWidth = 6; g.strokeStyle = badges[tool].tint; g.stroke();
       if (img) g.drawImage(img, 18, 18, 60, 60);
       tex.needsUpdate = true;
     };
     draw();
     const img = new Image();
     img.onload = () => draw(img);
-    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(badges[this.source.chapter.badge(tool)].icon.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" '));
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(badges[tool].icon.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" '));
     this.badges.set(tool, tex);
     return tex;
   }
@@ -186,12 +186,12 @@ export class Overlay {
     for (const p of s.placements) {
       if (this.source.mode(p.tool) === 'line') continue;
       const icon = new Sprite(new SpriteMaterial({ map: this.badge(p.tool), sizeAttenuation: false, depthTest: false, transparent: true }));
-      icon.position.set(p.x, p.y + badges[this.source.chapter.badge(p.tool)].badge, p.z);
+      icon.position.set(p.x, p.y + badges[p.tool].badge, p.z);
       icon.scale.setScalar(0.034);
       icon.renderOrder = 40;
       this.marks.add(icon);
       const aimed = this.source.mode(p.tool) === 'aim';
-      const mat = new MeshBasicMaterial({ color: badges[this.source.chapter.badge(p.tool)].tint, transparent: true, opacity: aimed ? 0.1 : 0.32, depthWrite: false, side: DoubleSide, blending: AdditiveBlending });
+      const mat = new MeshBasicMaterial({ color: badges[p.tool].tint, transparent: true, opacity: aimed ? 0.1 : 0.32, depthWrite: false, side: DoubleSide, blending: AdditiveBlending });
       const m = new Mesh(this.ringGeo, mat);
       if (aimed) {
         this.aimWedge(m, p, 0.07);
@@ -211,7 +211,7 @@ export class Overlay {
       const size = footprint + 0.25;
       if (n >= 128) return;
       const pulse = 1 + Math.sin(time * 2.4 + n * 0.7) * 0.04;
-      this.feet.stamp(x, y + 0.04, z, size * pulse, this.footC.set(badges[this.source.chapter.badge(tool)].tint));
+      this.feet.stamp(x, y + 0.04, z, size * pulse, this.footC.set(badges[tool].tint));
       n++;
     });
     this.feet.finish();
