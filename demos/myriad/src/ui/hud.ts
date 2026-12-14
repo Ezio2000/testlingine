@@ -13,7 +13,7 @@ export interface Badge {
 }
 export const badges = artwork as unknown as Record<BadgeId, Badge>;
 
-const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 export function chapterLabel(index: number): string {
   return `第${'一二三四五六七八九十'[index] ?? index + 1}章`;
 }
@@ -21,8 +21,7 @@ export function chapterLabel(index: number): string {
 export class Hud {
   readonly root = $('hud');
   private toolsEl = $('tools');
-  private badge!: Panel['chapter']['badge'];
-  private buttons = new Map<ToolId, HTMLButtonElement>();
+  private buttons = new Map<ToolId, { button: HTMLButtonElement; badge: Badge }>();
   private wavesEl = $('waves');
   private hpBar = $('hp');
   private hint = $('toolHint');
@@ -35,19 +34,18 @@ export class Hud {
 
   setup(s: Panel, index: number): void {
     const spec = s.chapter;
-    this.badge = spec.badge;
     this.root.classList.remove('hidden');
     this.toolsEl.innerHTML = '';
     this.buttons.clear();
     spec.tools.forEach((t, i) => {
-      const b = document.createElement('button');
+      const b = document.createElement('button'), badge = badges[spec.badge(t)];
       b.className = 'tool';
-      b.setAttribute('aria-label', badges[this.badge(t)].name);
-      b.title = badges[this.badge(t)].name;
-      b.innerHTML = `${badges[this.badge(t)].icon}<span class="key">${(i + 1) % 10}</span><span class="cost"></span>`;
+      b.setAttribute('aria-label', badge.name);
+      b.title = badge.name;
+      b.innerHTML = `${badge.icon}<span class="key">${(i + 1) % 10}</span><span class="cost"></span>`;
       b.addEventListener('click', () => this.onTool(t));
       this.toolsEl.append(b);
-      this.buttons.set(t, b);
+      this.buttons.set(t, { button: b, badge });
     });
     this.wavesEl.innerHTML = '<b></b>'.repeat(spec.waves);
     $('chapterNo').textContent = chapterLabel(index);
@@ -72,9 +70,9 @@ export class Hud {
   hide(): void { this.root.classList.add('hidden'); }
 
   select(tool: ToolId | null): void {
-    for (const [t, b] of this.buttons) b.classList.toggle('sel', t === tool);
-    if (tool) {
-      const info = badges[this.badge(tool)];
+    for (const [t, { button }] of this.buttons) button.classList.toggle('sel', t === tool);
+    const info = tool && this.buttons.get(tool)?.badge;
+    if (info) {
       this.hint.innerHTML = `<b>${info.name}</b>${info.hint}`;
       this.hint.style.opacity = '1';
       this.hintTimer = 5;
@@ -83,7 +81,7 @@ export class Hud {
 
   /** 布置阶段：每种装置还剩几件 */
   counts(s: Panel): void {
-    for (const [t, b] of this.buttons) {
+    for (const [t, { button: b }] of this.buttons) {
       const left = s.remaining(t);
       (b.querySelector('.cost') as HTMLElement).textContent = String(left);
       b.classList.toggle('poor', left <= 0);

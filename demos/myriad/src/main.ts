@@ -3,7 +3,7 @@
 import { fetchBuffer } from '@ningine/browser/assets';
 import { initPhysics, PHYSICS_HZ, RAPIER_WASM_FILE, type CompiledProject } from '@ningine/core';
 import type { Recording } from '@ningine/game';
-import { Vector3 } from 'three';
+import type { Vector3 } from 'three';
 import { Defs } from './core/defs';
 import { TOOLS } from './catalog';
 import { type Placement, snapshotPlan } from './game/placement';
@@ -15,12 +15,12 @@ import { MapControls } from '@ningine/presets/controls';
 import { detectQuality, type Quality, Stage } from '@ningine/presets/lighting';
 import { GameView } from './render/view';
 import { Sound } from './ui/audio';
-import { badges, chapterLabel, Hud } from './ui/hud';
+import { $, badges, chapterLabel, Hud } from './ui/hud';
 import { chapter, present } from './present';
 import { emblem } from './ui/icons';
 
 declare const DEV: boolean;
-const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const params = new URLSearchParams(location.search);
 
 interface Saved { done: string[]; volume: number; quality?: Quality; routes: boolean; layouts: Record<string, Placement[]> }
 const hot = (globalThis as { claude?: { hot?: { snapshot?(f: () => unknown): void; ready?(f: (d: unknown) => void): void; data?: unknown } } }).claude?.hot;
@@ -35,9 +35,9 @@ function loadSaved(): Saved {
 }
 
 class App {
-  private stage: Stage;
-  private sound = new Sound();
-  private hud: Hud;
+  private readonly stage;
+  private readonly sound = new Sound();
+  private readonly hud = new Hud(t => this.selectTool(t));
   private input: MapControls<ToolId>;
   private view!: GameView;
   private levelIndex = 0;
@@ -60,11 +60,10 @@ class App {
     return this.screen === 'game' && this.session.planning ? this.session : undefined;
   }
 
-  constructor(private defs: Defs, quality: Quality, private saved: Saved) {
+  constructor(private defs: Defs, private saved = loadSaved()) {
     const canvas = $<HTMLCanvasElement>('view');
-    this.stage = new Stage(canvas, saved.quality ?? quality);
-    this.stage.adaptive = !new URLSearchParams(location.search).has('fixed');
-    this.hud = new Hud(t => this.selectTool(t));
+    this.stage = new Stage(canvas, saved.quality ?? (params.get('q') as Quality | null) ?? detectQuality());
+    this.stage.adaptive = !params.has('fixed');
     this.input = new MapControls<ToolId>(canvas, {
       camera: () => this.view?.rig,
       target: () => this.session?.planning ? this.session.view : undefined,
@@ -75,8 +74,9 @@ class App {
       changed: tool => this.hud.select(tool),
     });
     this.sound.setVolume(saved.volume);
-    addEventListener('resize', () => this.stage.resize(innerWidth, innerHeight));
-    this.stage.resize(innerWidth, innerHeight);
+    const resize = () => this.stage.resize(innerWidth, innerHeight);
+    addEventListener('resize', resize);
+    resize();
     this.bindUi();
     hot?.snapshot?.(() => this.saved);
   }
@@ -86,24 +86,31 @@ class App {
   }
 
   private bindUi(): void {
-    $('play').addEventListener('click', () => {
-      const next = LEVELS.findIndex(l => !this.saved.done.includes(l.id));
-      this.startLevel(Math.max(0, next));
-    });
-    $('chapters').addEventListener('click', () => { this.sound.start(); this.showSelect(); });
-    $('selectBack').addEventListener('click', () => this.showTitle());
-    $('speed').addEventListener('click', () => this.cycleSpeed());
-    $('pause').addEventListener('click', () => this.setPaused(true));
-    $('go').addEventListener('click', () => this.go());
-    $('undo').addEventListener('click', () => this.edit('undo'));
-    $('clear').addEventListener('click', () => this.edit('clear'));
-    $('menuResume').addEventListener('click', () => this.setPaused(false));
-    $('menuAdjust').addEventListener('click', () => this.adjust());
-    $('menuExit').addEventListener('click', () => { this.setPaused(false); this.showSelect(); });
-    $('endAdjust').addEventListener('click', () => this.adjust());
-    $('endNext').addEventListener('click', () => this.startLevel((this.levelIndex + 1) % LEVELS.length));
-    $('endMenu').addEventListener('click', () => this.showSelect());
-    $('endReplay').addEventListener('click', () => this.startReplay());
+    // 指针和键盘都走控件的命令入口。
+    $('play').onclick = () => this.startLevel(Math.max(0, LEVELS.findIndex(l => !this.saved.done.includes(l.id))));
+    $('chapters').onclick = () => { this.sound.start(); this.showSelect(); };
+    $('selectBack').onclick = () => this.showTitle();
+    $('speed').onclick = () => {
+      const next = this.session.replay ? 3 : 2;
+      this.setSpeed(this.speed === 1 ? next : this.speed === next ? next * 2 : 1);
+    };
+    $('pause').onclick = () => this.setPaused(true);
+    $('menuResume').onclick = () => this.setPaused(false);
+    $('menuAdjust').onclick = $('endAdjust').onclick = () => this.showGame({ planning: true, plan: this.session.placements });
+    $('menuExit').onclick = $('endMenu').onclick = () => this.showSelect();
+    $('endNext').onclick = () => this.startLevel((this.levelIndex + 1) % LEVELS.length);
+    $('endReplay').onclick = () => {
+      if (this.record) this.showGame({ replay: this.record.log, plan: this.record.plan });
+    };
+    $('go').onclick = () => {
+      if (!this.planningSession) return;
+      this.showGame({ plan: this.savePlan(this.session) });
+      this.input.select(null);
+      this.input.hover = null;
+      this.sound.play('wave');
+    };
+    $('undo').onclick = () => this.edit('undo');
+    $('clear').onclick = () => this.edit('clear');
     const vol = $('volume') as HTMLInputElement;
     vol.value = String(this.saved.volume);
     vol.addEventListener('input', () => { this.saved.volume = Number(vol.value); this.sound.setVolume(this.saved.volume); this.save(); });
@@ -119,8 +126,8 @@ class App {
       if (this.session.planning) {
         if (!$('menu').classList.contains('hidden')) { if (k === 'escape') this.setPaused(false); return; }
         if (k === 'escape') { if (this.input.tool) this.input.select(null); else this.setPaused(true); }
-        else if (k === 'z' && !e.altKey) { e.preventDefault(); this.edit('undo'); }
-        else if (k === 'enter') this.go();
+        else if (k === 'z' && !e.altKey) { e.preventDefault(); $('undo').click(); }
+        else if (k === 'enter') $('go').click();
         else if (k === 'r') this.view?.rig.reset();
         else if (/^[0-9]$/.test(k)) {
           const t = this.view.source.chapter.tools[(Number(k) + 9) % 10];
@@ -129,7 +136,7 @@ class App {
         return;
       }
       if (k === 'escape' || k === ' ') { e.preventDefault(); this.setPaused(!this.paused); }
-      else if (k === 'f') this.cycleSpeed();
+      else if (k === 'f') $('speed').click();
       else if (k === 'r') this.view?.rig.reset();
     });
   }
@@ -195,11 +202,6 @@ class App {
     $('speedLabel').textContent = `${speed}×`;
   }
 
-  private cycleSpeed(): void {
-    const next = this.session?.replay ? 3 : 2;
-    this.setSpeed(this.speed === 1 ? next : this.speed === next ? next * 2 : 1);
-  }
-
   private setPaused(p: boolean): void {
     if (this.screen !== 'game') return;
     const { planning } = this.session;
@@ -236,7 +238,7 @@ class App {
       throw error;
     }
     old?.destroy();
-    this.replayVerified = this.paused = false;
+    this.replayVerified = false;
     this.slowmo = 0;
     this.recentBooms.length = 0;
   }
@@ -265,6 +267,7 @@ class App {
 
   private screenFor(screen: App['screen']): void {
     this.screen = screen;
+    this.paused = false;
     this.input.enabled = screen === 'game';
     for (const id of ['select', 'title', 'end', 'menu']) $(id).classList.toggle('hidden', id !== screen);
     if (screen !== 'game') this.hud.hide();
@@ -296,8 +299,8 @@ class App {
   /** 进入一章：布置阶段，读回上次的布置 */
   startLevel(index: number): void {
     this.sound.start();
-    const spec = LEVELS[index]!;
-    const plan = (this.saved.layouts[spec.id] ?? []).filter(p => (spec.kit[p.tool] ?? 0) > 0);
+    const spec = chapter(LEVELS[index]!);
+    const plan = (this.saved.layouts[spec.id] ?? []).filter(p => spec.tools.includes(p.tool));
     this.history = [];
     this.showGame({ planning: true, plan }, index);
   }
@@ -313,22 +316,6 @@ class App {
     this.applyRouteAlpha();
     if (index !== undefined || source.replay) this.hud.setup(source, this.levelIndex);
     else this.hud.setMode(source);
-  }
-
-  private go(): void {
-    if (!this.planningSession) return;
-    this.showGame({ plan: this.savePlan(this.session) });
-    this.input.select(null);
-    this.input.hover = null;
-    this.sound.play('wave');
-  }
-
-  private adjust(): void {
-    this.showGame({ planning: true, plan: this.session.placements });
-  }
-
-  private startReplay(): void {
-    if (this.record) this.showGame({ replay: this.record.log, plan: this.record.plan });
   }
 
   private finish(won: boolean): void {
@@ -413,13 +400,10 @@ async function boot(): Promise<void> {
     bar.parentElement?.remove();
     return;
   }
-  const params = new URLSearchParams(location.search);
-  const saved = loadSaved();
-  const quality = (params.get('q') as Quality | null) ?? detectQuality();
   text.textContent = '正在生成贴图';
   bar.style.width = '92%';
   await new Promise(r => setTimeout(r, 30));
-  const app = new App(defs, quality, saved);
+  const app = new App(defs);
   const level = params.get('level');
   if (level !== null) app.startLevel(Number(level)); else app.showTitle();
   // 调试与自动化测试入口
