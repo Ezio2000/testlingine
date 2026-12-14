@@ -222,14 +222,19 @@ class App {
 
   // ---------------------------------------------------------------- 阶段切换
 
+  private setSpeed(speed: number): void {
+    this.speed = speed;
+    $('speedLabel').textContent = `${speed}×`;
+  }
+
   private cycleSpeed(): void {
-    this.speed = this.mode === 'replay' ? (this.speed === 1 ? 3 : this.speed === 3 ? 6 : 1) : (this.speed === 1 ? 2 : this.speed === 2 ? 4 : 1);
-    $('speedLabel').textContent = `${this.speed}×`;
+    const next = this.mode === 'replay' ? 3 : 2;
+    this.setSpeed(this.speed === 1 ? next : this.speed === next ? next * 2 : 1);
   }
 
   private setPaused(p: boolean): void {
     if (this.mode !== 'plan' && this.mode !== 'watch' && this.mode !== 'replay') return;
-    this.paused = p && this.mode !== 'plan' ? true : false;
+    this.paused = p && this.mode !== 'plan';
     $('menu').classList.toggle('hidden', !p);
     $('menuAdjust').classList.toggle('hidden', this.mode === 'plan');
   }
@@ -361,8 +366,7 @@ class App {
   private enterPlanMode(): void {
     this.mode = 'plan';
     this.paused = false;
-    this.speed = 1;
-    $('speedLabel').textContent = '1×';
+    this.setSpeed(1);
     this.input.enabled = true;
     this.input.planning = true;
     this.view!.overlay.showMarks = true;
@@ -386,8 +390,7 @@ class App {
     this.stage.tilt = 0.5;
     this.applyRouteAlpha();
     this.hud.setMode('watch');
-    this.speed = 1;
-    $('speedLabel').textContent = '1×';
+    this.setSpeed(1);
     this.endShown = false;
     this.sound.play('wave');
   }
@@ -413,8 +416,7 @@ class App {
     this.stage.tilt = 0.5;
     this.input.enabled = true;
     this.input.planning = false;
-    this.speed = 3;
-    $('speedLabel').textContent = '3×';
+    this.setSpeed(3);
     this.endShown = false;
     this.hud.setup(this.level.spec, this.levelIndex, 'replay');
   }

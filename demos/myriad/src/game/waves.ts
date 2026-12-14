@@ -12,30 +12,32 @@ export class Waves {
   get empty() { return this.pending.length === 0; }
 
   update(tick: number, t: number): void {
-    if (this.session.waveIndex < this.session.waves - 1 && this.pending.length === 0 && t >= this.session.nextWaveAt) this.startWave();
+    if (this.session.betweenWaves && t >= this.session.nextWaveAt) this.startWave();
     while (this.pending.length && this.pending[0]!.at <= tick) this.spawnFoe(this.pending.shift()!);
   }
 
   startWave(): void {
     if (this.session.waveIndex >= this.session.waves - 1) return;
     this.session.waveIndex++;
-    const wave = this.session.level.spec.waves[this.session.waveIndex]!;
+    const { spec, rifts } = this.session.level;
+    const wave = spec.waves[this.session.waveIndex]!;
+    const indices = rifts.map((_, i) => i);
     const now = this.session.tick;
     let cursor = 0;
-    const swarm = this.session.level.spec.swarm ?? 1;
+    const swarm = spec.swarm ?? 1;
     for (const g of wave.groups) {
       const air = KINDS[g.kind].gait === 'fly';
-      const rifts = this.session.level.rifts.map((r, i) => ({ r, i })).filter(({ r }) => r.air === air);
-      const pool = rifts.length ? rifts : this.session.level.rifts.map((r, i) => ({ r, i }));
+      const matching = indices.filter(i => rifts[i]!.air === air);
+      const pool = matching.length ? matching : indices;
       const count = Math.max(1, Math.round(g.count * swarm)), every = g.every / Math.sqrt(swarm);
       for (let k = 0; k < count; k++) {
-        const rift = g.rift ?? pool[(cursor++) % pool.length]!.i;
+        const rift = g.rift ?? pool[cursor++ % pool.length]!;
         this.pending.push({ at: now + Math.round(((g.delay ?? 0) + k * every) * PHYSICS_HZ), kind: g.kind, rift });
       }
     }
     this.pending.sort((a, b) => a.at - b.at);
-    const last = this.pending.length ? this.pending[this.pending.length - 1]!.at : now;
-    this.session.nextWaveAt = last * PHYSICS_DT + this.session.level.spec.pause;
+    const last = this.pending.at(-1)?.at ?? now;
+    this.session.nextWaveAt = last * PHYSICS_DT + spec.pause;
     this.session.emit({ type: 'wave', index: this.session.waveIndex, total: this.session.waves });
   }
 

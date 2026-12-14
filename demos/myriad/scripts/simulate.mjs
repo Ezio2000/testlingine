@@ -4,25 +4,14 @@
 //   node demos/myriad/scripts/simulate.mjs [关卡id...] --search 12  搜索一份能赢的布置
 //   其他参数：--minutes 7  --seed 1  --trace
 import { readFileSync } from 'node:fs';
-import { mkdir } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-import * as esbuild from 'esbuild';
+import { join } from 'node:path';
 import { compileProject, readProject } from '@ningine/compiler';
-import { buildEngine } from './engine.mjs';
+import { buildHeadless, here } from './engine.mjs';
 
-const here = join(dirname(fileURLToPath(import.meta.url)), '..');
-const out = join(here, 'dist/test/headless.mjs');
-await mkdir(dirname(out), { recursive: true });
-const { alias, wasm } = await buildEngine();
-await esbuild.build({
-  entryPoints: [join(here, 'src/headless.ts')], bundle: true, format: 'esm', platform: 'neutral',
-  mainFields: ['module', 'main'], target: 'es2022', outfile: out, logLevel: 'warning',
-  nodePaths: [join(here, 'vendor/node_modules')], define: { DEV: 'false' },
-  alias,
-});
 if (process.argv.includes('--trace')) globalThis.TRACE = true;
-const { runHeadless } = await import(pathToFileURL(out).href);
+const { wasm, module: { runHeadless } } = await buildHeadless('headless', {
+  entryPoints: [join(here, 'src/headless.ts')], target: 'es2022', logLevel: 'warning', define: { DEV: 'false' },
+});
 const args = process.argv.slice(2);
 const value = (flag, d) => (args.includes(flag) ? Number(args[args.indexOf(flag) + 1]) : d);
 const minutes = value('--minutes', 7);

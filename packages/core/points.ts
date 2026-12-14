@@ -80,13 +80,9 @@ function grown<T extends Int32Array | Uint32Array | Uint8Array | Float32Array>(o
 
 function grow(store: PointStore): void {
   const capacity = store.object.length * 2;
-  store.localX = grown(store.localX, capacity);
-  store.localY = grown(store.localY, capacity);
-  store.localZ = grown(store.localZ, capacity);
-  store.localQx = grown(store.localQx, capacity);
-  store.localQy = grown(store.localQy, capacity);
-  store.localQz = grown(store.localQz, capacity);
-  store.localQw = grown(store.localQw, capacity);
+  for (const key of ['localX', 'localY', 'localZ', 'localQx', 'localQy', 'localQz', 'localQw'] as const) {
+    store[key] = grown(store[key], capacity);
+  }
   store.object = grown(store.object, capacity);
   store.alive = grown(store.alive, capacity);
   store.material = grown(store.material, capacity);

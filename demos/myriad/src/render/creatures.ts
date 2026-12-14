@@ -155,6 +155,20 @@ class Herd {
     this.mesh.count = 0;
     scene.add(this.mesh);
   }
+
+  add(matrix: Matrix4, point: number, stretch: number, phase: number, kind: EnemyKind): void {
+    const i = this.count++;
+    this.mesh.setMatrixAt(i, matrix);
+    this.pts.setX(i, point);
+    this.anim.setXYZW(i, stretch, phase, kind === 'bat' ? 16 : 7, 0);
+  }
+
+  finish(): void {
+    this.mesh.count = this.count;
+    this.mesh.instanceMatrix.needsUpdate = true;
+    this.pts.needsUpdate = true;
+    this.anim.needsUpdate = true;
+  }
 }
 
 export class Creatures {
@@ -272,7 +286,7 @@ export class Creatures {
     for (const foe of session.foes.values()) {
       if (!view.pointAlive[foe.core]) continue;
       const h = this.herd(foe.kind);
-      if (h.count >= 64) continue;
+      if (h.count >= h.pts.count) continue;
       const roll = foe.info.gait === 'roll';
       interpolate(session, foe.object, this.v, roll ? this.q : undefined);
       if (!roll) this.q.setFromAxisAngle(this.up, foe.yaw);
@@ -283,13 +297,9 @@ export class Creatures {
       if (liquid && liquid.kind === 'deep' && !foe.info.altitude) this.v.y -= radius * 0.55;
       this.s.set(radius, radius, radius);
       this.m.compose(this.v, this.q, this.s);
-      const i = h.count++;
-      this.m.toArray(h.mesh.instanceMatrix.array, i * 16);
-      (h.pts.array as Float32Array)[i] = foe.core;
       const vy = foe.vy;
       const sq = foe.info.gait === 'hop' ? Math.min(1.28, Math.max(0.74, 1 + vy * 0.07 + Math.sin(time * 7 + foe.phase) * 0.03)) : 1;
-      const an = h.anim.array as Float32Array;
-      an[i * 4] = sq; an[i * 4 + 1] = (foe.phase % 12) / 12; an[i * 4 + 2] = foe.kind === 'bat' ? 16 : 7; an[i * 4 + 3] = 0;
+      h.add(this.m, foe.core, sq, (foe.phase % 12) / 12, foe.kind);
       // 受击闪光
       if (foe.hit === session.tick || foe.hit === session.tick - 1) hit.set(foe.core, 0.25);
       // 血条：受伤后显示几秒
@@ -307,12 +317,7 @@ export class Creatures {
         bars++;
       }
     }
-    for (const h of this.herds.values()) {
-      h.mesh.count = h.count;
-      h.mesh.instanceMatrix.needsUpdate = true;
-      h.pts.needsUpdate = true;
-      h.anim.needsUpdate = true;
-    }
+    for (const h of this.herds.values()) h.finish();
     this.bars.count = bars;
     this.bars.instanceMatrix.needsUpdate = true;
     this.barData.needsUpdate = true;
@@ -326,7 +331,7 @@ export class Creatures {
     for (const h of this.herds.values()) h.count = 0;
     for (const c of list) {
       const h = this.herd(c.kind);
-      if (h.count >= 64) continue;
+      if (h.count >= h.pts.count) continue;
       const info = KINDS[c.kind];
       const r = session.foeRadius(c.kind);
       const fly = info.gait === 'fly';
@@ -335,18 +340,10 @@ export class Creatures {
       this.q.setFromAxisAngle(this.up, c.yaw + Math.sin(time * 0.7 + c.phase) * 0.25);
       this.s.set(r, r, r);
       this.m.compose(this.v, this.q, this.s);
-      const i = h.count++;
-      this.m.toArray(h.mesh.instanceMatrix.array, i * 16);
-      (h.pts.array as Float32Array)[i] = neutral;
-      const an = h.anim.array as Float32Array;
-      an[i * 4] = fly ? 1 : 1 + Math.sin(time * 4 + c.phase) * 0.06; an[i * 4 + 1] = (c.phase % 6.28) / 6.28; an[i * 4 + 2] = c.kind === 'bat' ? 16 : 7; an[i * 4 + 3] = 0;
+      const stretch = fly ? 1 : 1 + Math.sin(time * 4 + c.phase) * 0.06;
+      h.add(this.m, neutral, stretch, (c.phase % 6.28) / 6.28, c.kind);
     }
-    for (const h of this.herds.values()) {
-      h.mesh.count = h.count;
-      h.mesh.instanceMatrix.needsUpdate = true;
-      h.pts.needsUpdate = true;
-      h.anim.needsUpdate = true;
-    }
+    for (const h of this.herds.values()) h.finish();
     this.bars.count = 0;
   }
 

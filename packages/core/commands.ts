@@ -50,12 +50,6 @@ export interface SetAttributeCommand {
 
 export type Command = SetAttributeCommand | ImpulseCommand | SpawnCommand | RemoveCommand;
 
-export type CommandQueue = Command[];
-
-export function createCommandQueue(): CommandQueue {
-  return [];
-}
-
 /** 日志里的一条：在第 tick 个物理步开头（已经走完 tick 步之后）执行了 command。 */
 export interface LoggedCommand {
   readonly tick: number;

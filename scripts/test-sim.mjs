@@ -3,18 +3,10 @@
 //
 //   node scripts/build.mjs --test && node scripts/test-sim.mjs
 
-import { readFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { runSimTests } from '../dist/test/simTest.mjs';
+import { instantiate } from './test-wasm.mjs';
 
-const testDir = join(dirname(fileURLToPath(import.meta.url)), '../dist/test');
-
-const { runSimTests } = await import(pathToFileURL(join(testDir, 'simTest.mjs')).href);
-const results = await runSimTests(async (imports) => {
-  const bytes = await readFile(join(testDir, 'rapier_wasm3d_bg.wasm'));
-  const { instance } = await WebAssembly.instantiate(bytes, imports);
-  return instance.exports;
-});
+const results = await runSimTests(instantiate);
 
 for (const result of results) {
   console.log(`${result.ok ? '  ok  ' : 'FAIL  '}${result.name}`);

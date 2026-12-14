@@ -1,19 +1,14 @@
 // 无头回归检查，使用正式构建的核心、JSONC 和 three，无需 WebGL 上下文。
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { fileURLToPath, pathToFileURL } from 'node:url';
 import { join } from 'node:path';
-import { build } from 'esbuild';
 import { compileProject, generateTypes, readProject } from '@ningine/compiler';
-import { buildEngine } from './engine.mjs';
+import { buildHeadless, here } from './engine.mjs';
 
-const here = fileURLToPath(new URL('../', import.meta.url));
 const sources = readProject(join(here, 'data'));
 const project = compileProject(sources);
 assert.equal(readFileSync(join(here, 'src/core/names.generated.ts'), 'utf8'), generateTypes(project));
-const { alias, wasm } = await buildEngine();
-const outfile = join(here, 'dist/test/session.mjs');
-await build({
+const { wasm, module: api } = await buildHeadless('session', {
   stdin: { resolveDir: join(here, 'src'), contents: `
     export { Scene } from 'three';
     export { StateTexture } from './render/state';
@@ -25,13 +20,11 @@ await build({
     export { Session } from './game/session';
     export { buildLevel, LEVELS } from './levels';
   ` },
-  nodePaths: [join(here, 'vendor/node_modules')], mainFields: ['module', 'main'],
-  bundle: true, format: 'esm', platform: 'neutral', outfile, alias,
 });
 const {
   Scene, StateTexture, Terrain, Overlay, TOOL_ORDER, initPhysics, PHYSICS_STEPS_PER_RULE_STEP: ruleStep,
   Defs, Session, buildLevel, LEVELS,
-} = await import(pathToFileURL(outfile).href);
+} = api;
 await initPhysics(async imports => (await WebAssembly.instantiate(readFileSync(wasm), imports)).instance.exports);
 const defs = new Defs(project);
 const level = buildLevel(defs, LEVELS[0]);

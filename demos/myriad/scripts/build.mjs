@@ -8,13 +8,11 @@
 
 import { existsSync, watch } from 'node:fs';
 import { copyFile, mkdir, writeFile } from 'node:fs/promises';
-import { basename, dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { basename, join } from 'node:path';
 import * as esbuild from 'esbuild';
 import { compileProject, generateTypes, readProject } from '@ningine/compiler';
-import { buildEngine } from './engine.mjs';
+import { buildEngine, here } from './engine.mjs';
 
-const here = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(here, 'dist');
 const vendor = join(here, 'vendor/node_modules');
 const serve = process.argv.includes('--serve');

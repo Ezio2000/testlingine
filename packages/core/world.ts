@@ -20,8 +20,7 @@ import type { ObjectDesc, SceneData, ShapeDesc } from './sceneTypes';
 import type { ActiveList } from './active';
 import { activate, createActiveList, deactivate, hashActive, isActive, normalize } from './active';
 import { registerObject, removePoints } from './breakup';
-import type { Command, CommandLog, CommandQueue } from './commands';
-import { createCommandQueue } from './commands';
+import type { Command, CommandLog } from './commands';
 import type { ConnectionStore } from './connections';
 import { addConnection, createConnectionStore, hashConnections } from './connections';
 import { PHYSICS_STEPS_PER_RULE_STEP, RULE_DT } from './constants';
@@ -85,7 +84,7 @@ export interface Sim {
   events: EventList;
   rules: Rule[];
   /** 还没执行的输入命令 */
-  commands: CommandQueue;
+  commands: Command[];
   /** 执行过的输入命令（带步数）和回放所需的初始场景信息、Rapier 版本 */
   commandLog: CommandLog;
   ruleContext: RuleContext;
@@ -130,7 +129,7 @@ export function createSim(definitions: Definitions, options: SimOptions = {}): S
     active: createActiveList(),
     events: createEventList(),
     rules: [],
-    commands: createCommandQueue(),
+    commands: [],
     commandLog: { scene: '', sceneHash: '', contentHash: hashToHex(fingerprint), rapier: physicsVersion(), commands: [] },
     ruleContext: undefined as unknown as RuleContext,
     spatial: createSpatialIndex(options.spatialCellSize ?? DEFAULT_SPATIAL_CELL_SIZE),
@@ -427,14 +426,10 @@ function createRuleContext(sim: Sim): RuleContext {
   const alive = (point: number) => sim.points.alive[point] === 1;
 
   return {
-    get tick() {
-      return sim.tick;
-    },
+    get tick() { return sim.tick; },
     dt: RULE_DT,
 
-    get activeCount() {
-      return sim.active.count;
-    },
+    get activeCount() { return sim.active.count; },
     activeAt(index) {
       return sim.active.ids[index]!;
     },
@@ -519,7 +514,7 @@ export interface ReadonlyNumbers {
 }
 
 /** view 能看到的 sim：只有读取和只读查询，没有任何修改入口。 */
-export interface SimView {
+export interface SimView extends Pick<RuleContext, 'nearby' | 'hasAttribute' | 'baseAttribute' | 'attribute' | 'hasTag'> {
   readonly tick: number;
   /** 出现过的物体总数（含已移除的）。物体编号是 0..objectCount-1。 */
   readonly objectCount: number;
@@ -532,8 +527,6 @@ export interface SimView {
   objectVelocity(object: number, out: { [index: number]: number }): void;
   objectAngularVelocity(object: number, out: { [index: number]: number }): void;
   objectCenterOfMass(object: number, out: { [index: number]: number }): void;
-  /** 半径内其他存活点，按编号升序，返回写入数量。 */
-  nearby(point: number, radius: number, out: Int32Array): number;
   /** 每个物体 TRANSFORM_STRIDE 个数：位置 xyz + 旋转四元数 xyzw */
   readonly transforms: ReadonlyNumbers;
   /** 物体现在的点，按点编号升序。已移除的物体返回空数组。 */
@@ -550,10 +543,6 @@ export interface SimView {
   /** 点在所属物体局部坐标系里的位置和朝向，写进 out[0..6]（xyz + 四元数 xyzw）。创建后不变。 */
   pointLocalTransform(point: number, out: { [index: number]: number }): void;
   readonly pointMaterial: ReadonlyNumbers;
-  hasAttribute(point: number, id: number): boolean;
-  baseAttribute(point: number, id: number): number | null;
-  attribute(point: number, id: number): number | null;
-  hasTag(point: number, id: number): boolean;
   /** 点的世界坐标（形状中心），写进 out[0..2] */
   pointPosition(point: number, out: { [index: number]: number }): void;
 
@@ -570,15 +559,9 @@ export interface SimView {
 
 export function viewOf(sim: Sim): SimView {
   return {
-    get tick() {
-      return sim.tick;
-    },
-    get objectCount() {
-      return sim.objectCount;
-    },
-    get liveObjectCount() {
-      return sim.liveObjectCount;
-    },
+    get tick() { return sim.tick; },
+    get objectCount() { return sim.objectCount; },
+    get liveObjectCount() { return sim.liveObjectCount; },
     objectAlive(object) {
       return sim.objectAlive[object] === 1;
     },
@@ -588,25 +571,15 @@ export function viewOf(sim: Sim): SimView {
     objectAngularVelocity(object, out) { sim.physics.vector(object, 'angvel', out); },
     objectCenterOfMass(object, out) { sim.physics.vector(object, 'worldCom', out); },
     nearby: sim.ruleContext.nearby,
-    get transforms() {
-      return sim.transforms;
-    },
+    get transforms() { return sim.transforms; },
     objectPoints(object) {
       return sim.objectPoints[object] ?? [];
     },
 
-    get pointCount() {
-      return sim.points.count;
-    },
-    get activePointCount() {
-      return sim.active.count;
-    },
-    get pointAlive() {
-      return sim.points.alive;
-    },
-    get pointObject() {
-      return sim.points.object;
-    },
+    get pointCount() { return sim.points.count; },
+    get activePointCount() { return sim.active.count; },
+    get pointAlive() { return sim.points.alive; },
+    get pointObject() { return sim.points.object; },
     pointShape(point) {
       return sim.points.shape[point]!;
     },
@@ -620,23 +593,15 @@ export function viewOf(sim: Sim): SimView {
       out[5] = points.localQz[point]!;
       out[6] = points.localQw[point]!;
     },
-    get pointMaterial() {
-      return sim.points.material;
-    },
+    get pointMaterial() { return sim.points.material; },
     hasAttribute: sim.ruleContext.hasAttribute,
     baseAttribute: sim.ruleContext.baseAttribute,
     attribute: sim.ruleContext.attribute,
     hasTag: sim.ruleContext.hasTag,
-    pointPosition(point, out) {
-      pointWorldPosition(sim, point, out);
-    },
+    pointPosition: sim.ruleContext.position,
 
-    get events() {
-      return sim.events;
-    },
+    get events() { return sim.events; },
 
-    raycast(ox, oy, oz, dx, dy, dz, maxDistance, out) {
-      return sim.physics.castRay(ox, oy, oz, dx, dy, dz, maxDistance, out);
-    },
+    raycast: sim.physics.castRay,
   };
 }
