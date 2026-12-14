@@ -7,7 +7,8 @@
 // 产物：index.html、game.js、project.json（编译后的模拟数据）、rapier_wasm3d_bg.wasm
 
 import { existsSync, watch } from 'node:fs';
-import { copyFile, mkdir, writeFile } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
+import { copyFile, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import * as esbuild from 'esbuild';
 import { generateTypes } from '@ningine/compiler';
@@ -17,14 +18,22 @@ import { buildEngine, here } from './engine.mjs';
 const out = join(here, 'dist');
 const vendor = join(here, 'vendor/node_modules');
 const serve = process.argv.includes('--serve');
+const { alias, wasm } = await buildEngine();
 
 async function compileData() {
-  const { project: data } = compileCatalog();
-  await mkdir(out, { recursive: true });
+  const { project: data, logic } = compileCatalog();
+  // 直接用游戏的注册表检查行为依赖，不初始化 WASM 或图形环境。
+  const core = pathToFileURL(alias['@ningine/core']).href;
+  const { outputFiles } = await esbuild.build({
+    entryPoints: [join(here, 'src/core/defs.ts')], alias: { '@ningine/core': core },
+    external: [core], bundle: true, write: false, format: 'esm',
+  });
+  const { Defs } = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'));
+  try { new Defs(data); } catch (error) { throw new Error(error.message); }
   await writeFile(join(out, 'project.json'), JSON.stringify(data));
   await writeFile(join(here, 'src/core/names.generated.ts'), generateTypes(data));
   const d = data.definitions;
-  console.log(`数据 ✓ ${d.attributes.length} 属性 · ${d.tags.length} 标签 · ${d.materials.length} 材料 · ${d.modifiers.length} 规律 · ${Object.keys(data.prefabs).length} 预制体`);
+  console.log(`数据 ✓ ${Object.keys(logic.tools).length} 装置 · ${Object.keys(logic.enemies).length} 敌人 · ${d.attributes.length} 属性 · ${d.tags.length} 标签 · ${d.materials.length} 材料 · ${d.modifiers.length} 规律 · ${Object.keys(data.prefabs).length} 预制体`);
 }
 
 await compileData();
@@ -33,7 +42,6 @@ if (!existsSync(join(vendor, 'three'))) {
   console.error('缺少 three：请先运行 npm ci --prefix demos/myriad/vendor');
   process.exit(1);
 }
-const { alias, wasm } = await buildEngine();
 const options = {
   entryPoints: { game: join(here, 'src/main.ts') },
   bundle: true,

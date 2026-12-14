@@ -23,8 +23,15 @@ export function catalog(compiled, display = true) {
     (kind === 'tool' ? tools : enemies)[id] = logic;
   }
   const logic = { tools, enemies };
+  for (const [id, chapter] of Object.entries(content('chapters'))) {
+    for (const key of Object.keys(chapter.kit)) requireRef(id, 'kit', tools, key);
+    for (const wave of chapter.waves) for (const { kind } of wave) requireRef(id, 'waves', enemies, kind);
+  }
   if (!display) return { logic };
-  const { models, forms, parts } = resources;
+  const { models = {}, forms = {}, parts = {} } = resources;
+  for (const group of Object.keys(resources)) {
+    if (!['models', 'forms', 'parts'].includes(group)) throw new Error('未知资源组 ' + group);
+  }
   const cues = content('cues'), bursts = content('bursts'), sounds = content('sounds');
   const badges = Object.create(null), actors = Object.create(null);
   for (const item of entities) {
@@ -48,8 +55,10 @@ export function catalog(compiled, display = true) {
     if (kind === 'enemy') {
       const { base, parts: own = [], ...style } = appearance;
       const body = base ? requireRef(id, 'appearance.base', parts, base) : [];
+      if (!style.glow || !(own.length || body.length)) throw new Error(`实体 ${id} / 缺少角色颜色或部件`);
       actors[id] = { ...style, parts: [...body, ...own], feedback };
     } else {
+      if (!appearance.name || !appearance.icon) throw new Error(`实体 ${id} / 缺少名称或图标`);
       badges[id] = { ...appearance, ...feedback };
       if (tools[id].mode === 'aim') {
         const guide = appearance.guide ?? id;
