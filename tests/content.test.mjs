@@ -503,3 +503,63 @@ test('被覆盖、未改变、缺失、同批移除的写入不发事件，移�
     assert.equal(v.events[1].kind, POINT_REMOVED);
   }, { observeModifiers: [...options.observeModifiers, 'E'] });
 });
+
+test('确定性：14 种 JSONC 触发器按边沿计数，休眠、拆分、重复生成和回放', () => {
+  const data = JSON.parse(JSON.stringify(compileProject(readProject('examples/triggers'))));
+  run(data, 'Test', (sim, view) => {
+    const hashes = [];
+    function advance(tick) {
+      while (sim.tick < tick) {
+        stepSim(sim);
+        hashes.push(hashState(sim));
+      }
+    }
+    function check(point, expected) {
+      for (const [type, n] of Object.entries(expected)) {
+        const id = data.definitions.attributes.findIndex(a => a.name === 'On' + type);
+        assert.equal(view.attribute(point, id), n, 'tick ' + sim.tick + ' point ' + point + ' On' + type);
+      }
+    }
+    advance(6);
+    check(0, { Tick: 1, Spawn: 1, Timer: 0, CollisionEnter: 1, CollisionExit: 0, EnterRadius: 1, ExitRadius: 0 });
+    check(1, { Tick: 0, CollisionEnter: 0, EnterRadius: 0 });
+    check(4, { Split: 0, Remove: 0, TagAdded: 0 });
+    advance(12);
+    check(0, { Tick: 2, Spawn: 1, Timer: 1, TagAdded: 0, AttributeChanged: 0, AttributeCrossed: 0,
+      ModifierApplied: 0, CollisionEnter: 1, EnterRadius: 1 });
+    assert.equal(view.events.some(e => e.kind === MODIFIER_APPLIED), false);
+    enqueueCommand(sim, { type: 'remove', object: 1 });
+    advance(18);
+    check(0, { Timer: 1, TagAdded: 1, TagRemoved: 0, AttributeChanged: 1, AttributeCrossed: 1,
+      ModifierApplied: 1, CollisionExit: 1, ExitRadius: 1 });
+    check(2, { Remove: 1, Split: 0 });
+    check(4, { Remove: 1, Split: 1, Spawn: 1 });
+    advance(24);
+    check(0, { Tick: 2, TagRemoved: 1, AttributeChanged: 2, AttributeCrossed: 1, ModifierApplied: 1 });
+    enqueueCommand(sim, { type: 'spawn', desc: { ...data.prefabs.Ball, position: [0,0.098,0] } });
+    enqueueCommand(sim, { type: 'spawn', desc: { ...data.prefabs.Bridge, position: [2,2,0] } });
+    advance(36);
+    check(0, { CollisionEnter: 2, CollisionExit: 1, EnterRadius: 2, ExitRadius: 1, Timer: 2 });
+    check(5, { Spawn: 1, Timer: 0 });
+    enqueueCommand(sim, { type: 'impulse', object: view.pointObject[5], ix: 0, iy: 0.002, iz: 0, px: 0, py: 0.1, pz: 0 });
+    advance(48);
+    check(0, { Spawn: 1, Tick: 2, Timer: 2, TagAdded: 2, TagRemoved: 2, AttributeChanged: 4, AttributeCrossed: 2,
+      ModifierApplied: 2, CollisionEnter: 2, CollisionExit: 2, EnterRadius: 2, ExitRadius: 2 });
+    check(4, { Remove: 1, Split: 1 });
+    check(8, { Remove: 1, Split: 1, Spawn: 1 });
+    const log = JSON.parse(JSON.stringify(sim.commandLog));
+    for (let i = 0; i < 100; i++) run(data, 'Test', copy => {
+      replay(copy, log, hashes.length, step => assert.equal(hashState(step), hashes[step.tick - 1]));
+    }, i % 2 ? { observeModifiers: ['OnTimer'], onShapeReady() {}, onAttributeChange() {}, onTagChange() {} } : {});
+  });
+});
+
+test('触发器拒绝未知引用、无效参数和没有对应点的目标', () => {
+  for (const trigger of [
+    { type: 'OnTagAdded', tag: 'Missing' }, { type: 'OnAttributeChanged', attribute: 'Unknown' },
+    { type: 'OnModifierApplied', modifier: 'Missing' }, { type: 'OnTimer', delaySteps: 0 },
+    { type: 'OnEnterRadius', radius: -1 }, { type: 'OnAttributeCrossed', attribute: 'Friction', threshold: 1 },
+    'OnRemove',
+  ]) assert.throws(() => compile(example(friction, { Bad: { ...self(set(1)), trigger } }, [{}])), /example.jsonc.*Bad/);
+  assert.throws(() => compile(example(friction, { Bad: { ...self(set(1)), target: 'Other' } }, [{}])), /Other/);
+});

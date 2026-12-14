@@ -5,6 +5,7 @@ import { activate, normalize } from './active';
 import { checkBounds, finite, type StepContext } from './errors';
 import { evaluate, matches, type Reader } from './expressions';
 import { rememberValue } from './points';
+import { select, type Invocation } from './triggers';
 import type { Sim } from './world';
 
 interface Contribution {
@@ -67,29 +68,12 @@ function refresh(sim: Sim, context: StepContext, cells: Map<number, Groups>, rem
   sim.modified = modified;
 }
 
-function select(sim: Sim, source: number, selector: Modifier['target'], out: Int32Array) {
-  if (selector === 'Self') {
-    out[0] = source;
-    return 1;
-  }
-  if (selector !== 'Connected') return sim.ruleContext.nearby(source, selector.radius, out);
-  const edges = sim.connections;
-  let size = 0;
-  for (const edge of edges.byPoint[source] ?? []) {
-    if (!edges.alive[edge]) continue;
-    const a = edges.a[edge]!;
-    out[size++] = a === source ? edges.b[edge]! : a;
-  }
-  out.subarray(0, size).sort();
-  return size;
-}
-
 export function stepModifiers(sim: Sim, context: StepContext): void {
   const { ruleContext: ctx, points, definitions } = sim;
   const width = points.attributes.length;
   type Origin = { rule: string; source: number };
   const values = new Map<number, Origin & { value: number; index: number; writers?: Origin[] }>();
-  const observed = sim.observedModifiers;
+  const observed = sim.triggers?.observed ?? sim.observedModifiers;
   const tagWriters = observed && new Map<number, Origin>();
   const removals = observed && new Map<number, Origin[]>();
   const tags = new Map<number, boolean>();
@@ -108,7 +92,7 @@ export function stepModifiers(sim: Sim, context: StepContext): void {
     return true;
   }
 
-  function run(rule: Modifier, reader: Reader, source: number, temporary: boolean) {
+  function run(rule: Modifier, reader: Reader, source: number, temporary: boolean, event?: Invocation) {
     context.at = site;
     site.rule = rule.name;
     site.source = site.target = source;
@@ -116,13 +100,15 @@ export function stepModifiers(sim: Sim, context: StepContext): void {
     site.section = 'target';
     site.index = -1;
     if (rule.target !== 'Self') {
-      continuous.add(source);
+      if (!event) continuous.add(source);
       if (targets.length < points.count) targets = new Int32Array(points.count);
     }
     const watch = observed?.has(rule.name);
-    const size = select(sim, source, rule.target, targets);
+    const selected = event?.snapshot ?? targets;
+    const size = event?.snapshot?.length ?? select(sim, source, rule.target, targets, event?.other);
     for (let k = 0; k < size; k++) {
-      const target = targets[k]!;
+      const target = selected[k]!;
+      if (event && !points.alive[target]) continue;
       site.target = target;
       if (!meets(rule, 'targetRequirements', reader)) continue;
       site.section = 'effects';
@@ -149,7 +135,7 @@ export function stepModifiers(sim: Sim, context: StepContext): void {
           if (value === null) continue;
           const key = target * width + id;
           if (effect.type === 'ModifyAttribute') {
-            continuous.add(source);
+            if (!event) continuous.add(source);
             let groups = cells.get(key);
             if (!groups) cells.set(key, groups = new Map());
             let list = groups.get(effect);
@@ -174,10 +160,15 @@ export function stepModifiers(sim: Sim, context: StepContext): void {
   }
 
   const base = { attribute: ctx.baseAttribute, hasTag: ctx.hasTag, hasAttribute: ctx.hasAttribute };
-  const temporary = definitions.modifiers.filter(rule => rule.effects.some(e => e.type === 'ModifyAttribute'));
-  const permanent = definitions.modifiers.filter(rule => rule.effects.some(e => e.type !== 'ModifyAttribute'));
+  const events = sim.triggers?.drain(sim);
+  const ticks = sim.triggers?.ticks ?? definitions.modifiers;
+  const temporary = ticks.filter(rule => rule.effects.some(e => e.type === 'ModifyAttribute'));
+  const permanent = ticks.filter(rule => rule.effects.some(e => e.type !== 'ModifyAttribute'));
   for (let i = 0; i < ctx.activeCount; i++) {
     for (const rule of temporary) run(rule, base, ctx.activeAt(i), true);
+  }
+  if (events) for (const e of events) {
+    if (e.rule.effects.some(f => f.type === 'ModifyAttribute')) run(e.rule, base, e.source, true, e);
   }
   refresh(sim, context, cells);
   // 修正生效或撤销时，休眠中的目标也要参加本步的永久规律。
@@ -187,13 +178,17 @@ export function stepModifiers(sim: Sim, context: StepContext): void {
     for (const rule of permanent) run(rule, ctx, source, false);
     if (!continuous.has(source)) ctx.sleep(source);
   }
+  if (events) for (const e of events) {
+    if (e.rule.effects.some(f => f.type !== 'ModifyAttribute')) run(e.rule, ctx, e.source, false, e);
+  }
   const removed = sim.removalRequests.length && (observed || cells.size) ? new Set(sim.removalRequests) : undefined;
   const reported = observed && new Set<string>();
   function notify({ rule, source }: Origin, target: number) {
     const key = rule + ':' + source + ':' + target;
     if (reported!.has(key)) return;
     reported!.add(key);
-    sim.events.push({ kind: MODIFIER_APPLIED, modifier: rule, tick: sim.tick, object: -1, point: source, other: target, value: 0 });
+    sim.triggers?.applied(rule, source, target);
+    if (sim.observedModifiers?.has(rule)) sim.events.push({ kind: MODIFIER_APPLIED, modifier: rule, tick: sim.tick, object: -1, point: source, other: target, value: 0 });
   }
   for (const [key, { value, source, rule, index, writers }] of values) {
     const target = Math.floor(key / width);

@@ -1,0 +1,155 @@
+{
+  "$schema": "../../packages/compiler/schemas/project.json",
+  // 同名属性记录每种触发器的执行次数。
+  "attributes": {
+    "Level": {"default": 1},
+    "OnTick": {"default": 0},
+    "OnSpawn": {"default": 0},
+    "OnSplit": {"default": 0},
+    "OnRemove": {"default": 0},
+    "OnTimer": {"default": 0},
+    "OnTagAdded": {"default": 0},
+    "OnTagRemoved": {"default": 0},
+    "OnAttributeChanged": {"default": 0},
+    "OnAttributeCrossed": {"default": 0},
+    "OnModifierApplied": {"default": 0},
+    "OnCollisionEnter": {"default": 0},
+    "OnCollisionExit": {"default": 0},
+    "OnEnterRadius": {"default": 0},
+    "OnExitRadius": {"default": 0},
+  },
+  "tags": ["Tower", "Wet", "Ball", "Joint"],
+  "materials": {"Blank": {}},
+  "modifiers": {
+    "OnTick": {
+      "trigger": "OnTick",
+      "target": "Self",
+      "requirements": [{"tag": "Tower", "exists": true}, {"attribute": "OnTick", "op": "<", "value": 2}],
+      "effects": [{"type": "AddAttribute", "attribute": "OnTick", "value": 1}]
+    },
+    "OnSpawn": {
+      "trigger": "OnSpawn",
+      "target": "Self",
+      "effects": [{"type": "AddAttribute", "attribute": "OnSpawn", "value": 1}]
+    },
+    "OnSplit": {
+      "trigger": "OnSplit",
+      "target": "Self",
+      "effects": [{"type": "AddAttribute", "attribute": "OnSplit", "value": 1}]
+    },
+    "OnRemove": {
+      "trigger": "OnRemove",
+      "target": "Connected",
+      "effects": [{"type": "AddAttribute", "attribute": "OnRemove", "value": 1}]
+    },
+    "OnTimer": {
+      "trigger": {"type": "OnTimer", "delaySteps": 2, "repeatSteps": 4},
+      "target": "Self",
+      "requirements": [{"tag": "Tower", "exists": true}],
+      "effects": [
+        {"type": "AddAttribute", "attribute": "OnTimer", "value": 1},
+        {"type": "AddTag", "tag": "Wet"},
+        {"type": "SetAttribute", "attribute": "Level", "value": 0},
+      ]
+    },
+    "OnTagAdded": {
+      "trigger": {"type": "OnTagAdded", "tag": "Wet"},
+      "target": "Self",
+      "effects": [
+        {"type": "AddAttribute", "attribute": "OnTagAdded", "value": 1},
+        {"type": "RemoveTag", "tag": "Wet"},
+        {"type": "SetAttribute", "attribute": "Level", "value": 1},
+      ]
+    },
+    "OnTagRemoved": {
+      "trigger": {"type": "OnTagRemoved", "tag": "Wet"},
+      "target": "Self",
+      "effects": [{"type": "AddAttribute", "attribute": "OnTagRemoved", "value": 1}]
+    },
+    "OnAttributeChanged": {
+      "trigger": {"type": "OnAttributeChanged", "attribute": "Level"},
+      "target": "Self",
+      "effects": [{"type": "AddAttribute", "attribute": "OnAttributeChanged", "value": 1}]
+    },
+    "OnAttributeCrossed": {
+      "trigger": {"type": "OnAttributeCrossed", "attribute": "Level", "threshold": 0, "direction": "Down"},
+      "target": "Self",
+      "effects": [{"type": "AddAttribute", "attribute": "OnAttributeCrossed", "value": 1}]
+    },
+    "OnModifierApplied": {
+      "trigger": {"type": "OnModifierApplied", "modifier": "OnTimer"},
+      "target": "Self",
+      "effects": [{"type": "AddAttribute", "attribute": "OnModifierApplied", "value": 1}]
+    },
+    "OnCollisionEnter": {
+      "trigger": "OnCollisionEnter",
+      "target": "Other",
+      "requirements": [{"tag": "Ball", "exists": true}],
+      "effects": [{"type": "AddAttribute", "attribute": "OnCollisionEnter", "value": 1}]
+    },
+    "OnCollisionExit": {
+      "trigger": "OnCollisionExit",
+      "target": "Self",
+      "requirements": [{"tag": "Tower", "exists": true}],
+      "effects": [{"type": "AddAttribute", "attribute": "OnCollisionExit", "value": 1}]
+    },
+    "OnEnterRadius": {
+      "trigger": {"type": "OnEnterRadius", "radius": 0.25},
+      "target": "Self",
+      "requirements": [{"tag": "Tower", "exists": true}],
+      "effects": [{"type": "AddAttribute", "attribute": "OnEnterRadius", "value": 1}]
+    },
+    "OnExitRadius": {
+      "trigger": {"type": "OnExitRadius", "radius": 0.25},
+      "target": "Self",
+      "requirements": [{"tag": "Tower", "exists": true}],
+      "effects": [{"type": "AddAttribute", "attribute": "OnExitRadius", "value": 1}]
+    },
+    // 第 2 个规律步移除桥中点，第 5 步移除球，产生拆分和退出事件。
+    "Cut": {
+      "trigger": {"type": "OnTimer", "delaySteps": 2},
+      "target": "Self",
+      "requirements": [{"tag": "Joint", "exists": true}],
+      "effects": [{"type": "RemovePoint"}]
+    },
+    "Release": {
+      "trigger": {"type": "OnTimer", "delaySteps": 5},
+      "target": "Self",
+      "requirements": [{"tag": "Ball", "exists": true}],
+      "effects": [{"type": "RemovePoint"}]
+    },
+  },
+  "prefabs": {
+    "Tower": {
+      "fixed": true,
+      "points": {
+        "p": {"position": [0, 0, 0], "material": "Blank", "shape": {"kind": "sphere", "radius": 0.05}, "tags": ["Tower"]},
+      },
+    },
+    "Ball": {
+      "fixed": false,
+      "points": {
+        "p": {"position": [0, 0, 0], "material": "Blank", "shape": {"kind": "sphere", "radius": 0.05}, "tags": ["Ball"]},
+      },
+    },
+    "Bridge": {
+      "fixed": true,
+      "points": {
+        "a": {"material": "Blank", "position": [0, 0, 0], "shape": {"kind": "sphere", "radius": 0.05}},
+        "b": {"material": "Blank", "position": [1, 0, 0], "shape": {"kind": "sphere", "radius": 0.05}, "tags": ["Joint"]},
+        "c": {"material": "Blank", "position": [2, 0, 0], "shape": {"kind": "sphere", "radius": 0.05}},
+      },
+      "connections": [["a", "b"], ["b", "c"]]
+    },
+  },
+  "scenes": {
+    "Test": {
+      "bounds": {"min": [-5, -5, -5], "max": [5, 5, 5]},
+      "objects": [
+        {"prefab": "Tower", "position": [0, 0, 0]},
+        {"prefab": "Ball", "position": [0, 0.098, 0]},
+        {"prefab": "Bridge", "position": [2, 0, 0]},
+      ]
+    }
+  }
+}

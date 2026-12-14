@@ -154,8 +154,39 @@ export function compileContent(files) {
     if ('exists' in c) return { attribute, exists: c.exists };
     return { attribute, op: c.op, value: operand(c.value, fail.at('value')) };
   }
+  function compileTrigger({ trigger, target, effects }, fail) {
+    const t = typeof trigger === 'string' ? { type: trigger } : trigger;
+    if (target === 'Other' && !['OnCollisionEnter', 'OnCollisionExit', 'OnEnterRadius', 'OnExitRadius', 'OnModifierApplied'].includes(t.type)) {
+      fail.at('target')('Other 需要带对方点的触发器');
+    }
+    if (t.type === 'OnTick') return {};
+    if (t.type === 'OnRemove' && target === 'Self') fail.at('target')('OnRemove 只能作用于 Connected 或 Nearby');
+    if (t.type === 'OnRemove' && effects.some(e => e.type === 'ModifyAttribute')) {
+      fail.at('effects')('已移除的来源不能提供临时修正');
+    }
+    const where = fail.at('trigger');
+    const type = t.type;
+    if ('tag' in t) return { trigger: { type, tag: ref('tags', t.tag, where.at('tag')).id } };
+    if ('attribute' in t) {
+      const attribute = ref('attributes', t.attribute, where.at('attribute')).id;
+      return { trigger: { type, attribute, ...('threshold' in t && {
+        threshold: Math.fround(t.threshold), direction: t.direction,
+      }) } };
+    }
+    if ('modifier' in t) {
+      const rule = ref('modifiers', t.modifier, where.at('modifier'));
+      if (rule.data.effects.every(e => e.type === 'ModifyAttribute')) where.at('modifier')('规律没有可订阅的永久效果');
+      return { trigger: { type, modifier: rule.name } };
+    }
+    if ('radius' in t) return { trigger: { type, radius: t.radius } };
+    if (type === 'OnTimer') {
+      return { trigger: { type, delaySteps: t.delaySteps, ...(t.repeatSteps && { repeatSteps: t.repeatSteps }) } };
+    }
+    return { trigger: { type } };
+  }
   const modifiers = mods.map(({ name, data, fail }) => ({
     name,
+    ...compileTrigger(data, fail),
     target: typeof data.target === 'string' ? data.target : { radius: data.target.radius },
     requirements: conditions(data.requirements, fail, 'requirements'),
     targetRequirements: conditions(data.targetRequirements, fail, 'targetRequirements'),

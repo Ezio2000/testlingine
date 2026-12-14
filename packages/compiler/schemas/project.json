@@ -155,13 +155,69 @@
         }
       ]
     },
+    "trigger": {
+      "anyOf": [
+        {"enum": ["OnTick", "OnSpawn", "OnRemove", "OnSplit", "OnCollisionEnter", "OnCollisionExit"]},
+        {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "type": {"enum": ["OnTagAdded", "OnTagRemoved"]},
+            "tag": {"$ref": "#/definitions/name"}
+          },
+          "required": ["type", "tag"]
+        },
+        {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "type": {"const": "OnAttributeChanged"},
+            "attribute": {"$ref": "#/definitions/name"}
+          },
+          "required": ["type", "attribute"]
+        },
+        {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "type": {"const": "OnAttributeCrossed"},
+            "attribute": {"$ref": "#/definitions/name"},
+            "threshold": {"type": "number", "minimum": -3.4028234663852886e+38, "maximum": 3.4028234663852886e+38},
+            "direction": {"enum": ["Up", "Down"]}
+          },
+          "required": ["type", "attribute", "threshold", "direction"]
+        },
+        {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "type": {"const": "OnModifierApplied"},
+            "modifier": {"$ref": "#/definitions/name"}
+          },
+          "required": ["type", "modifier"]
+        },
+        {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "type": {"enum": ["OnEnterRadius", "OnExitRadius"]},
+            "radius": {"type": "number", "exclusiveMinimum": 0, "maximum": 3.4028234663852886e+38}
+          },
+          "required": ["type", "radius"]
+        },
+        {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "type": {"const": "OnTimer"},
+            "delaySteps": {"type": "integer", "minimum": 1, "maximum": 2147483647},
+            "repeatSteps": {"type": "integer", "minimum": 1, "maximum": 2147483647}
+          },
+          "required": ["type", "delaySteps"]
+        }
+      ]
+    },
     "modifier": {
       "type": "object",
       "properties": {
-        "trigger": {"enum": ["OnTick"]},
+        "trigger": {"$ref": "#/definitions/trigger"},
         "target": {
           "anyOf": [
-            {"enum": ["Self", "Connected"]},
+            {"enum": ["Self", "Connected", "Other"]},
             {
               "type": "object",
               "properties": {

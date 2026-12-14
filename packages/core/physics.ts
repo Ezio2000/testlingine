@@ -96,6 +96,8 @@ export interface Physics {
 
   /** 前进一个物理步（PHYSICS_DT） */
   step(): void;
+  /** 每对接触中的形状只报告一次，小编号在前。 */
+  contacts(visit: (a: number, b: number) => void): void;
   /** 写入新物体的初始变换，不扫描已有物体。 */
   writeTransform(id: number, out: Float32Array): void;
   /** 把所有还在的刚体的变换写进 out（每个刚体 TRANSFORM_STRIDE 个数，位置由编号决定） */
@@ -135,7 +137,7 @@ export function createPhysics(): Physics {
   const shapeCounts: number[] = [];
   // 下标是形状编号；没有这个形状（还没创建或已移除）时是 undefined
   const shapes: (ShapeRecord | undefined)[] = [];
-  const bodyOfCollider = new Map<number, number>();
+  const shapeOfCollider = new Map<number, number>();
   // 还在的刚体编号，升序。每步只遍历它，开销不随“历史上创建过多少”增长。
   let live: number[] = [];
   let liveDirty = false;
@@ -167,19 +169,19 @@ export function createPhysics(): Physics {
     return id;
   }
 
-  function attach(body: number, record: Omit<ShapeRecord, 'collider' | 'body'>): ShapeRecord {
+  function attach(body: number, shape: number, record: Omit<ShapeRecord, 'collider' | 'body'>): ShapeRecord {
     const g = record.geometry;
     const desc = (g.kind === 'box' ? RAPIER.ColliderDesc.cuboid(g.hx, g.hy, g.hz) : RAPIER.ColliderDesc.ball(g.radius))
       .setTranslation(record.position[0], record.position[1], record.position[2])
       .setRotation({ x: record.rotation[0], y: record.rotation[1], z: record.rotation[2], w: record.rotation[3] });
     const collider = world.createCollider(desc, bodyAt(body));
-    bodyOfCollider.set(collider.handle, body);
+    shapeOfCollider.set(collider.handle, shape);
     shapeCounts[body]!++;
     return { ...record, collider, body };
   }
 
   function detach(record: ShapeRecord): void {
-    bodyOfCollider.delete(record.collider.handle);
+    shapeOfCollider.delete(record.collider.handle);
     shapeCounts[record.body]!--;
     world.removeCollider(record.collider, true);
   }
@@ -231,7 +233,7 @@ export function createPhysics(): Physics {
 
     addShape(body, shape, geometry, position, rotation) {
       if (shapes[shape] !== undefined) throw new Error(`physics: 形状 ${shape} 已经存在`);
-      shapes[shape] = attach(body, { geometry, position, rotation });
+      shapes[shape] = attach(body, shape, { geometry, position, rotation });
     },
 
     removeShape(shape) {
@@ -242,7 +244,7 @@ export function createPhysics(): Physics {
     moveShape(shape, toBody) {
       const record = shapeAt(shape);
       detach(record);
-      shapes[shape] = attach(toBody, record);
+      shapes[shape] = attach(toBody, shape, record);
     },
 
     isFixed(id) { return bodies[id] != null && fixed[id] === true; },
@@ -300,6 +302,24 @@ export function createPhysics(): Physics {
       body.setAngvel(vecB, true);
     },
 
+    contacts(visit) {
+      for (const a of shapeOfCollider.values()) {
+        const first = shapeAt(a).collider;
+        world.contactPairsWith(first, second => {
+          const b = shapeOfCollider.get(second.handle);
+          if (b === undefined || a >= b) return;
+          // 窄相候选可能只有预测接触，要求至少一个接触点已到达表面。
+          let hit = false;
+          world.contactPair(first, second, manifold => {
+            for (let i = 0; i < manifold.numContacts(); i++) {
+              if (manifold.contactDist(i) <= 0) hit = true;
+            }
+          });
+          if (hit) visit(a, b);
+        });
+      }
+    },
+
     step() {
       world.step();
     },
@@ -350,9 +370,9 @@ export function createPhysics(): Physics {
       ray.dir.z = dz;
       const hit = world.castRay(ray, maxDistance, true);
       if (hit === null) return false;
-      const body = bodyOfCollider.get(hit.collider.handle);
-      if (body === undefined) return false;
-      out.body = body;
+      const shape = shapeOfCollider.get(hit.collider.handle);
+      if (shape === undefined) return false;
+      out.body = shapeAt(shape).body;
       out.distance = hit.timeOfImpact;
       return true;
     },

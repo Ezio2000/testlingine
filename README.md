@@ -90,12 +90,57 @@ npm run build:presets
 
 所有规律都按来源条件匹配。材料、特性和部位不再绑定规律。从 0.1 迁移时删除这些位置的 `modifiers`，用属性存在性或标签表达原有适用条件。将旧的对象式属性引用改成公式字符串，重新编译项目。播放器只接受版本 2。
 
-- `trigger` 目前支持 `OnTick`。每秒 60 个物理步，每 6 步跑一次规律，每次代表 0.1 秒。
+- `trigger` 决定何时匹配，见下表。每秒 60 个物理步，每 6 步跑一次规律，每次代表 0.1 秒。
 - `requirements` 检查来源点，`targetRequirements` 逐个检查选中的目标点。条件数组默认全部满足，可以嵌套 `all` 和 `any`，支持标签存在性和六种数值比较。
-- `target` 可用 `"Self"`、`"Connected"` 或 `{ "type": "Nearby", "radius": 2 }`。附近查询按形状中心的真实距离过滤，包含边界，排除自身，按点编号返回所有结果。直接连接只查一跳。
+- `target` 可用 `"Self"`、`"Other"`、`"Connected"` 或 `{ "type": "Nearby", "radius": 2 }`。附近查询按形状中心的真实距离过滤，包含边界，排除自身，按点编号返回所有结果。直接连接只查一跳。
 - `SetAttribute`、`AddAttribute`、`SubtractAttribute` 写入基础值，`perSecond: true` 将操作数乘以规律步时长。另有 AddTag、RemoveTag 和 RemovePoint。
-- 有数据规律时，每个点生成后首次匹配，状态变化会唤醒点。稳定的自身规律可以休眠，持续修正的来源及符合来源条件的范围和连接规律保持活跃。
-- 每步先用基础值和步初标签计算临时修正，再用统一的生效值快照判断永久效果。永久写入按来源点编号、规律名、目标点编号、效果顺序累计。设置覆盖之前的写入，标签以最后一次操作为准。基础值提交后应用同一批临时修正，下一步重新匹配条件。
+- `OnTick` 在每个点生成后首次匹配，状态变化会唤醒点。稳定的自身规律可以休眠，持续修正的来源及符合来源条件的范围和连接规律保持活跃。
+- 每步先用基础值和步初标签计算临时修正，再用统一的生效值快照判断永久效果。两个阶段都先算 OnTick，再算事件。各批按来源点编号、规律名、对方点编号、目标点编号、效果顺序累计。设置覆盖之前的写入，标签以最后一次操作为准。基础值提交后应用同一批临时修正，下一步重新匹配条件。
+
+### 触发器
+
+[完整示例](examples/triggers/project.jsonc) 用同名属性统计 14 种触发器的执行次数。下面的命令会输出接触、离开和拆分的次数，并核对最终状态。
+
+```sh
+npm run --silent simulate -- --project examples/triggers --scene Test --steps 48 --observe OnCollisionEnter --observe OnExitRadius --observe OnSplit --expect-hash ac5d6757
+```
+
+直接把下表第一列填入规律的 `trigger`。每条规律有一个触发器。事件也能作用于休眠点，条件在执行时判断。
+
+| trigger | 触发时机 |
+|---|---|
+| `"OnTick"` | 每个规律步检查活跃点 |
+| `"OnSpawn"` | 加载场景或生成物体后，每个新点一次 |
+| `"OnRemove"` | 每个移除点一次。移除前记录 Connected 或 Nearby 目标，用来源的末状态对仍存活的目标施加永久效果 |
+| `"OnSplit"` | 拆分后归属新物体的每个点一次。留在原物体的点跳过 |
+| `{"type":"OnTagAdded","tag":"Burning"}` | 指定标签从无到有 |
+| `{"type":"OnTagRemoved","tag":"Burning"}` | 指定标签从有到无 |
+| `{"type":"OnAttributeChanged","attribute":"Temperature"}` | 指定属性的生效值改变，包括出现或缺失 |
+| `{"type":"OnAttributeCrossed","attribute":"Temperature","threshold":100,"direction":"Up"}` | Up 表示从低于阈值变成大于等于，Down 表示从高于变成小于等于。两端都要有值 |
+| `{"type":"OnModifierApplied","modifier":"HeatRadiation"}` | 指定规律的永久效果提交。沿用原来源和目标，每步每对至多一次，独立于宿主订阅 |
+| `"OnCollisionEnter"` | 两个碰撞形状从分离变为接触，每个物理步采样 |
+| `"OnCollisionExit"` | 接触结束 |
+| `{"type":"OnEnterRadius","radius":2}` | 两个点中心距离首次或再次落入范围，包含边界，每个规律步采样 |
+| `{"type":"OnExitRadius","radius":2}` | 两点从范围内移到范围外 |
+| `{"type":"OnTimer","delaySteps":10,"repeatSteps":5}` | 从生成后的第一个规律步算起，第 10 步首次触发，此后每 5 步一次。省略 repeatSteps 只触发一次，拆分不重置计时 |
+
+碰撞和范围事件按点对双向触发。可用 `requirements` 限定来源，用 `target: "Other"` 选中对方。OnModifierApplied 也可用 Other 选中原目标。对方移除也会引发退出，存活的一侧仍可用 Self。其他触发器没有 Other。除 OnRemove 外，执行前已移除的来源和目标都会跳过。
+
+每个规律步只取一次事件队列。步末产生的事件在下一规律步执行，包括标签和属性的净变化、规律生效以及规律导致的移除与拆分。生成时的初值不算变化。事件产生的临时修正只维持当前规律步。范围按规律步采样，两个采样点之间短暂穿过可能不会触发。只有声明相应事件才追踪接触和范围，密集场景的开销随点对数增加。
+
+例如在已有的火炬项目中，可以给刚点燃的点增加一次升温效果。
+
+```jsonc
+{
+  "modifiers": {
+    "IgnitionBoost": {
+      "trigger": { "type": "OnTagAdded", "tag": "Burning" },
+      "target": "Self",
+      "effects": [{ "type": "AddAttribute", "attribute": "Temperature", "value": 50 }]
+    }
+  }
+}
+```
 
 ### 临时修正
 
