@@ -11,9 +11,6 @@ export function* spawns(rifts: BuiltLevel['rifts'], wave: WaveGroup[], swarm = 1
   const air = all.filter(i => rifts[i]!.air);
   let cursor = 0;
   for (const g of wave) {
-    if (g.rift !== undefined && (!Number.isInteger(g.rift) || !rifts[g.rift])) {
-      throw new Error(`${g.kind} 的裂隙下标无效：${g.rift}`);
-    }
     const matching = gait(KINDS[g.kind]) === 'fly' ? air : ground;
     const pool = matching.length ? matching : all;
     const count = Math.max(1, Math.round(g.count * swarm)), every = g.every / Math.sqrt(swarm);

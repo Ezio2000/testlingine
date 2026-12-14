@@ -289,6 +289,13 @@ export class LevelBuilder {
     }
     if (!heart) throw new Error(this.spec.id + ' 没有心核');
     if (!this.rifts.length) throw new Error(this.spec.id + ' 没有裂隙');
+    for (const [index, wave] of this.spec.waves.entries()) {
+      for (const { kind, rift } of wave) {
+        if (rift !== undefined && (!Number.isInteger(rift) || !this.rifts[rift])) {
+          throw new Error(`${this.spec.id} 第 ${index + 1} 波 ${kind} 的裂隙下标无效：${rift}`);
+        }
+      }
+    }
     const scene = builder.build(this.spec.id, { min: [0, this.bounds.minY, 0], max: [this.width, this.bounds.maxY, this.depth] });
     let minY = Infinity, maxY = -Infinity;
     for (const s of this.surfaces) { minY = Math.min(minY, s.y); maxY = Math.max(maxY, s.y); }
