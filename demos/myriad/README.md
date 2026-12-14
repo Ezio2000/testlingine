@@ -119,6 +119,7 @@ node demos/myriad/scripts/simulate.mjs [章节id...] --search 8   # 随机生成
 - [关卡构建器](src/levels/builder.ts) 将地形和结构依次交给 SceneBuilder，按返回的点编号登记导航表面、心核和外观提示。气候、难度、关卡结构与素材配方由游戏决定。
 - [无头模拟](src/headless.ts) 使用 runSteps 推进，游戏提供胜负与终止条件。GameClock 负责追帧上限和插值进度，TickQueue 保持同一物理步的出兵顺序。
 - [事件处理](src/game/events.ts) 按变化更新生命、速度、燃烧、冻结和带电状态。按 `MODIFIER_APPLIED` 的来源和目标区分 Devour 吞噬与击杀、Arc 命中与 CoilVent 空放。点火提示与初始朝向使用独立的表现随机数。
+- [画面](src/render/view.ts) 使用引擎的柱形地形、液面和草丛组件。游戏决定哪些格子长草、冰层下的水面高度和环境配色。[物体](src/render/things.ts) 选择模型与特殊着色效果，引擎负责批次和变换缓存。
 - [状态纹理](src/render/state.ts) 换局时初始化，之后只重新计算有变化的部位和受击闪光。粒子与音效共用对局的燃烧和带电集合。地形基座移除后只重建受影响的区块。
 - [装置](src/game/devices.ts) 预览用 Project.radius 读取范围规律，或用 initialValue 读取 TriggerRadius。战斗用 nearby 筛选候选敌人，再检查水平射程和高度。臼炮按水平距离统计敌群密度。爆炸源点已移除，冲量从移除事件的世界坐标计算，只检查存活的动态物体。
 - [布置](src/game/placement.ts) 统一求解点放、拖墙、拖动定向和自动布置。预览和提交共享同一批有效落点，红色落点不会消耗库存。用 requestId 将装置与生成回执关联。投射物在生成时直接携带初速度。火药桶通过 setAttribute 加热，湿度和燃点继续由 Ignite 判断。
@@ -134,7 +135,7 @@ node demos/myriad/scripts/simulate.mjs [章节id...] --search 8   # 随机生成
 | `src/game/` | 一局游戏：布置、多层导航与流场、敌人跳跃/滚动/飞行控制、装置逻辑、波次、灾害、爆炸冲量 |
 | `src/levels/` | 关卡构建器（地形柱、液面、桥、浮岛、石拱、宝塔……）、十个世界、参考布置、视觉主题 |
 | `src/render/` | 基于 @ningine/renderer-three 的材质、地形、模型、组合特效、液面、草丛和布置叠加层 |
-| `src/ui/` | 界面、输入、合成音效与环境音乐 |
+| `src/ui/` | 界面、图标、事件音效与调式。输入映射见主入口的 MapControls |
 | `scripts/` | 构建与无头模拟（含布置搜索） |
 | `vendor/` | three.js 依赖（独立的 npm 项目） |
 

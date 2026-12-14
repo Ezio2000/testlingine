@@ -226,6 +226,24 @@ try {
 
 [renderer-three](packages/renderer-three/index.ts) 提供组件，由宿主创建 `Stage`、设置主题、调用 `resize` 和 `render`。相机和粒子使用 `CameraRig`、`ParticlePool`。`PointBatch` 每帧 `add` 后 `finish`，管理几何体副本，原始几何体和材质归调用者。`PointTexture` 的子类负责按点编码颜色。`ChunkMeshes` 将多次 `invalidate` 合并到一次 `flush` 中，只释放区块几何体。资源用完调用各组件的 `dispose()`。参考 [Myriad 画面装配](demos/myriad/src/render/view.ts)。
 
+**绘制地表和物体。** [surfaceBaker](packages/renderer-three/surfaces.ts) 从配方表生成 GLSL 分支，配方标识只需定义一次。`surfaces` 提供 22 种基础配方，可选择一部分或追加自己的着色代码。每层使用三色调色板和可选变体参数，输出反照率、粗糙度、法线、高度与发光遮罩。参考 [Myriad 的三个扩展配方](demos/myriad/src/render/texgen.ts)。
+
+```ts
+import { surfaceBaker, surfaces } from '@ningine/renderer-three';
+
+const bake = surfaceBaker({ rock: surfaces.rock, snow: surfaces.snow });
+const atlas = bake(stage.renderer, [
+  ['Cliff', { recipe: 'rock', colors: ['#332e29', '#877764', '#b9a993'] }],
+  ['Cap', { recipe: 'snow', colors: ['#bfd0dd', '#e6f0ff', '#ffffff'] }],
+], 256);
+```
+
+- `ColumnTerrain` 接收按行排列的地形格，`side`、`cap` 使用 `atlas.index` 中的层号。初次和换局调用 `bind(view)`，支撑点移除时调用 `removed(point)`，再按帧 `sync(view)`。地表、`GrassField`、`FluidLayers` 和 `PartMeshes` 共用 [双像素状态布局](packages/renderer-three/surface-state.ts)，应用自行定义物理属性到纹理通道的映射。
+- `PartMeshes.sync(game, alpha, keyOf)` 按部位首次返回的外观键缓存模型，返回 null 跳过该部位。改变映射或换局后调用 `rebind()`。部位可单独设置世界朝向 `aim`。批次释放时由宿主另行释放共享几何体和 `atlas`。
+- `MapControls` 处理双指、鼠标和键盘镜头操作，应用通过 `MapActions` 决定交互目标、可选物体和拖动方式。禁用放置时让 `target()` 返回 undefined，销毁时调用 `dispose()` 解绑事件。
+
+**浏览器工具。** 独立导入 `@ningine/browser/assets` 的 `fetchBuffer` 可获取资源下载进度。`@ningine/browser/audio` 的 `AmbientSynth` 提供 Web Audio 合成、混响和环境声。在用户操作中调用 `start()`，用 `setMusic` 指定音阶与节奏，每帧调用 `tick(dt)`，结束时调用 `dispose()`。游戏事件与声音的对应关系由应用定义，参考 [Myriad 音效](demos/myriad/src/ui/audio.ts)。
+
 独立 ESM 输出为 `dist/navigation/index.mjs` 和 `dist/renderer-three/index.mjs`。后者保留外部依赖，宿主提供 Three.js 0.187.0（含 `three/examples/jsm/`）和同一份 `@ningine/game`。浏览器可用 import map 依次映射 `three`、`three/`、`@ningine/game`。Myriad 由 esbuild 装配，Three.js 运行时使用独立的 vendor 安装。
 
 ### 播放器与可拆卸渲染器
