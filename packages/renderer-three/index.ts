@@ -5,7 +5,7 @@ export { RibbonBatch, pathGeometry } from './ribbons';
 export { ParticlePool } from './particles';
 export { interpolate, type Poses } from './transform';
 export { NOISE } from './glsl';
-export { PointBatch } from './batch';
+export { PointBatch, InstanceLayer, Billboards } from './batch';
 export { ChunkMeshes, GridMeshes } from './chunks';
 export { PointTexture, type PointUpdates } from './point-texture';
 export { bakeTextures, type BakeOptions, type TextureSet } from './textures';

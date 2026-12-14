@@ -2,7 +2,7 @@
 // 跳跃的拉伸挤压、翅膀拍打、受击闪白、着火发光、冻成冰坨，都由模拟状态驱动。
 import {
   BufferAttribute, Color, ConeGeometry, DoubleSide, IcosahedronGeometry,
-  InstancedBufferAttribute, InstancedMesh, Matrix4, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, Quaternion,
+  Matrix4, type MeshStandardMaterial, PlaneGeometry, Quaternion,
   type Scene, type Texture, TorusGeometry, Vector3, type BufferGeometry as BG,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -11,7 +11,7 @@ import type { Picture, StandIn } from '../picture';
 import type { ActorId } from '../catalog';
 import models from '../content/actors.json';
 import { SURFACE_STATE } from '@ningine/presets/materials';
-import { disposeOwned, geometry, PointBatch, interpolate, NOISE } from '@ningine/renderer-three';
+import { Billboards, disposeOwned, geometry, standardSurface, PointBatch, interpolate, NOISE } from '@ningine/renderer-three';
 
 /** 部件：0 身体 1 发光眼 2 翅膀 3 发光部件 4 凝胶 */
 function part(g: BG, color: string, kind = 0): BG {
@@ -86,21 +86,10 @@ function model(kind: ActorId): BG {
 }
 
 
-class Herd extends PointBatch {
-  constructor(scene: Scene, geometry: BG, material: MeshStandardMaterial) {
-    super(scene, geometry, material, { attribute: 'aAnim', size: 4, capacity: 64, receiveShadow: false });
-  }
-
-  addFoe(matrix: Matrix4, point: number, stretch: number, phase: number, kind: ActorId): void {
-    this.add(matrix, point, stretch, phase, actors[kind].flap ?? 7, 0);
-  }
-}
-
 export class Creatures {
-  private herds = new Map<ActorId, Herd>();
+  private herds = new Map<ActorId, PointBatch>();
   private material: MeshStandardMaterial;
-  private bars: InstancedMesh;
-  private barData: InstancedBufferAttribute;
+  private readonly bars: Billboards;
   private m = new Matrix4();
   private q = new Quaternion();
   private v = new Vector3();
@@ -109,102 +98,70 @@ export class Creatures {
   private barsShown = new Map<number, { last: number; at: number }>();
 
   constructor(private scene: Scene, shared: { uState: { value: Texture }; uTime: { value: number } }) {
-    const u = { ...shared };
-    const m = new MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: DoubleSide });
-    m.onBeforeCompile = shader => {
-      Object.assign(shader.uniforms, u);
-      shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', `#include <common>
-          attribute float aPoint; attribute float aPart; attribute vec4 aAnim;
-          uniform float uTime;
-          varying float vPart; varying float vPoint; varying vec3 vObj; varying float vSeed;`)
-        .replace('#include <begin_vertex>', `#include <begin_vertex>
-          // aAnim: x 挤压拉伸 y 相位 z 拍翅频率 w 保留
-          float sq = aAnim.x;
-          transformed.y *= sq;
-          transformed.xz *= inversesqrt(max(sq, 0.2));
-          if (aPart > 1.5 && aPart < 2.5) {
-            float f = sin(uTime * aAnim.z + aAnim.y * 6.28) * 0.75;
-            float side = sign(transformed.x);
-            float d = abs(transformed.x) - 0.6;
-            if (d > 0.0) { transformed.y += sin(f) * d * side * side; transformed.x = side * (0.6 + d * cos(f)); }
-          }
-          vPart = aPart; vPoint = aPoint; vObj = position; vSeed = aAnim.y;`);
-      shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>
-          uniform float uTime;
-          varying float vPart; varying float vPoint; varying vec3 vObj; varying float vSeed;
-          ${NOISE}
-          ${SURFACE_STATE}
-          vec3 gE; float gR;`)
-        .replace('#include <color_fragment>', `#include <color_fragment>
-          vec4 sa, sb; readState(vPoint, sa, sb);
-          gE = vec3(0.0); gR = 0.55;
-          vec3 vd = normalize(vViewPosition);
-          float rim = pow(1.0 - abs(dot(normalize(vNormal), vd)), 2.5);
-          if (vPart > 0.5 && vPart < 1.5) { gE += diffuseColor.rgb * 2.2; gR = 0.2; }
-          if (vPart > 2.5 && vPart < 3.5) {
-            float n = vnoise3(vObj * 3.0 + vec3(0.0, uTime * 1.5, 0.0));
-            gE += diffuseColor.rgb * (1.2 + 2.0 * smoothstep(0.4, 0.9, n));
-            float cr = smoothstep(0.45, 0.55, vnoise3(vObj * 5.0 + uTime * 0.3));
-            gE += vec3(1.0, 0.5, 0.12) * cr * 2.5 * step(0.5, sa.g + 0.5);
-          }
-          if (vPart > 3.5) { gE += diffuseColor.rgb * rim * 0.9; gR = 0.12; }
-          gE += diffuseColor.rgb * rim * 0.25;
-          // 状态
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.04, 0.035), sa.b * 0.85);
-          diffuseColor.rgb *= 1.0 - sa.a * 0.25;
-          gR = mix(gR, 0.15, sa.a * 0.6);
-          float frost = sb.r;
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.75, 0.9, 1.0), frost * 0.8);
-          gE += vec3(0.5, 0.8, 1.0) * frost * rim * 1.5;
-          float flick = 0.6 + 0.4 * sin(uTime * 17.0 + vSeed * 30.0);
-          gE += vec3(1.0, 0.4, 0.08) * sa.g * flick * 1.8;
-          gE += vec3(1.0, 0.35, 0.08) * pow(sa.r, 1.5) * 1.5;
-          gE += vec3(0.55, 0.85, 1.0) * sb.g * (0.5 + 0.5 * sin(uTime * 45.0 + vObj.y * 20.0)) * 2.5;
-          gE += vec3(1.0) * sb.b * 2.0;`)
-        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gR;')
-        .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += gE;');
-    };
-    this.material = m;
-    // 血条：朝向相机的小条
-    const bar = new PlaneGeometry(1, 0.13);
-    this.barData = new InstancedBufferAttribute(new Float32Array(256 * 2), 2);
-    bar.setAttribute('aBar', this.barData);
-    const bm = new MeshBasicMaterial({ transparent: true, depthWrite: false, depthTest: false });
-    bm.onBeforeCompile = shader => {
-      shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute vec2 aBar; varying vec2 vBar; varying vec2 vUv2;')
-        .replace('#include <project_vertex>', `
-          vec4 center = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-          float w = length(instanceMatrix[0].xyz);
-          vec4 mvPosition = center + vec4(position.x * w, position.y * w, 0.0, 0.0);
-          gl_Position = projectionMatrix * mvPosition;
-          vBar = aBar; vUv2 = uv;`);
-      shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec2 vBar; varying vec2 vUv2;')
-        .replace('#include <color_fragment>', `
-          vec2 q = vUv2;
-          float inside = step(0.08, q.y) * step(q.y, 0.92) * step(0.02, q.x) * step(q.x, 0.98);
-          float fill = step(q.x, 0.02 + vBar.x * 0.96);
-          vec3 c = mix(vec3(0.08, 0.06, 0.06), mix(vec3(1.0, 0.3, 0.2), vec3(0.6, 1.0, 0.4), vBar.x), fill * inside);
-          diffuseColor = vec4(c, vBar.y * (0.35 + 0.65 * inside));`);
-    };
-    this.bars = new InstancedMesh(bar, bm, 256);
-    this.bars.frustumCulled = false;
-    this.bars.renderOrder = 20;
-    this.bars.count = 0;
-    scene.add(this.bars);
+    this.material = standardSurface(shared, {
+      vertexColors: true,
+      varyings: 'varying float vPart, vPoint, vSeed; varying vec3 vObj;',
+      vertexHeader: 'attribute float aPoint, aPart; attribute vec4 aAnim; uniform float uTime;',
+      vertex: `
+        // aAnim: x 挤压拉伸 y 相位 z 拍翅频率 w 保留
+        float sq = aAnim.x;
+        transformed.y *= sq;
+        transformed.xz *= inversesqrt(max(sq, 0.2));
+        if (aPart > 1.5 && aPart < 2.5) {
+          float f = sin(uTime * aAnim.z + aAnim.y * 6.28) * 0.75;
+          float side = sign(transformed.x);
+          float d = abs(transformed.x) - 0.6;
+          if (d > 0.0) { transformed.y += sin(f) * d * side * side; transformed.x = side * (0.6 + d * cos(f)); }
+        }
+        vPart = aPart; vPoint = aPoint; vObj = position; vSeed = aAnim.y;`,
+      fragmentHeader: `uniform float uTime;
+        ${NOISE}
+        ${SURFACE_STATE}`,
+      fragment: `
+        vec4 sa, sb; readState(vPoint, sa, sb);
+        gEmissive = vec3(0.0); gRough = 0.55;
+        vec3 vd = normalize(vViewPosition);
+        float rim = pow(1.0 - abs(dot(normalize(vNormal), vd)), 2.5);
+        if (vPart > 0.5 && vPart < 1.5) { gEmissive += diffuseColor.rgb * 2.2; gRough = 0.2; }
+        if (vPart > 2.5 && vPart < 3.5) {
+          float n = vnoise3(vObj * 3.0 + vec3(0.0, uTime * 1.5, 0.0));
+          gEmissive += diffuseColor.rgb * (1.2 + 2.0 * smoothstep(0.4, 0.9, n));
+          float cr = smoothstep(0.45, 0.55, vnoise3(vObj * 5.0 + uTime * 0.3));
+          gEmissive += vec3(1.0, 0.5, 0.12) * cr * 2.5 * step(0.5, sa.g + 0.5);
+        }
+        if (vPart > 3.5) { gEmissive += diffuseColor.rgb * rim * 0.9; gRough = 0.12; }
+        gEmissive += diffuseColor.rgb * rim * 0.25;
+        // 状态
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.04, 0.035), sa.b * 0.85);
+        diffuseColor.rgb *= 1.0 - sa.a * 0.25;
+        gRough = mix(gRough, 0.15, sa.a * 0.6);
+        float frost = sb.r;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.75, 0.9, 1.0), frost * 0.8);
+        gEmissive += vec3(0.5, 0.8, 1.0) * frost * rim * 1.5;
+        float flick = 0.6 + 0.4 * sin(uTime * 17.0 + vSeed * 30.0);
+        gEmissive += vec3(1.0, 0.4, 0.08) * sa.g * flick * 1.8;
+        gEmissive += vec3(1.0, 0.35, 0.08) * pow(sa.r, 1.5) * 1.5;
+        gEmissive += vec3(0.55, 0.85, 1.0) * sb.g * (0.5 + 0.5 * sin(uTime * 45.0 + vObj.y * 20.0)) * 2.5;
+        gEmissive += vec3(1.0) * sb.b * 2.0;`,
+    }, { roughness: 0.55, side: DoubleSide });
+    this.bars = new Billboards(scene, 256, 0.13, 20, `
+      vec2 q = vUv2;
+      float inside = step(0.08, q.y) * step(q.y, 0.92) * step(0.02, q.x) * step(q.x, 0.98);
+      float fill = step(q.x, 0.02 + vData.x * 0.96);
+      vec3 c = mix(vec3(0.08, 0.06, 0.06), mix(vec3(1.0, 0.3, 0.2), vec3(0.6, 1.0, 0.4), vData.x), fill * inside);
+      diffuseColor = vec4(c, vData.y * (0.35 + 0.65 * inside));`);
   }
 
-  private herd(kind: ActorId): Herd {
-    let h = this.herds.get(kind);
-    if (!h) { h = new Herd(this.scene, model(kind), this.material); this.herds.set(kind, h); }
-    return h;
+  private herd(kind: ActorId): PointBatch {
+    let batch = this.herds.get(kind);
+    if (!batch) {
+      batch = new PointBatch(this.scene, model(kind), this.material, { attribute: 'aAnim', size: 4, capacity: 64, receiveShadow: false });
+      this.herds.set(kind, batch);
+    }
+    return batch;
   }
 
   update(source: Picture, time: number, hit: Map<number, number>): void {
-    let bars = 0;
     source.actors((kind, point, object, gait, yaw, vy, phase, radius, damageTick, hp, hpMax) => {
       const h = this.herd(kind);
       if (h.count >= h.capacity) return;
@@ -215,7 +172,7 @@ export class Creatures {
       this.s.setScalar(radius);
       this.m.compose(this.v, this.q, this.s);
       const sq = gait === 'hop' ? Math.min(1.28, Math.max(0.74, 1 + vy * 0.07 + Math.sin(time * 7 + phase) * 0.03)) : 1;
-      h.addFoe(this.m, point, sq, (phase % 12) / 12, kind);
+      h.add(this.m, point, sq, (phase % 12) / 12, actors[kind].flap ?? 7);
       if (source.tick - damageTick <= 1) hit.set(point, 0.25);
       // 只保留上次绘制的样本。跳过多步时，数次小伤害也可能合计超过阈值。
       let bar = this.barsShown.get(point);
@@ -223,20 +180,11 @@ export class Creatures {
       if (visibleDamage(bar.last, hp)) bar.at = time;
       bar.last = hp;
       const since = time - bar.at;
-      if (since < 3 && bars < 256 && hpMax > 0) {
-        const fade = Math.min(1, (3 - since) * 2);
-        const w = Math.max(0.45, radius * 1.8);
-        this.m.compose(this.v.set(this.v.x, this.v.y + radius * 1.6 + 0.25, this.v.z), this.q.identity(), this.s.set(w, w, w));
-        this.bars.setMatrixAt(bars, this.m);
-        (this.barData.array as Float32Array)[bars * 2] = Math.max(0, hp / hpMax);
-        (this.barData.array as Float32Array)[bars * 2 + 1] = fade;
-        bars++;
-      }
+      if (since < 3 && hpMax > 0) this.bars.draw(this.v.x, this.v.y + radius * 1.6 + 0.25, this.v.z,
+        Math.max(0.45, radius * 1.8), Math.max(0, hp / hpMax), Math.min(1, (3 - since) * 2));
     });
     for (const h of this.herds.values()) h.finish();
-    this.bars.count = bars;
-    this.bars.instanceMatrix.needsUpdate = true;
-    this.barData.needsUpdate = true;
+    this.bars.finish();
   }
 
   /**
@@ -254,7 +202,7 @@ export class Creatures {
       this.s.set(r, r, r);
       this.m.compose(this.v, this.q, this.s);
       const stretch = fly ? 1 : 1 + Math.sin(time * 4 + c.phase) * 0.06;
-      h.addFoe(this.m, neutral, stretch, (c.phase % 6.28) / 6.28, c.kind);
+      h.add(this.m, neutral, stretch, (c.phase % 6.28) / 6.28, actors[c.kind].flap ?? 7);
     }
     for (const h of this.herds.values()) h.finish();
     this.bars.count = 0;

@@ -5,6 +5,8 @@ export interface SurfaceShader {
   vertexHeader: string;
   vertex: string;
   vertexStage?: 'begin_vertex' | 'worldpos_vertex';
+  /** 使用模型顶点色和内置法线，或由片元写入世界空间法线。 */
+  vertexColors?: boolean;
   fragmentHeader: string;
   /** 写入 diffuseColor.rgb、gRough、世界空间法线 gN 和自发光 gEmissive。 */
   fragment: string;
@@ -14,7 +16,7 @@ export interface SurfaceShader {
 export function standardSurface<U extends Record<keyof U, IUniform>>(
   uniforms: U, source: SurfaceShader, options?: MeshStandardMaterialParameters,
 ): MeshStandardMaterial {
-  const m = new MeshStandardMaterial(options);
+  const m = new MeshStandardMaterial({ ...options, vertexColors: source.vertexColors ?? options?.vertexColors ?? false });
   const { varyings, vertexHeader, vertex, vertexStage = 'begin_vertex', fragmentHeader, fragment } = source;
   const key = JSON.stringify(source);
   m.customProgramCacheKey = () => key;
@@ -31,9 +33,10 @@ ${vertex}`);
 ${varyings}
 ${fragmentHeader}
         vec3 gEmissive; float gRough; vec3 gN;`)
-      .replace('#include <map_fragment>', fragment)
+      .replace(source.vertexColors ? '#include <color_fragment>' : '#include <map_fragment>',
+        source.vertexColors ? '#include <color_fragment>\n' + fragment : fragment)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;')
-      .replace('#include <normal_fragment_maps>', `normal = normalize((viewMatrix * vec4(gN, 0.0)).xyz);
+      .replace('#include <normal_fragment_maps>', source.vertexColors ? '#include <normal_fragment_maps>' : `normal = normalize((viewMatrix * vec4(gN, 0.0)).xyz);
         #ifdef DOUBLE_SIDED
           normal *= faceDirection;
         #endif`)

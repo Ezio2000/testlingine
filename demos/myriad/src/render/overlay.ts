@@ -1,10 +1,10 @@
 // 交互叠加层：规划阶段的装置虚影（按装置形状）、作用范围、已摆装置的范围圈、鼓风机的风区，
 // 以及敌人此刻路线的流光提示（摆一块墙，路线立刻改道）。
 import {
-  AdditiveBlending, BoxGeometry, Float32BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial,
+  AdditiveBlending, BoxGeometry, Float32BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Group, Mesh, MeshBasicMaterial,
   RingGeometry, type Scene, ShaderMaterial, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace,
 } from 'three';
-import { disposeOwned, geometry, pathGeometry } from '@ningine/renderer-three';
+import { disposeOwned, geometry, InstanceLayer, pathGeometry } from '@ningine/renderer-three';
 import { badges } from '../ui/hud';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Placement, Preview } from '../contracts';
@@ -61,8 +61,7 @@ export class Overlay {
   private wedgeGeo: BufferGeometry;
   private ringGeo = new RingGeometry(0.94, 1, 64);
   /** 每件装置脚下的彩色底环：一眼分清哪些是你的装置、各是什么 */
-  private feet: InstancedMesh;
-  private footM = new Matrix4();
+  private feet: InstanceLayer;
   private footC = new Color();
 
   constructor(scene: Scene, private source: Picture) {
@@ -82,12 +81,8 @@ export class Overlay {
     this.fan.renderOrder = 28;
     for (const m of [this.ring, this.inner, this.ghost, this.fan]) { m.visible = false; scene.add(m); }
     scene.add(this.wall, this.marks);
-    this.feet = new InstancedMesh(new RingGeometry(0.56, 0.86, 40).rotateX(-Math.PI / 2),
-      new MeshBasicMaterial({ transparent: true, opacity: 0.95, depthWrite: false, side: DoubleSide, blending: AdditiveBlending }), 128);
-    this.feet.frustumCulled = false;
-    this.feet.renderOrder = 9;
-    this.feet.count = 0;
-    scene.add(this.feet);
+    this.feet = new InstanceLayer(scene, new RingGeometry(0.56, 0.86, 40).rotateX(-Math.PI / 2),
+      new MeshBasicMaterial({ transparent: true, opacity: 0.95, depthWrite: false, side: DoubleSide, blending: AdditiveBlending }), 128, 9);
     this.routeMat = new ShaderMaterial({
       uniforms: { uTime: { value: 0 }, uAlpha: { value: 0.55 } },
       vertexShader: 'attribute float aT; varying float vT; varying float vS; attribute float aS; void main(){ vT = aT; vS = aS; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
@@ -225,14 +220,10 @@ export class Overlay {
       const size = footprint + 0.25;
       if (n >= 128) return;
       const pulse = 1 + Math.sin(time * 2.4 + n * 0.7) * 0.04;
-      this.footM.makeScale(size * pulse, 1, size * pulse).setPosition(x, y + 0.04, z);
-      this.feet.setMatrixAt(n, this.footM);
-      this.feet.setColorAt(n, this.footC.set(badges[this.source.chapter.badge(tool)].tint));
+      this.feet.stamp(x, y + 0.04, z, size * pulse, this.footC.set(badges[this.source.chapter.badge(tool)].tint));
       n++;
     });
-    this.feet.count = n;
-    this.feet.instanceMatrix.needsUpdate = true;
-    if (this.feet.instanceColor) this.feet.instanceColor.needsUpdate = true;
+    this.feet.finish();
   }
 
   update(time: number): void {
