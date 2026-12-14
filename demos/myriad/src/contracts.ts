@@ -1,5 +1,7 @@
 // 关卡与表现共用的纯数据，不携带会话、物理世界、AI 或导航图。
-import type { ChapterId, Discovery, EnemyKind, ToolId } from './catalog';
+import type { ChapterId, Direction, Discovery, EnemyKind, ToolId } from './catalog';
+
+export const gustWidth = (shape: Direction, distance: number) => shape.halfWidth! + distance * shape.spread!;
 
 export interface Position { x: number; y: number; z: number }
 

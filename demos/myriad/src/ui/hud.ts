@@ -1,13 +1,14 @@
 // 极简 HUD。布置阶段：装置栏（剩余数量）、撤销、清空、开战；观战阶段：心核、波次、速度、暂停。
 import type { Panel } from '../contracts';
 import discoveries from '../content/discoveries.json';
-import type { Discovery, ToolId } from '../catalog';
+import type { Direction, Discovery, ToolId } from '../catalog';
 import artwork from '../../dist/catalog/display/badges.json';
 import type { Burst } from '../render/fx';
 
-export interface Badge {
+export interface Badge extends Direction {
   name: string; hint: string; tint: string; badge: number; icon: string;
-  scale?: [number, number, number]; parts?: number;
+  mode: 'place' | 'line' | 'aim';
+  outline: { position: [number, number, number]; size: [number, number, number]; model: string | false; round: boolean }[];
   guide?: ToolId; width?: number; lift?: number; place?: Burst; shot?: 'spark' | 'flame' | 'flash';
 }
 export const badges = artwork as unknown as Record<ToolId, Badge>;

@@ -5,7 +5,6 @@ import { initPhysics, PHYSICS_HZ, RAPIER_WASM_FILE, type CompiledProject } from 
 import type { Recording } from '@ningine/game';
 import type { Vector3 } from 'three';
 import { Defs } from './core/defs';
-import { TOOLS } from './catalog';
 import { type Placement, snapshotPlan } from './game/placement';
 import { Session, type GameEvent, type SessionOptions } from './game/session';
 import { buildLevel, LEVELS } from './levels';
@@ -67,7 +66,7 @@ class App {
     this.input = new MapControls<ToolId>(canvas, {
       camera: () => this.view?.rig,
       target: () => this.session?.planning ? this.session.view : undefined,
-      draggable: tool => TOOLS[tool].mode !== 'place',
+      draggable: tool => badges[tool].mode !== 'place',
       selectable: object => this.session.placementOf(object) >= 0,
       place: (tool, at, from) => this.edit({ tool, at, from }),
       pick: object => this.edit({ object }),
@@ -151,7 +150,7 @@ class App {
 
   private preview(tool: ToolId, at: Vector3, from?: Vector3 | null) {
     const { rig, stage } = this.view;
-    const yaw = TOOLS[tool].mode === 'aim'
+    const yaw = badges[tool].mode === 'aim'
       ? Math.atan2(rig.target.x - stage.camera.position.x, rig.target.z - stage.camera.position.z) : 0;
     return this.session.preview({ tool, at, from, yaw });
   }

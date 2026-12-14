@@ -8,23 +8,16 @@ import { disposeOwned, geometry, InstanceLayer, pathGeometry, svgTexture } from 
 import { field, type Clock } from './field';
 import { badges } from '../ui/hud';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { Placement, Preview } from '../contracts';
+import { gustWidth, type Placement, type Preview } from '../contracts';
 import type { Picture } from '../picture';
 import type { ToolId } from '../catalog';
 import { make } from './shapes';
 import { models } from './things';
 
-/** 虚影按真实部位定位。塔基和线圈画轮廓，荆棘只画主簇。 */
-function ghostGeometry(source: Picture, tool: ToolId): BufferGeometry {
-  const style = badges[tool];
-  const parts = source.outline(tool).slice(0, style.parts);
-  parts.sort((a, b) => a.position[1] - b.position[1]);
-  const shapes = parts.map(({ material, position, size, round }) => {
-    const model = models[material === 'Millstone' ? 'Granite' : material];
-    const g = model && !['TowerStone', 'TeslaFrame', 'TeslaCoil', 'Masonry'].includes(material)
-      ? make(model.form, model.args) : round ? new SphereGeometry(1, 12, 8) : new BoxGeometry();
-    const scale = style.scale;
-    if (scale) size = size.map((x, i) => Math.round(x * scale[i]! * 1000) / 1000) as typeof size;
+function ghostGeometry(tool: ToolId): BufferGeometry {
+  const shapes = badges[tool].outline.map(({ model, position, size, round }) => {
+    const spec = model && models[model];
+    const g = spec ? make(spec.form, spec.args) : round ? new SphereGeometry(1, 12, 8) : new BoxGeometry();
     return g.scale(...size).translate(...position);
   });
   return shapes.length === 1 ? shapes[0]! : mergeGeometries(shapes.map(geometry.plainGeometry));
@@ -51,9 +44,10 @@ export class Overlay {
   private footC = new Color();
 
   constructor(scene: Scene, private source: Picture, clock: Clock = { value: 0 }) {
-    for (const tool of source.guides) {
-      if (source.mode(tool) === 'line') this.blocks.set(tool, new BoxGeometry(...source.outline(tool)[0]!.size));
-      else this.wedges.set(tool, geometry.strip(source.range(tool), 12, z => source.gustWidth(tool, z)));
+    for (const tool of Object.keys(badges) as ToolId[]) {
+      const spec = badges[tool];
+      if (spec.mode === 'line') this.blocks.set(tool, new BoxGeometry(...spec.outline[0]!.size));
+      else if (spec.mode === 'aim' && spec.halfWidth != null) this.wedges.set(tool, geometry.strip(source.range(tool), 12, z => gustWidth(spec, z)));
     }
     this.ring = new Mesh(new RingGeometry(0.93, 1, 72), new MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.75, depthWrite: false, side: DoubleSide }));
     this.ring.rotation.x = -Math.PI / 2;
@@ -85,7 +79,7 @@ export class Overlay {
 
   private geometry(tool: ToolId): BufferGeometry {
     let g = this.geos.get(tool);
-    if (!g) { g = ghostGeometry(this.source, tool); this.geos.set(tool, g); }
+    if (!g) { g = ghostGeometry(tool); this.geos.set(tool, g); }
     return g;
   }
 
@@ -108,7 +102,7 @@ export class Overlay {
     const { tool, x, y, z, yaw } = base;
     const ok = placements.length > 0;
     this.ghostMat.color.set(ok ? '#bff0ff' : '#ff7a6a');
-    if (this.source.mode(tool) === 'line') {
+    if (badges[tool].mode === 'line') {
       for (const list of [placements, blocked]) for (const p of list) {
         const b = new Mesh(this.blocks.get(tool)!, list === placements ? this.ghostMat : this.badMat);
         b.position.set(p.x, p.y + 0.02 + b.geometry.parameters.height / 2, p.z);
@@ -121,7 +115,7 @@ export class Overlay {
     this.ghost.visible = true;
     this.ghost.position.set(x, y + 0.02, z);
     this.ghost.rotation.y = yaw;
-    if (this.source.mode(tool) === 'aim') {
+    if (badges[tool].mode === 'aim') {
       this.fan.visible = true;
       this.fanMat.color.set(ok ? '#f0f8ff' : '#ff7a6a');
       this.aimWedge(this.fan, base, badges[tool].lift ?? 0.08);
@@ -161,13 +155,13 @@ export class Overlay {
     this.marks.clear();
     if (!s.planning) return;
     for (const p of s.placements) {
-      if (this.source.mode(p.tool) === 'line') continue;
+      if (badges[p.tool].mode === 'line') continue;
       const icon = new Sprite(new SpriteMaterial({ map: this.badge(p.tool), sizeAttenuation: false, depthTest: false, transparent: true }));
       icon.position.set(p.x, p.y + badges[p.tool].badge, p.z);
       icon.scale.setScalar(0.034);
       icon.renderOrder = 40;
       this.marks.add(icon);
-      const aimed = this.source.mode(p.tool) === 'aim';
+      const aimed = badges[p.tool].mode === 'aim';
       const mat = new MeshBasicMaterial({ color: badges[p.tool].tint, transparent: true, opacity: aimed ? 0.1 : 0.32, depthWrite: false, side: DoubleSide, blending: AdditiveBlending });
       const m = new Mesh(this.ringGeo, mat);
       if (aimed) {

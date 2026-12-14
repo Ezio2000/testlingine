@@ -3,7 +3,7 @@ import type { Session } from './game/session';
 import type { LevelSpec } from './levels/types';
 import { gait, KINDS } from './game/kinds';
 import { spawns } from './game/waves';
-import { gustWidth, TOOL_ORDER, TOOLS, type EnemyKind } from './catalog';
+import { TOOL_ORDER, TOOLS, type EnemyKind } from './catalog';
 import type { Chapter } from './contracts';
 import type { Picture, StandIn } from './picture';
 
@@ -59,18 +59,11 @@ export function present(s: Session): Picture {
     },
     placements: s.placements,
     remaining: tool => s.remaining(tool),
-    outline: tool => defs.points(TOOLS[tool].prefab).map(({ material, position, shape }) => ({
-      material: defs.materialName(material), position, round: shape.kind === 'sphere',
-      size: shape.kind === 'sphere' ? [shape.radius, shape.radius, shape.radius] : [2 * shape.hx, 2 * shape.hy, 2 * shape.hz],
-    })),
     range(tool) {
       const { data, anchor } = defs.tools.get(tool);
       return data.effect ? defs.radius(data.effect) : data.radius ?? data.overrides?.[data.anchor + '.TriggerRadius']
         ?? defs.initialValue(data.prefab, anchor, 'TriggerRadius')!;
     },
-    mode: tool => TOOLS[tool].mode,
-    guides: TOOL_ORDER.filter(t => TOOLS[t].mode === 'line' || (TOOLS[t].mode === 'aim' && TOOLS[t].halfWidth != null)),
-    gustWidth: (tool, distance) => gustWidth(TOOLS[tool], distance),
     routes: () => s.nav.groundRoutes().map(path => path.map(({ x, y, z }) => ({ x: x + 0.5, y, z: z + 0.5 }))),
     grass: p => v.hasTag(p, T.Grass),
     deep: (x, z) => s.liquidAt(x, z)?.kind === 'deep',

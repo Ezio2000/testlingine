@@ -9,7 +9,8 @@ export type ChapterId = keyof typeof chapters;
 export type EnemyKind = keyof typeof enemies;
 export type ToolId = keyof typeof tools;
 
-export interface ToolInfo extends ActionSpec {
+export interface Direction { halfWidth?: number; spread?: number }
+export interface ToolInfo extends ActionSpec, Direction {
   search?: { order: number; start: number; end: number; offset: number; max: number; grass?: boolean; guardAir?: boolean };
   spring?: string;
   turns?: boolean;
@@ -22,12 +23,7 @@ export interface ToolInfo extends ActionSpec {
   radius?: number;
   /** 占地半径：装置之间的最小间距由它决定 */
   size: number;
-  halfWidth?: number;
-  spread?: number;
 }
 
 export const TOOLS = tools as Record<ToolId, ToolInfo>;
 export const TOOL_ORDER = Object.keys(TOOLS) as ToolId[];
-
-/** 扇形的水平截面。预览与实际受力范围共用。 */
-export const gustWidth = (tool: ToolInfo, distance: number) => tool.halfWidth! + distance * tool.spread!;

@@ -12,6 +12,22 @@ function requireRef(id, owner, table, name) {
   return table[name];
 }
 
+// 局部几何仅由预制体决定。预览按部位名选择替代造型，false 表示显示碰撞轮廓。
+function preview(id, project, tool, style, models) {
+  const { parts, points } = project.prefabs[tool.prefab];
+  for (const name of Object.keys(style.preview ?? {})) requireRef(id, 'preview', parts, name);
+  return Object.keys(parts).slice(0, style.parts).map(name => {
+    const { material, shape, position } = points[parts[name]];
+    const fallback = project.definitions.materials[material].name;
+    const model = style.preview?.[name] ?? (Object.hasOwn(models, fallback) ? fallback : false);
+    if (model !== false) requireRef(id, 'preview.' + name, models, model);
+    const round = shape.kind === 'sphere';
+    const axes = round ? Array(3).fill(shape.radius) : [2 * shape.hx, 2 * shape.hy, 2 * shape.hz];
+    const size = style.scale ? axes.map((n, i) => Math.round(n * style.scale[i] * 1000) / 1000) : axes;
+    return { position, size, round, model };
+  }).sort((a, b) => a.position[1] - b.position[1]);
+}
+
 export function catalog(compiled, display = true) {
   const { entities, resources } = compiled;
   const tools = Object.create(null), enemies = Object.create(null);
@@ -59,7 +75,9 @@ export function catalog(compiled, display = true) {
       actors[id] = { ...style, parts: [...body, ...own], feedback };
     } else {
       if (!appearance.name || !appearance.icon) throw new Error(`实体 ${id} / 缺少名称或图标`);
-      badges[id] = { ...appearance, ...feedback };
+      const { preview: overrides, scale, parts, ...badge } = appearance;
+      const { mode, halfWidth, spread } = item.logic;
+      badges[id] = { ...badge, ...feedback, mode, halfWidth, spread, outline: preview(id, compiled.project, item.logic, appearance, models) };
       if (tools[id].mode === 'aim') {
         const guide = appearance.guide ?? id;
         const shape = requireRef(id, 'guide', tools, guide);

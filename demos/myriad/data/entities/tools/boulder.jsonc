@@ -7,6 +7,7 @@
     "behavior": {"components": ["nearest", "roll"], "cadence": "rule", "sense": {"height": 1.8, "ground": true}},
     "gameplay": {"mode": "place", "size": 0.62, "search": {"order": 7, "start": 0.4, "end": 0.85, "offset": 1.8, "max": 3.0}},
     "appearance": {
+      "preview": {"rock": "Granite"},
       "name": "滚石",
       "hint": "敌人走近就滚出去碾压，坡上会滚得更远",
       "tint": "#d8cbb8",

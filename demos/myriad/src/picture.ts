@@ -22,11 +22,7 @@ export interface Picture extends Panel, PartSource {
   material(point: number): string | null;
   grass(point: number): boolean;
   deep(x: number, z: number): boolean;
-  outline(tool: ToolId): readonly { material: string; position: readonly [number, number, number]; size: [number, number, number]; round: boolean }[];
   range(tool: ToolId): number;
-  mode(tool: ToolId): 'place' | 'line' | 'aim';
-  readonly guides: readonly ToolId[];
-  gustWidth(tool: ToolId, distance: number): number;
   routes(): readonly (readonly { x: number; y: number; z: number }[])[];
   feet(draw: (tool: ToolId, x: number, y: number, z: number, size: number) => void): void;
   aims(draw: (head: number, yaw: number, target: number) => void): void;

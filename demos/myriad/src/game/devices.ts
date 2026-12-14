@@ -1,7 +1,8 @@
 import { GRAVITY_Y, type Quat } from '@ningine/core';
 import type { Registry } from '@ningine/game';
 import { action, actuator, attract, bounce, pushCone, sensors, type Actuator, type Action } from '@ningine/presets/behaviors';
-import { gustWidth, type ToolId, type ToolInfo } from '../catalog';
+import type { ToolId, ToolInfo } from '../catalog';
+import { gustWidth } from '../contracts';
 import type { Session } from './session';
 import type { Foe } from './enemies';
 

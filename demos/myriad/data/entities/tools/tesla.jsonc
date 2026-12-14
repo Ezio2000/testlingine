@@ -8,6 +8,7 @@
     "behavior": {"components": []},
     "gameplay": {"mode": "place", "effect": "Arc", "size": 0.55, "search": {"order": 9, "start": 0.5, "end": 0.92, "offset": 1.2, "max": 2.2, "guardAir": true}},
     "appearance": {
+      "preview": {"base": false, "mast": false, "coil": false},
       "name": "雷塔",
       "hint": "周期放电，顺着水、金属和湿透的敌人传导",
       "tint": "#9ad8ff",
