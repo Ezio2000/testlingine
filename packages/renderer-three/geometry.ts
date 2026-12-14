@@ -1,6 +1,6 @@
 // 单位模型由部位矩阵缩放。盒子边长为 1，球体半径为 1。
 import {
-  BoxGeometry, BufferGeometry, ConeGeometry, CylinderGeometry, IcosahedronGeometry, LatheGeometry, PlaneGeometry,
+  BoxGeometry, BufferGeometry, Float32BufferAttribute, ConeGeometry, CylinderGeometry, IcosahedronGeometry, LatheGeometry, PlaneGeometry,
   Mesh, MeshStandardMaterial, type MeshStandardMaterialParameters, OctahedronGeometry, SphereGeometry, TorusGeometry, Vector2, Vector3,
 } from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -68,7 +68,8 @@ type Solid = {
   [K in keyof typeof primitives]: { shape: K; args: ConstructorParameters<(typeof primitives)[K]> }
 }[keyof typeof primitives];
 
-export type Primitive = (Solid | { shape: 'lathe'; profile: [number, number][]; sides: number }) & {
+export type Primitive = (Solid | { shape: 'triangles'; vertices: XYZ[] }
+  | { shape: 'lathe'; profile: [number, number][]; sides: number }) & {
   position?: XYZ;
   rotation?: XYZ;
   scale?: XYZ;
@@ -76,6 +77,13 @@ export type Primitive = (Solid | { shape: 'lathe'; profile: [number, number][]; 
 
 /** 使用 Three.js 构造参数装配静态部件。依次应用旋转（弧度）、缩放和平移。 */
 function baseGeometry(part: Primitive): BufferGeometry {
+  if (part.shape === 'triangles') {
+    if (!part.vertices.length || part.vertices.length % 3) throw new Error('三角形顶点数必须是 3 的正倍数');
+    const g = new BufferGeometry();
+    g.setAttribute('position', new Float32BufferAttribute(part.vertices.flat(), 3));
+    g.computeVertexNormals();
+    return g;
+  }
   return part.shape === 'lathe'
     ? new LatheGeometry(part.profile.map(([x, y]) => new Vector2(x, y)), part.sides)
     : Reflect.construct(primitives[part.shape], part.args) as BufferGeometry;

@@ -1,28 +1,14 @@
 // 装饰：不进模拟的云、浮石、火山口，以及空岛与星巅脚下的云海。
 import {
-  Color, IcosahedronGeometry, Mesh, MeshStandardMaterial, PlaneGeometry, Matrix4, Quaternion, Euler,
+  Color, Mesh, MeshStandardMaterial, PlaneGeometry, Matrix4, Quaternion, Euler,
   type Scene, Vector2, Vector3,
 } from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { scenery } from './shapes';
+import { make, scenery } from './shapes';
 import type { Theme } from './themes';
 import type { Scenery } from '../picture';
 import { field, type Clock } from './field';
 import { disposeOwned, geometry, InstanceLayer } from '@ningine/renderer-three';
 import { boulder } from '@ningine/presets/geometry';
-
-function cloudGeometry(): IcosahedronGeometry {
-  const parts = [];
-  for (let i = 0; i < 7; i++) {
-    const g = new IcosahedronGeometry(0.5 + (i % 3) * 0.18, 2);
-    g.translate((i - 3) * 0.42, Math.sin(i * 1.7) * 0.12 + (i === 3 ? 0.2 : 0), Math.cos(i * 2.3) * 0.25);
-    parts.push(g.index ? g.toNonIndexed() : g);
-  }
-  const m = mergeGeometries(parts);
-  m.scale(1, 0.55, 0.7);
-  m.computeVertexNormals();
-  return m as IcosahedronGeometry;
-}
 
 export class DecorView {
   private layers: { batch: InstanceLayer; items: Scenery['decor'] }[] = [];
@@ -41,7 +27,9 @@ export class DecorView {
       const material = new MeshStandardMaterial(cloud
         ? { color: base, roughness: 1, emissive: base, emissiveIntensity: theme.night ? 0.55 : 0.35, transparent: true, opacity: 0.78, depthWrite: false }
         : { color: new Color(theme.slab).lerp(new Color('#ffffff'), 0.25), roughness: 0.9, flatShading: true });
-      const batch = new InstanceLayer(scene, cloud ? cloudGeometry() : boulder(17, 1, 0.6), material, items.length);
+      const shape = cloud ? make('cloud').scale(1, 0.55, 0.7) : boulder(17, 1, 0.6);
+      if (cloud) shape.computeVertexNormals();
+      const batch = new InstanceLayer(scene, shape, material, items.length);
       batch.castShadow = !cloud;
       this.layers.push({ batch, items });
     }

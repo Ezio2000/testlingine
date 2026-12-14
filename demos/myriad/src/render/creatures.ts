@@ -1,9 +1,9 @@
 // 敌人的外观：模拟里它们只是球（会跳、会滚、会飞、会被点燃冻住电晕），这里画成有性格的小怪物。
 // 跳跃的拉伸挤压、翅膀拍打、受击闪白、着火发光、冻成冰坨，都由模拟状态驱动。
 import {
-  BufferAttribute, Color, ConeGeometry, DoubleSide, IcosahedronGeometry,
+  BufferAttribute, Color, DoubleSide, IcosahedronGeometry,
   Matrix4, type MeshStandardMaterial, PlaneGeometry, Quaternion,
-  type Scene, type Texture, TorusGeometry, Vector3, type BufferGeometry as BG,
+  type Scene, type Texture, Vector3, type BufferGeometry as BG,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { visibleDamage } from '../contracts';
@@ -42,7 +42,7 @@ const toonEyes = (x: number, y: number, z: number, r: number, iris = '#1a120c') 
 
 type Piece = (geometry.Primitive & { color: string; pair?: boolean; finish?: Finish })
   | { shape: 'eyes'; position: [number, number, number]; radius: number; color: string }
-  | { shape: 'wings' } | { shape: 'halo' } | { shape: 'bands' };
+  | { shape: 'wings' };
 interface ActorModel {
   glow: string; flap?: number; parts: Piece[]; palette?: Record<string, string>;
   feedback: Partial<Record<'spawn' | 'kill' | 'devoured', string>>;
@@ -55,13 +55,7 @@ function model(kind: EnemyKind): BG {
   const P: BG[] = [];
   const { palette, parts } = actors[kind];
   for (const p of parts) {
-    if (p.shape === 'bands') {
-      for (let i = -3; i <= 3; i++) {
-        const t = new TorusGeometry(Math.cos(i * 0.36) * 1.0, 0.07, 5, 24);
-        t.translate(0, 0, Math.sin(i * 0.36) * 1.0);
-        P.push(part(t, '#8fb6cc'));
-      }
-    } else if (p.shape === 'wings') {
+    if (p.shape === 'wings') {
       for (const s of [1, -1]) {
         const w = new PlaneGeometry(2.2, 1.2, 4, 1);
         w.rotateX(-Math.PI / 2);
@@ -73,9 +67,6 @@ function model(kind: EnemyKind): BG {
         }
         P.push(part(w, '#5a3a6a', 'wing'));
       }
-    } else if (p.shape === 'halo') {
-      for (let i = 0; i < 5; i++) P.push(part(new ConeGeometry(0.14, 0.7, 5)
-        .rotateX(-0.3).rotateZ(Math.sin(i * 1.3) * 0.5).translate(Math.sin(i * 1.3) * 0.45, 0.95, -0.2 + Math.cos(i * 1.3) * 0.3), '#e4fbff', 'gel'));
     } else {
       const color = palette?.[p.color] ?? p.color;
       if (p.shape === 'eyes') P.push(...toonEyes(...p.position, p.radius, color));
