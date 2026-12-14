@@ -234,9 +234,7 @@ export class Session {
 
   /** 竖直向下找表面高度（忽略高于 from 的东西） */
   groundAt(x: number, z: number, from = 40): number | null {
-    const hit = { body: -1, distance: 0 };
-    if (!this.view.raycast(x, from, z, 0, -1, 0, 120, hit)) return null;
-    return from - hit.distance;
+    return this.driver.query.groundAt(x, z, from, 120);
   }
 
   launch(desc: ObjectDesc, vx: number, vy: number, vz: number): void {

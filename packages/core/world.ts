@@ -520,6 +520,8 @@ export interface SimView extends Pick<RuleContext, 'nearby' | 'hasAttribute' | '
   objectVelocity(object: number, out: { [index: number]: number }): void;
   objectAngularVelocity(object: number, out: { [index: number]: number }): void;
   objectCenterOfMass(object: number, out: { [index: number]: number }): void;
+  /** 以任意世界坐标为中心，按点编号升序写入球内的存活点，包含边界。 */
+  nearbyAt(x: number, y: number, z: number, radius: number, out: Int32Array): number;
   /** 每个物体 TRANSFORM_STRIDE 个数：位置 xyz + 旋转四元数 xyzw */
   readonly transforms: ReadonlyNumbers;
   /** 物体现在的点，按点编号升序。已移除的物体返回空数组。 */
@@ -564,6 +566,13 @@ export function viewOf(sim: Sim): SimView {
     objectAngularVelocity(object, out) { sim.physics.vector(object, 'angvel', out); },
     objectCenterOfMass(object, out) { sim.physics.vector(object, 'worldCom', out); },
     nearby: sim.ruleContext.nearby,
+    nearbyAt(x, y, z, radius, out) {
+      if (!(radius >= 0) || !Number.isFinite(radius) || !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) {
+        throw new RangeError('无效球形查询');
+      }
+      ensureSpatialIndex(sim);
+      return queryRadius(sim.spatial, x, y, z, radius, -1, out);
+    },
     get transforms() { return sim.transforms; },
     objectPoints(object) {
       return sim.objectPoints[object] ?? [];

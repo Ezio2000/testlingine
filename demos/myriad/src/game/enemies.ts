@@ -44,8 +44,8 @@ export class Enemies {
     if (label === undefined) return;
     if (!Object.hasOwn(KINDS, label)) throw new Error('未知敌人 ' + label);
     const kind = label as EnemyKind, info = KINDS[kind], parts = defs.parts(info.prefab);
-    const core = points[parts.core ?? parts.body!];
-    if (core === undefined) throw new Error('敌人缺少主体 ' + label);
+    const instance = this.session.driver.instance(points, info.prefab);
+    const core = instance.part(parts.core === undefined ? 'body' : 'core');
     const hp = v.attribute(core, defs.attr.Health) ?? 1;
     const o = object * TRANSFORM_STRIDE;
     this.session.foes.set(core, {
@@ -133,12 +133,11 @@ export class Enemies {
     const climb = Math.max(0, ty - ground);
     const lift = info.gait === 'roll' && climb < 0.2 && !stuck ? 0 : this.session.view.attribute(foe.core, this.session.defs.attr.JumpHeight)! + climb + (stuck ? 0.6 : 0);
     const vy = lift > 0 ? Math.sqrt(2 * G * lift) : 0;
-    const m = this.session.view.objectMass(foe.object);
     if (info.gait === 'roll') {
-      const k = 0.45;
+      const m = this.session.view.objectMass(foe.object), k = 0.45;
       this.session.driver.impulse(foe.object, m * (dx * vH - foe.vx) * k, m * Math.max(0, vy - foe.vy), m * (dz * vH - foe.vz) * k);
     } else {
-      this.session.driver.impulse(foe.object, m * (dx * vH - foe.vx), m * (vy - foe.vy), m * (dz * vH - foe.vz));
+      this.session.driver.changeVelocity(foe.object, dx * vH - foe.vx, vy - foe.vy, dz * vH - foe.vz);
     }
   }
 
@@ -157,8 +156,7 @@ export class Enemies {
     const lift = Math.max(0, dy) + (nearHeart ? 0.85 : 1.4 + (attempt % 4) * 0.8);
     const vy = Math.sqrt(2 * G * lift);
     const time = (vy + Math.sqrt(2 * G * (lift - dy))) / G;
-    const m = this.session.view.objectMass(foe.object);
-    this.session.driver.impulse(foe.object, m * (dx / time - foe.vx), m * (vy - foe.vy), m * (dz / time - foe.vz));
+    this.session.driver.changeVelocity(foe.object, dx / time - foe.vx, vy - foe.vy, dz / time - foe.vz);
     foe.kickTick = foe.lastHop = tick;
     return true;
   }

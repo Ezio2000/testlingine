@@ -3,13 +3,15 @@ import {
   clearEvents, createSim, destroySim, enqueueCommand, enqueueReplayStep, hashState, hashToHex, isRuleStepDue, loadScene,
   OBJECT_REMOVED, OBJECT_SPAWNED, OBJECT_SPLIT, POINT_REMOVED, replay, stepPhysics, stepSim, viewOf,
   type Command, type CommandLog, type CompiledProject, type ObjectDesc, type SceneData,
-  type Sim, type SimOptions, type SimView, type Vec3,
+  type Sim, type SimEvent, type SimOptions, type SimView, type Vec3,
 } from '@ningine/core';
 import { Project, type PrefabOptions } from './project';
+import { GameQuery } from './query';
+import { PrefabInstance } from './instance';
 import { PointChanges, type PointFilter } from './changes';
 export { PointSet, type PointFilter } from './changes';
 export type PointSubscription = Pick<PointChanges, 'pending' | 'dispose'>;
-export { Project, type PrefabOptions };
+export { Project, GameQuery, PrefabInstance, type PrefabOptions };
 export { Rng, hash2, noise2, fbm2 } from './random';
 export {
   initPhysics, RAPIER_WASM_FILE, PHYSICS_HZ, PHYSICS_DT, MODIFIER_APPLIED,
@@ -37,6 +39,7 @@ interface SpawnOptions { requestId?: number; label?: string; velocity?: Vec3 }
 export class Game {
   readonly defs: Project;
   readonly view: SimView;
+  readonly query = new GameQuery(this);
   private readonly sim: Sim;
   private readonly recording?: CommandLog;
   private readonly live = new Set<number>();
@@ -122,6 +125,16 @@ export class Game {
 
   attribute(point: number, name: string) { return this.view.attribute(point, this.defs.attributeId(name)); }
   hasTag(point: number, name: string) { return this.view.hasTag(point, this.defs.tagId(name)); }
+
+  instance(source: SimEvent | readonly number[], name: string): PrefabInstance {
+    return new PrefabInstance(this.defs, this.view, name, source);
+  }
+
+  /** 用当前质量把速度增量换成重心冲量，仍然记录为普通 impulse 命令。 */
+  changeVelocity(object: number, dx: number, dy: number, dz: number): void {
+    const mass = this.view.objectMass(object);
+    this.impulse(object, mass * dx, mass * dy, mass * dz);
+  }
 
   /** 所有外部写入都进入下一物理步。回放只接受录制的命令。 */
   command(command: Command): void {

@@ -150,7 +150,8 @@ export function queryRadius(
   const maxZ = Math.floor((cz + reach) / cellSize);
   const cells = (maxX - minX + 1) * (maxY - minY + 1) * (maxZ - minZ + 1);
 
-  if (cells >= count) {
+  if (cells >= count || !Number.isSafeInteger(cells) || minX < -2147483648 || maxX > 2147483647 ||
+      minY < -2147483648 || maxY > 2147483647 || minZ < -2147483648 || maxZ > 2147483647) {
     // 要看的桶比点还多（半径远大于桶）：直接扫所有点更快，结果一样
     for (let point = 0; point < count; point++) {
       if (included[point] !== 1 || point === exclude) continue;

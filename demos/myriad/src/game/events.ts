@@ -1,6 +1,6 @@
 import { PointSet } from '@ningine/game';
 import type { Session } from './session';
-import { MODIFIER_APPLIED, PHYSICS_HZ, TRANSFORM_STRIDE } from '@ningine/core';
+import { MODIFIER_APPLIED, PHYSICS_HZ } from '@ningine/core';
 import type { EnemyKind, ToolId } from '../levels/types';
 
 export type GameEvent =
@@ -141,13 +141,11 @@ export class GameEvents {
 
   /** 爆炸：给范围内的动态物体径向冲量 */
   private blast(x: number, y: number, z: number, radius: number, power: number, skip: number): void {
-    const v = this.session.view, t = v.transforms;
-    for (const o of this.session.driver.dynamicObjects) {
+    const v = this.session.view;
+    for (const hit of this.session.driver.query.dynamicWithin([x, y, z], radius)) {
+      const { object: o, distance: dist } = hit;
       if (o === skip) continue;
-      const ox = t[o * TRANSFORM_STRIDE]!, oy = t[o * TRANSFORM_STRIDE + 1]!, oz = t[o * TRANSFORM_STRIDE + 2]!;
-      let dx = ox - x, dy = oy - y, dz = oz - z;
-      const dist = Math.hypot(dx, dy, dz);
-      if (dist > radius) continue;
+      let { dx, dy, dz } = hit;
       const len = dist || 1;
       dx /= len; dy /= len; dz /= len;
       dy = Math.max(dy, 0) + 0.75;

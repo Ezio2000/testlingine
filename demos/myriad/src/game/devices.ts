@@ -53,16 +53,13 @@ export class Devices {
     return this.session.view.attribute(d.point, this.session.defs.attr.TriggerRadius)!;
   }
 
-  private candidates = new Int32Array(0);
   // 用包围球取候选，水平射程和上下限仍按各装置的规则判断。
   private *nearFoes(d: Device, height: number, point = d.point): Iterable<Foe> {
     if (!this.session.foes.size) return;
     const v = this.session.view;
     if (!v.pointAlive[point]) { yield* this.session.foes.values(); return; }
-    if (this.candidates.length < v.pointCount) this.candidates = new Int32Array(v.pointCount * 2);
-    const count = v.nearby(point, Math.hypot(this.radius(d), height), this.candidates);
-    for (let i = 0; i < count; i++) {
-      const foe = this.session.foes.get(this.candidates[i]!);
+    for (const id of this.session.driver.query.nearby(point, Math.hypot(this.radius(d), height))) {
+      const foe = this.session.foes.get(id);
       if (foe) yield foe;
     }
   }
@@ -276,8 +273,8 @@ export class Devices {
       if (Math.abs(f.y - p[1]!) > 3.5) continue;
       const rx = p[0]! - f.x, rz = p[2]! - f.z, dist = Math.hypot(rx, rz);
       if (dist > R || dist < 0.9) continue;
-      const m = v.objectMass(f.object), s = (0.75 * (2.2 + dist * 0.9)) / dist;
-      this.session.driver.impulse(f.object, m * (rx * s - f.vx * 0.5), m * (2.6 - f.vy * 0.5), m * (rz * s - f.vz * 0.5));
+      const s = (0.75 * (2.2 + dist * 0.9)) / dist;
+      this.session.driver.changeVelocity(f.object, rx * s - f.vx * 0.5, 2.6 - f.vy * 0.5, rz * s - f.vz * 0.5);
       n++;
     }
     if (n) this.session.emit({ type: 'pull', x: p[0]!, y: p[1]!, z: p[2]!, radius: R });

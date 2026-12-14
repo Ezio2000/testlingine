@@ -155,3 +155,24 @@ test('同 tick 调度稳定，追帧不越过回放末尾，记录不受后续�
     } finally { copy.destroy(); }
   } finally { live.destroy(); }
 });
+
+test('世界坐标查询按中心筛选，拆分后部位身份稳定且归属更新', () => {
+  const g = new Game(defs, { scene: 'Bridge' });
+  try {
+    const bridge = g.instance(g.view.objectPoints(3), 'Bridge');
+    const center = bridge.part('center'), pos = [];
+    g.view.pointPosition(center, pos);
+    const ids = [bridge.part('a'), bridge.part('b'), center];
+    assert.deepEqual([...g.query.cylinder(pos, 1, 0)], ids);
+    assert.deepEqual([...g.query.box(pos, [1, 0, 0])], ids);
+    assert.equal(g.query.nearest(pos, 1, p => p !== center), ids[0]);
+    assert.equal(g.query.nearest(pos, 0), center);
+    assert.equal(bridge.objectOf('left'), bridge.objectOf('right'));
+    while (g.view.tick < 600) g.step();
+    assert.equal(bridge.objectOf('center'), null);
+    assert.equal(g.query.pointBounds(center), null);
+    assert.notEqual(bridge.objectOf('left'), bridge.objectOf('right'));
+    assert.ok(g.query.objectBounds(bridge.objectOf('left')));
+    assert.equal(g.hash(), '37ec3879');
+  } finally { g.destroy(); }
+});
