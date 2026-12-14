@@ -16,7 +16,7 @@ export function citadel(b: LevelBuilder): void {
     }
   }
   // 石阶：每两层之间两道（西面一道、南面一道），每级 0.5
-  const stairs = (cells: [number, number][], heights: number[]) => cells.forEach(([x, z], i) => b.col(x, z, heights[i % heights.length]!, 'Cobble', 'Bedrock', { style: 'stair' }));
+  const stairs = (cells: [number, number][], heights: number[]) => cells.forEach(([x, z], i) => b.col(x, z, heights[i % heights.length]!, 'Cobble', 'Bedrock'));
   for (const z of [11, 12]) stairs([[6, z], [7, z]], [1, 1.5]);
   for (const x of [17, 18]) stairs([[x, 6], [x, 7]], [1, 1.5]);
   for (const z of [19, 20]) stairs([[13, z], [14, z]], [2.5, 3]);
@@ -26,11 +26,11 @@ export function citadel(b: LevelBuilder): void {
   // 民居：高出街面的石屋，形成街巷
   const houses: [number, number, number, number][] = [[2, 2, 3, 3], [10, 2, 12, 3], [2, 15, 3, 17], [10, 10, 11, 11], [17, 9, 19, 10], [9, 22, 10, 24], [17, 17, 18, 18], [23, 16, 24, 17], [16, 23, 17, 25], [27, 24, 28, 25]];
   for (const [x0, z0, x1, z1] of houses) {
-    for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) b.col(x, z, TIERS[tier(x, z)]! + 1.8, null, 'Bedrock', { style: 'house' });
+    for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) b.col(x, z, TIERS[tier(x, z)]! + 1.8, null, 'Bedrock');
   }
   // 高架桥：比二层还高一点，从一层街道上方跨过（桥下净空两格，魔像也钻得过去），西端有两级台座
-  for (const z of [17, 18]) { b.col(8, z, 3, 'Cobble', 'Bedrock', { style: 'stair' }); b.col(9, z, 3.75, 'Cobble', 'Bedrock', { style: 'stair' }); }
-  b.slab(10, 17, 14, 18, 4.4, 'Stone', { thick: 0.15, hint: 'slab' });
+  for (const z of [17, 18]) { b.col(8, z, 3, 'Cobble', 'Bedrock'); b.col(9, z, 3.75, 'Cobble', 'Bedrock'); }
+  b.slab(10, 17, 14, 18, 4.4, 'Stone', 0.15);
   for (const x of [11, 13]) b.pillar(x + 0.5, 16.75, 2, 4.1, 'Stone', 0.18);
   // 木楼板（会塌的）
   b.mezzanine(12, 9, 13, 10, 2, 3.2);
@@ -38,13 +38,9 @@ export function citadel(b: LevelBuilder): void {
   // 台阶旁的石灯笼（推倒会点着草）
   for (const [x, z] of [[5.5, 13.7], [7.5, 6.5], [16.3, 5.4], [19.7, 5.4], [12.6, 21.4], [23.4, 12.4]] as const) {
     const c = b.column(Math.floor(x), Math.floor(z))!;
-    b.prefab('Lantern', x, c.top, z, { hint: 'lantern' });
+    b.prefab('Lantern', x, c.top, z);
   }
   for (const [x, z] of [[4, 5], [6, 21], [13, 5], [26, 10], [20, 20], [3, 26], [12, 27]] as const) b.tree(x, z);
-  for (const [x, z] of [[18.6, 12.3], [19.2, 12.9], [11.3, 25.8]] as const) b.prefab('Barrel', x, b.column(Math.floor(x), Math.floor(z))!.top, z, { hint: 'barrel' });
-  b.heart(26, 26);
-  b.rift(0, 0);
-  b.rift(0, 14);
-  b.rift(14, 0);
-  b.rift(1, 28, true, 6);
+  for (const [x, z] of [[18.6, 12.3], [19.2, 12.9], [11.3, 25.8]] as const) b.prefab('Barrel', x, b.column(Math.floor(x), Math.floor(z))!.top, z);
+  b.defend([26, 26], [0, 0], [0, 14], [14, 0], [1, 28, 6]);
 }

@@ -65,6 +65,7 @@ export type { Blocker };
 export interface BuiltLevel extends Landscape {
   spec: LevelSpec;
   scene: SceneData;
+  liquidGrid: ReadonlyMap<number, LiquidTile>;
   surfaces: Surface[];
   blockers: Blocker[];
   killY: number;

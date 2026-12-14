@@ -31,7 +31,7 @@ export function summit(b: LevelBuilder): void {
       const h = Math.round((h0 + (h1 - h0) * t) * 4) / 4;
       for (const [dx, dz] of [[0, 0], [1, 0], [0, 1]]) {
         const c = b.column(x + dx!, z + dz!);
-        if (!c) b.col(x + dx!, z + dz!, h, 'Cobble', 'Bedrock', { bottom: h - 0.7, style: 'step' });
+        if (!c) b.col(x + dx!, z + dz!, h, 'Cobble', 'Bedrock', { bottom: h - 0.7 });
       }
     }
   };
@@ -48,10 +48,7 @@ export function summit(b: LevelBuilder): void {
   for (const [x, z] of [[18, 3], [27, 9], [26, 21], [10, 20], [9, 10]] as const) b.tree(x, z);
   for (let i = 0; i < 10; i++) b.deco('cloud', b.rng.range(-10, W + 10), b.rng.range(-12, -8), b.rng.range(-10, D + 10), b.rng.range(2, 3.5));
   for (let i = 0; i < 16; i++) b.deco('rock', b.rng.range(-5, W + 5), b.rng.range(-2, 9), b.rng.range(-5, D + 5), b.rng.range(0.4, 1.3));
-  b.heart(CX, CZ);
   const [sx, sz] = isles[0]!;
-  b.rift(Math.floor(sx), Math.floor(sz) - 1);
-  b.rift(1, 1, true, 7);
-  b.rift(34, 28, true, 7);
   b.killY = -9;
+  b.defend([CX, CZ], [Math.floor(sx), Math.floor(sz) - 1], [1, 1, 7], [34, 28, 7]);
 }

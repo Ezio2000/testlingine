@@ -27,8 +27,6 @@ export interface Column {
   top: number;
   cap: CapMaterial;
   base: BaseMaterial;
-  /** 渲染风格提示（同一材料在不同主题下的变体），如 'cliff'、'path' */
-  style?: string;
   capPoint: number;
   basePoint: number;
 }

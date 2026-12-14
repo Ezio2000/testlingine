@@ -31,9 +31,5 @@ export function frost(b: LevelBuilder): void {
     if (!c || c.top > 1.4 || Math.hypot(x - 16, z - 23) < 3.5) continue;
     if (b.noise(x, z, 0.3, 2, 21) > 0.6 && b.rng.chance(0.55)) b.tree(x, z, 'Pine');
   }
-  b.heart(16, 23);
-  b.rift(6, 0);
-  b.rift(25, 0);
-  b.rift(2, 2, true, 4);
-  b.rift(29, 2, true, 4);
+  b.defend([16, 23], [6, 0], [25, 0], [2, 2, 4], [29, 2, 4]);
 }

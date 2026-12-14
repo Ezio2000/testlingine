@@ -13,9 +13,9 @@ export function sakura(b: LevelBuilder): void {
   }
   // 台阶：三处，每处两格，每级约 0.4
   for (const x of [5, 6, 15, 16, 26, 27]) {
-    b.col(x, 16, 1.3, 'Cobble', 'Bedrock', { style: 'stair' }); b.col(x, 15, 1.75, 'Cobble');
-    b.col(x, 17, 0.9, 'Cobble', 'Bedrock', { style: 'stair' });
-    b.col(x, 8, 2.6, 'Cobble', 'Bedrock', { style: 'stair' }); b.col(x, 9, 2.2, 'Cobble', 'Bedrock', { style: 'stair' });
+    b.col(x, 16, 1.3, 'Cobble', 'Bedrock'); b.col(x, 15, 1.75, 'Cobble');
+    b.col(x, 17, 0.9, 'Cobble', 'Bedrock');
+    b.col(x, 8, 2.6, 'Cobble', 'Bedrock'); b.col(x, 9, 2.2, 'Cobble', 'Bedrock');
   }
   // 锦鲤池与小木桥
   const pond = (cx: number, cz: number, rx: number, rz: number, lvl: number) => {
@@ -34,22 +34,18 @@ export function sakura(b: LevelBuilder): void {
   // 竹林
   for (let z = 10; z <= 15; z++) for (let x = 27; x <= 30; x++) if (b.rng.chance(0.45)) {
     const c = b.column(x, z);
-    if (c && c.top > 1) b.prefab('Bamboo', x + 0.5, c.top, z + 0.5, { hint: 'bamboo', rot: b.rng.range(0, 6) });
+    if (c && c.top > 1) b.prefab('Bamboo', x + 0.5, c.top, z + 0.5, b.rng.range(0, 6));
   }
   for (let z = 18; z <= 24; z++) for (let x = 25; x <= 30; x++) if (b.rng.chance(0.3)) {
     const c = b.column(x, z);
-    if (c) b.prefab('Bamboo', x + 0.5, c.top, z + 0.5, { hint: 'bamboo', rot: b.rng.range(0, 6) });
+    if (c) b.prefab('Bamboo', x + 0.5, c.top, z + 0.5, b.rng.range(0, 6));
   }
   // 樱花树
   for (const [x, z] of [[3, 3], [7, 5], [12, 2], [28, 2], [2, 11], [17, 11], [3, 19], [14, 24], [20, 20], [21, 6], [30, 7]] as const) b.tree(x, z);
   // 沿路的石灯笼（离树和木塔都有两格以上）
   for (const [x, z] of [[14.5, 5.5], [18.5, 2.5], [14.5, 10.5], [19.5, 14.5], [16.5, 21.5], [22.5, 23.5]] as const) {
     const c = b.column(Math.floor(x), Math.floor(z));
-    if (c) b.prefab('Lantern', x, c.top, z, { hint: 'lantern' });
+    if (c) b.prefab('Lantern', x, c.top, z);
   }
-  b.heart(16, 3);
-  b.rift(4, 25);
-  b.rift(16, 25);
-  b.rift(27, 25);
-  b.rift(1, 24, true, 4);
+  b.defend([16, 3], [4, 25], [16, 25], [27, 25], [1, 24, 4]);
 }

@@ -25,7 +25,7 @@ export function forge(b: LevelBuilder): void {
     const left = b.column(x0 - 1, z), right = b.column(x1 + 1, z);
     const h = Math.max(left?.top ?? 0.75, right?.top ?? 0.75);
     for (const x of [x0 - 1, x1 + 1]) b.col(x, z, h, 'Cobble', 'Bedrock');
-    b.bridge(x0 - 1, z, x1 + 1, z, h + 0.16, { material: 'Metal' });
+    b.bridge(x0 - 1, z, x1 + 1, z, h + 0.16, 'Metal');
   };
   bridgeAt(5, 11); bridgeAt(17, 11); bridgeAt(8, 22); bridgeAt(15, 22);
   // 火山口（熔岩弹从这里喷出）
@@ -34,13 +34,11 @@ export function forge(b: LevelBuilder): void {
   // 锻造区：金属机器与火药
   for (const [x, z] of [[5, 4], [6, 4], [5, 19], [26, 4], [27, 5]] as const) {
     const c = b.column(x, z)!;
-    b.box('Metal', x + 0.5, c.top + 0.6, z + 0.5, 0.45, 0.6, 0.45, { hint: 'ruin', block: true });
+    b.box('Metal', x + 0.5, c.top + 0.6, z + 0.5, 0.45, 0.6, 0.45, true);
   }
   for (const [x, z] of [[7.3, 9.4], [7.8, 10.1], [18.4, 12.2], [18.9, 12.8], [28.2, 7.3]] as const) {
     const c = b.column(Math.floor(x), Math.floor(z))!;
-    b.prefab('Barrel', x, c.top, z, { hint: 'barrel' });
+    b.prefab('Barrel', x, c.top, z);
   }
-  b.heart(30, 12);
-  b.rift(0, 6);
-  b.rift(0, 17);
+  b.defend([30, 12], [0, 6], [0, 17]);
 }

@@ -23,10 +23,10 @@ export function swamp(b: LevelBuilder): void {
   const ruins: [number, number][] = [[8, 6], [9, 16], [14, 10], [17, 4], [18, 18], [23, 9], [24, 15], [27, 6], [27, 18]];
   for (const [x, z] of ruins) {
     const top = b.height(x, z);
-    b.box('Metal', x + 0.5, Math.max(0, top) + 0.9, z + 0.5, 0.26, 0.9 + (x % 3) * 0.15, 0.26, { hint: 'ruin', block: true });
+    b.box('Metal', x + 0.5, Math.max(0, top) + 0.9, z + 0.5, 0.26, 0.9 + (x % 3) * 0.15, 0.26, true);
   }
   for (const [x0, z0, x1] of [[12, 13, 15], [19, 7, 22], [20, 20, 23]] as const) {
-    b.box('Metal', (x0 + x1) / 2 + 0.5, 0.35, z0 + 0.5, (x1 - x0 + 1) / 2, 0.14, 0.18, { hint: 'ruin' });
+    b.box('Metal', (x0 + x1) / 2 + 0.5, 0.35, z0 + 0.5, (x1 - x0 + 1) / 2, 0.14, 0.18);
   }
   // 腐朽的木栈道（湿透了，点不着）
   b.bridge(3, 11, 7, 11, 0.62);
@@ -36,8 +36,5 @@ export function swamp(b: LevelBuilder): void {
     const c = b.column(x, z);
     if (c && b.rng.chance(0.08)) b.tree(x, z);
   }
-  b.heart(29, 12);
-  b.rift(0, 5);
-  b.rift(0, 18);
-  b.rift(3, 1, true, 4);
+  b.defend([29, 12], [0, 5], [0, 18], [3, 1, 4]);
 }

@@ -30,7 +30,7 @@ export function caverns(b: LevelBuilder): void {
         const glow = b.noise(x, z, 0.35, 2, 7) > 0.55;
         b.col(x, z, hall ? 1 : 0.5, glow ? 'Moss' : 'Cobble', 'Bedrock');
       } else {
-        b.col(x, z, 3.5 + Math.round(b.noise(x, z, 0.25, 2, 19) * 4) * 0.25, null, 'Bedrock', { style: 'cave' });
+        b.col(x, z, 3.5 + Math.round(b.noise(x, z, 0.25, 2, 19) * 4) * 0.25, null, 'Bedrock');
       }
     }
   }
@@ -42,7 +42,7 @@ export function caverns(b: LevelBuilder): void {
     if (c && c.top < 2) b.liquid(x, z, 'deep', 0.3, -1.6);
   }
   b.bridge(14, 4, 17, 4, 0.66);
-  b.slab(14, 21, 17, 22, 0.62, 'Stone', { thick: 0.12, hint: 'slab' });
+  b.slab(14, 21, 17, 22, 0.62, 'Stone', 0.12);
   // 晶簇与孢子菇
   for (let z = 1; z < D - 1; z++) for (let x = 1; x < W - 1; x++) {
     const c = b.column(x, z);
@@ -50,12 +50,8 @@ export function caverns(b: LevelBuilder): void {
     const nearWall = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dz]) => (b.column(x + dx!, z + dz!)?.top ?? 0) > 2);
     if (!nearWall) continue;
     const r = b.rng.next();
-    if (r < 0.1) b.prefab('CrystalCluster', x + 0.5, c.top, z + 0.5, { hint: 'crystal', rot: b.rng.range(0, 6) });
-    else if (r < 0.15) b.prefab('SporeCap', x + 0.5, c.top, z + 0.5, { hint: 'spore' });
+    if (r < 0.1) b.prefab('CrystalCluster', x + 0.5, c.top, z + 0.5, b.rng.range(0, 6));
+    else if (r < 0.15) b.prefab('SporeCap', x + 0.5, c.top, z + 0.5);
   }
-  b.heart(28, 13);
-  b.rift(0, 4);
-  b.rift(0, 12);
-  b.rift(0, 21);
-  b.rift(2, 24, true, 3);
+  b.defend([28, 13], [0, 4], [0, 12], [0, 21], [2, 24, 3]);
 }

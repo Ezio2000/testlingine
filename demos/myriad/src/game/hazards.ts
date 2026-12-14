@@ -1,16 +1,12 @@
 import type { Session } from './session';
 import { RULE_DT } from '@ningine/core';
-import type { LiquidTile } from '../levels/types';
 
 export class Hazards {
   private readonly sink = new Map<number, number>();
   private readonly schedule;
-  private readonly liquidGrid = new Map<number, LiquidTile>();
 
   constructor(private readonly session: Session) {
-    const { spec, liquids, width } = session.level;
-    this.schedule = (spec.hazards ?? []).map(h => ({ ...h, next: h.start }));
-    for (const tile of liquids) this.liquidGrid.set(tile.z * width + tile.x, tile);
+    this.schedule = (session.level.spec.hazards ?? []).map(h => ({ ...h, next: h.start }));
   }
 
   /** 掉出世界的东西移除；沉进深水、熔岩的杂物移除（敌人由溺水与灼烧规律处理） */
@@ -48,7 +44,7 @@ export class Hazards {
     const { width, depth } = this.session.level;
     const fx = Math.floor(x), fz = Math.floor(z);
     if (fx < 0 || fz < 0 || fx >= width || fz >= depth) return undefined;
-    return this.liquidGrid.get(fz * width + fx);
+    return this.session.level.liquidGrid.get(fz * width + fx);
   }
 
   hazards(t: number): void {

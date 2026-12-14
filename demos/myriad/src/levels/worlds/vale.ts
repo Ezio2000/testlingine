@@ -44,10 +44,8 @@ export function vale(b: LevelBuilder): void {
   // 西岸零星的树与磨坊旁的火药桶
   for (const [x, z] of [[4, 2], [7, 19], [10, 9], [3, 13]] as const) b.tree(x, z);
   const c = b.column(11, 4)!;
-  b.prefab('Barrel', 11.3, c.top, 4.4, { hint: 'barrel' });
-  b.prefab('Barrel', 11.9, c.top, 3.7, { hint: 'barrel' });
-  b.prefab('Crate', 10.6, c.top, 3.6, { hint: 'crate' });
-  b.heart(27, 10);
-  b.rift(0, 5);
-  b.rift(0, 16);
+  b.prefab('Barrel', 11.3, c.top, 4.4);
+  b.prefab('Barrel', 11.9, c.top, 3.7);
+  b.prefab('Crate', 10.6, c.top, 3.6);
+  b.defend([27, 10], [0, 5], [0, 16]);
 }

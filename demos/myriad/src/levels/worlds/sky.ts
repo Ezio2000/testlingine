@@ -32,10 +32,6 @@ export function sky(b: LevelBuilder): void {
   for (const [x, z] of [[3, 6], [5, 9], [15, 11], [18, 16], [27, 3], [31, 21], [16, 15], [4, 20]] as const) b.tree(x, z);
   for (let i = 0; i < 11; i++) b.deco('cloud', b.rng.range(-10, W + 10), b.rng.range(-11, -7), b.rng.range(-10, D + 10), b.rng.range(2, 3.6));
   for (let i = 0; i < 12; i++) b.deco('rock', b.rng.range(-4, W + 4), b.rng.range(-2, 6), b.rng.range(-4, D + 4), b.rng.range(0.4, 1.2));
-  b.heart(30, 19);
-  b.rift(3, 7);
-  b.rift(4, 20);
-  b.rift(1, 1, true, 5);
-  b.rift(34, 1, true, 5);
   b.killY = -10;
+  b.defend([30, 19], [3, 7], [4, 20], [1, 1, 5], [34, 1, 5]);
 }
