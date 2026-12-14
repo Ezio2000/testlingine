@@ -20,6 +20,7 @@ try {
   check('chapters', `Record<${chapters}, Omit<import('~/levels/types').LevelSpec, 'id'>>`);
   check('cards', `Record<${chapters}, { top: string; bottom: string; art: string }>`);
   check('discoveries', 'Record<string, { title: string; hint: string }>');
+  check('weather', `Record<string, { kind: keyof typeof import('~/render/fx').P; velocity: [number, number, number] } & Record<string, unknown>>`);
   check('themes', `Record<${chapters}, import('~/render/themes').Style>`);
   check('palette', `{ recipes: Record<string, import('~/render/texgen').Recipe>; common: import('~/render/themes').Palette }`);
   check('badges', `Record<string, import('~/ui/hud').Badge>`);

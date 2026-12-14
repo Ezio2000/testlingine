@@ -1,15 +1,14 @@
 // 装饰：不进模拟的云、浮石、火山口，以及空岛与星巅脚下的云海。
 import {
-  Color, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion,
-  type Scene, Vector2, Vector3, Euler,
+  Color, IcosahedronGeometry, Mesh, MeshStandardMaterial, PlaneGeometry, Matrix4, Quaternion, Euler,
+  type Scene, Vector2, Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { scenery } from './shapes';
 import type { Theme } from './themes';
-import type { Decor } from '../contracts';
 import type { Scenery } from '../picture';
 import { field, type Clock } from './field';
-import { disposeOwned, geometry } from '@ningine/renderer-three';
+import { disposeOwned, geometry, InstanceLayer } from '@ningine/renderer-three';
 import { boulder } from '@ningine/presets/geometry';
 
 function cloudGeometry(): IcosahedronGeometry {
@@ -26,35 +25,25 @@ function cloudGeometry(): IcosahedronGeometry {
 }
 
 export class DecorView {
-  private euler = new Euler();
-  private clouds?: InstancedMesh;
-  private rocks?: InstancedMesh;
-  private cloudItems: Decor[] = [];
-  private rockItems: Decor[] = [];
+  private layers: { batch: InstanceLayer; items: Scenery['decor'] }[] = [];
+  private extra: Mesh[] = [];
   private sea?: Mesh;
-  private m = new Matrix4();
-  private q = new Quaternion();
-  readonly vents: Decor[] = [];
+  private transform = { position: new Vector3(), rotation: new Euler(), scale: new Vector3(), matrix: new Matrix4(), q: new Quaternion() };
+  readonly vents;
 
   constructor(scene: Scene, level: Scenery, theme: Theme, clock: Clock) {
-    for (const d of level.decor) {
-      if (d.kind === 'cloud') this.cloudItems.push(d);
-      else if (d.kind === 'rock') this.rockItems.push(d);
-      else if (d.kind === 'vent') this.vents.push(d);
-    }
-    if (this.cloudItems.length) {
+    this.vents = level.decor.filter(d => d.kind === 'vent');
+    for (const kind of ['cloud','rock']) {
+      const items = level.decor.filter(d => d.kind === kind);
+      if (!items.length) continue;
+      const cloud = kind === 'cloud';
       const base = new Color(theme.cloudSea ?? '#ffffff').lerp(new Color('#ffffff'), theme.night ? 0.35 : 0);
-      const mat = new MeshStandardMaterial({ color: base, roughness: 1, emissive: base, emissiveIntensity: theme.night ? 0.55 : 0.35, transparent: true, opacity: 0.78, depthWrite: false });
-      this.clouds = new InstancedMesh(cloudGeometry(), mat, this.cloudItems.length);
-      this.clouds.frustumCulled = false;
-      scene.add(this.clouds);
-    }
-    if (this.rockItems.length) {
-      const mat = new MeshStandardMaterial({ color: new Color(theme.slab).lerp(new Color('#ffffff'), 0.25), roughness: 0.9, flatShading: true });
-      this.rocks = new InstancedMesh(boulder(17, 1, 0.6), mat, this.rockItems.length);
-      this.rocks.frustumCulled = false;
-      this.rocks.castShadow = true;
-      scene.add(this.rocks);
+      const material = new MeshStandardMaterial(cloud
+        ? { color: base, roughness: 1, emissive: base, emissiveIntensity: theme.night ? 0.55 : 0.35, transparent: true, opacity: 0.78, depthWrite: false }
+        : { color: new Color(theme.slab).lerp(new Color('#ffffff'), 0.25), roughness: 0.9, flatShading: true });
+      const batch = new InstanceLayer(scene, cloud ? cloudGeometry() : boulder(17, 1, 0.6), material, items.length);
+      batch.castShadow = !cloud;
+      this.layers.push({ batch, items });
     }
     for (const v of this.vents) for (const mesh of Object.values(geometry.assembleMeshes(scenery.vent))) {
       mesh.position.add(new Vector3(v.x, v.y, v.z));
@@ -75,28 +64,25 @@ export class DecorView {
       scene.add(this.sea);
     }
   }
-  private extra: Mesh[] = [];
 
   update(time: number): void {
-    if (this.clouds) {
-      this.cloudItems.forEach((d, i) => {
-        const s = d.scale ?? 3;
-        this.q.setFromAxisAngle(new Vector3(0, 1, 0), (d.rot ?? 0) + i);
-        this.m.compose(new Vector3(d.x + Math.sin(time * 0.05 + i) * 2, d.y + Math.sin(time * 0.3 + i) * 0.2, d.z + time * 0.15 % 20), this.q, new Vector3(s, s, s));
-        this.clouds!.setMatrixAt(i, this.m);
+    const { position, rotation, scale, matrix, q } = this.transform;
+    for (const { batch, items } of this.layers) {
+      items.forEach(({ kind, x, y, z, scale: size = 1, rot = 0 }, i) => {
+        if (kind === 'cloud') {
+          position.set(x + Math.sin(time * 0.05 + i) * 2, y + Math.sin(time * 0.3 + i) * 0.2, z + time * 0.15 % 20);
+          rotation.set(0, rot + i, 0);
+          scale.setScalar(size);
+        } else {
+          position.set(x, y + Math.sin(time * 0.6 + i) * 0.3, z);
+          rotation.set(time * 0.1 + i, time * 0.13 + i * 2, 0);
+          scale.set(size, size * 0.8, size);
+        }
+        batch.put(matrix.compose(position, q.setFromEuler(rotation), scale));
       });
-      this.clouds.instanceMatrix.needsUpdate = true;
-    }
-    if (this.rocks) {
-      this.rockItems.forEach((d, i) => {
-        const s = d.scale ?? 1;
-        this.q.setFromEuler(this.euler.set(time * 0.1 + i, time * 0.13 + i * 2, 0));
-        this.m.compose(new Vector3(d.x, d.y + Math.sin(time * 0.6 + i) * 0.3, d.z), this.q, new Vector3(s, s * 0.8, s));
-        this.rocks!.setMatrixAt(i, this.m);
-      });
-      this.rocks.instanceMatrix.needsUpdate = true;
+      batch.finish();
     }
   }
 
-  dispose(): void { disposeOwned(this.clouds, this.rocks, this.sea, ...this.extra); }
+  dispose(): void { disposeOwned(this.sea, ...this.extra, ...this.layers.map(l => l.batch)); }
 }

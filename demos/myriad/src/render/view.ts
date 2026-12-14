@@ -10,6 +10,7 @@ import { CameraRig } from '@ningine/presets/controls';
 import type { TextureSet } from '@ningine/renderer-three';
 import { badges } from '../ui/hud';
 import profiles from '../content/cues.json';
+import weather from '../content/weather.json';
 import type { SoundName } from '../ui/audio';
 import type { Burst } from './fx';
 
@@ -317,29 +318,20 @@ export class GameView {
 
   private weather(dt: number): void {
     const fx = this.fx, t = this.rig.target, w = this.theme.weather;
-    const rate = { leaves: 6, dust: 14, snow: 60, rain: 140, motes: 14, embers: 30, sunbeams: 10, spores: 18, petals: 16, stardust: 22 }[w];
-    this.weatherAcc += rate * dt;
+    const layer = weather[w];
+    this.weatherAcc += layer.rate * dt;
     const span = this.rig.dist * 0.9;
     while (this.weatherAcc >= 1) {
-      this.weatherAcc -= 1;
+      this.weatherAcc--;
       const x = t.x + (Math.random() - 0.5) * span * 1.6, z = t.z + (Math.random() - 0.5) * span;
-      const y = t.y + 6 + Math.random() * 6;
-      switch (w) {
-        case 'leaves': fx.spawn(P.Leaf, x, y, z, 1.2, -0.7, 0.3, 9, 0.12, 0.12, 0x8ac050, 0xd8b04a, 0.9, false, { drag: 0.05, spin: 3 }); break;
-        case 'petals': fx.spawn(P.Petal, x, y, z, 1.0, -0.6, 0.5, 10, 0.1, 0.1, 0xffb8cc, 0xffe0ea, 0.95, false, { drag: 0.05, spin: 4 }); break;
-        case 'snow': fx.spawn(P.Snow, x, y, z, 0.3, -1.1, 0.1, 9, 0.06, 0.06, 0xffffff, 0xe8f4ff, 0.9, false, { drag: 0.02 }); break;
-        case 'rain':
-          fx.spawn(P.Rain, x, y + 4, z, -1.5, -16, -0.8, 1.1, 0.025, 0.025, 0xa8c8d8, 0xa8c8d8, 0.35, false, { drag: 0, stretch: 0.06 });
-          // 萤火虫：贴着水面慢慢飘
-          if (Math.random() < 0.06) fx.spawn(P.Glow, x, t.y + 0.4 + Math.random() * 1.2, z, (Math.random() - 0.5) * 0.4, 0.05, (Math.random() - 0.5) * 0.4, 5, 0.06, 0.05, 0xd8ff7a, 0x9aff6a, 1, true, { drag: 0 });
-          break;
-        case 'dust': fx.spawn(P.Glow, x, t.y + Math.random() * 3, z, 1.4, 0.1, 0.4, 6, 0.05, 0.05, 0xffe0b0, 0xffc890, 0.5, true, { drag: 0.02 }); break;
-        case 'motes': fx.spawn(P.Glow, x, t.y + Math.random() * 4, z, 0.2, 0.25, 0.1, 7, 0.05, 0.04, 0xfff6d0, 0xffd8f0, 0.8, true, { drag: 0.02 }); break;
-        case 'sunbeams': fx.spawn(P.Glow, x, t.y + Math.random() * 4, z, 0.25, 0.1, 0.15, 8, 0.045, 0.045, 0xffe4a8, 0xffc880, 0.7, true, { drag: 0.01 }); break;
-        case 'embers': fx.spawn(P.Glow, x, t.y - 2 + Math.random() * 2, z, 0.3, 1.2, 0.1, 6, 0.05, 0.02, 0xffa040, 0xff3a10, 1, true, { drag: 0.02 }); break;
-        case 'spores': fx.spawn(P.Glow, x, t.y + Math.random() * 3, z, 0.1, 0.2, 0.1, 9, 0.05, 0.05, Math.random() < 0.5 ? 0x6ae8ff : 0xff7ad8, 0xffffff, 0.9, true, { drag: 0.01 }); break;
-        case 'stardust': fx.spawn(P.Star, x, t.y + Math.random() * 6, z, 0, 0.1, 0, 3, 0.1, 0.02, 0xffffff, 0xb8c8ff, 0.9, true, { drag: 0 }); break;
-      }
+      const high = t.y + 6 + Math.random() * 6;
+      const y = 'height' in layer ? t.y + layer.base + Math.random() * layer.height : w === 'rain' ? high + 4 : high;
+      const c = Array.isArray(layer.color) ? layer.color[Math.random() < 0.5 ? 0 : 1]! : layer.color;
+      const [vx, vy, vz] = layer.velocity;
+      fx.spawn(P[layer.kind as keyof typeof P], x, y, z, vx!, vy!, vz!, layer.life, layer.startSize, layer.endSize,
+        parseInt(c.slice(1), 16), parseInt(layer.end.slice(1), 16), layer.alpha, layer.additive, layer.options);
+      // 雨夜的萤火虫贴水面飘动。
+      if (w === 'rain' && Math.random() < 0.06) fx.spawn(P.Glow, x, t.y + 0.4 + Math.random() * 1.2, z, (Math.random() - 0.5) * 0.4, 0.05, (Math.random() - 0.5) * 0.4, 5, 0.06, 0.05, 0xd8ff7a, 0x9aff6a, 1, true, { drag: 0 });
     }
   }
 

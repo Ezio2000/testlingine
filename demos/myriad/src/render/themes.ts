@@ -1,5 +1,6 @@
 import type { TextureLayer } from '@ningine/presets/materials';
 import type { Recipe } from './texgen';
+import type weather from '../content/weather.json';
 import themes from '../content/themes.json';
 import palette from '../content/palette.json';
 import type { ChapterId } from '../catalog';
@@ -8,7 +9,7 @@ import type { StageTheme } from '@ningine/presets/lighting';
 // 贴图由 GPU 按配方程序化生成（见 render/texgen.ts），同一配方在不同主题下换色。
 
 export type ThemeName = ChapterId;
-export type Weather = 'leaves' | 'dust' | 'snow' | 'rain' | 'motes' | 'embers' | 'sunbeams' | 'spores' | 'petals' | 'stardust';
+export type Weather = keyof typeof weather;
 /** 一个贴图层：配方 + 三个颜色参数（深、中、亮）+ 一个变化参数 */
 export type Layer = TextureLayer<Recipe>;
 

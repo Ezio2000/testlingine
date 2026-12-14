@@ -1,0 +1,12 @@
+{
+  "leaves": {"rate": 6, "kind": "Leaf", "velocity": [1.2, -0.7, 0.3], "life": 9, "startSize": 0.12, "endSize": 0.12, "color": "#8ac050", "end": "#d8b04a", "alpha": 0.9, "additive": false, "options": {"drag": 0.05, "spin": 3}},
+  "dust": {"rate": 14, "kind": "Glow", "height": 3, "base": 0, "velocity": [1.4, 0.1, 0.4], "life": 6, "startSize": 0.05, "endSize": 0.05, "color": "#ffe0b0", "end": "#ffc890", "alpha": 0.5, "additive": true, "options": {"drag": 0.02}},
+  "snow": {"rate": 60, "kind": "Snow", "velocity": [0.3, -1.1, 0.1], "life": 9, "startSize": 0.06, "endSize": 0.06, "color": "#ffffff", "end": "#e8f4ff", "alpha": 0.9, "additive": false, "options": {"drag": 0.02}},
+  "rain": {"rate": 140, "kind": "Rain", "velocity": [-1.5, -16, -0.8], "life": 1.1, "startSize": 0.025, "endSize": 0.025, "color": "#a8c8d8", "end": "#a8c8d8", "alpha": 0.35, "additive": false, "options": {"drag": 0, "stretch": 0.06}},
+  "motes": {"rate": 14, "kind": "Glow", "height": 4, "base": 0, "velocity": [0.2, 0.25, 0.1], "life": 7, "startSize": 0.05, "endSize": 0.04, "color": "#fff6d0", "end": "#ffd8f0", "alpha": 0.8, "additive": true, "options": {"drag": 0.02}},
+  "embers": {"rate": 30, "kind": "Glow", "height": 2, "base": -2, "velocity": [0.3, 1.2, 0.1], "life": 6, "startSize": 0.05, "endSize": 0.02, "color": "#ffa040", "end": "#ff3a10", "alpha": 1, "additive": true, "options": {"drag": 0.02}},
+  "sunbeams": {"rate": 10, "kind": "Glow", "height": 4, "base": 0, "velocity": [0.25, 0.1, 0.15], "life": 8, "startSize": 0.045, "endSize": 0.045, "color": "#ffe4a8", "end": "#ffc880", "alpha": 0.7, "additive": true, "options": {"drag": 0.01}},
+  "spores": {"rate": 18, "kind": "Glow", "height": 3, "base": 0, "velocity": [0.1, 0.2, 0.1], "life": 9, "startSize": 0.05, "endSize": 0.05, "color": ["#6ae8ff", "#ff7ad8"], "end": "#ffffff", "alpha": 0.9, "additive": true, "options": {"drag": 0.01}},
+  "petals": {"rate": 16, "kind": "Petal", "velocity": [1.0, -0.6, 0.5], "life": 10, "startSize": 0.1, "endSize": 0.1, "color": "#ffb8cc", "end": "#ffe0ea", "alpha": 0.95, "additive": false, "options": {"drag": 0.05, "spin": 4}},
+  "stardust": {"rate": 22, "kind": "Star", "height": 6, "base": 0, "velocity": [0, 0.1, 0], "life": 3, "startSize": 0.1, "endSize": 0.02, "color": "#ffffff", "end": "#b8c8ff", "alpha": 0.9, "additive": true, "options": {"drag": 0}}
+}
