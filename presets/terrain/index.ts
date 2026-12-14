@@ -1,9 +1,7 @@
 // 分块柱形地形。每个格子可指定表面、侧面和支撑点，负编号表示未绑定。
 import { Float32BufferAttribute, BufferGeometry, Color, Mesh, MeshStandardMaterial, type Scene } from 'three';
-import type { SimView } from '@ningine/game';
-import { ChunkMeshes } from './chunks';
-import { NOISE, TRIPLANAR } from './glsl';
-import { SURFACE_STATE, type AtlasUniforms } from './surface-state';
+import { ChunkMeshes, NOISE } from '@ningine/renderer-three';
+import { TRIPLANAR, SURFACE_STATE, type AtlasUniforms } from '../materials/state';
 
 export interface TerrainCell {
   top: number; bottom: number;
@@ -202,7 +200,7 @@ export class ColumnTerrain {
     return mesh;
   }
 
-  bind(view: Pick<SimView, 'pointAlive'>): void {
+  bind(view: { readonly pointAlive: ArrayLike<number> }): void {
     for (const point of this.bases.keys()) this.changed.add(point);
     this.sync(view);
   }
@@ -212,7 +210,7 @@ export class ColumnTerrain {
   }
 
   /** 支撑点移除或换局时，只重建自身和相邻的区块。 */
-  sync(view: Pick<SimView, 'pointAlive'>): void {
+  sync(view: { readonly pointAlive: ArrayLike<number> }): void {
     if (!this.changed.size) return;
     for (const point of this.changed) {
       const i = this.bases.get(point)!;
@@ -233,3 +231,5 @@ export class ColumnTerrain {
     this.material.dispose();
   }
 }
+
+export { FluidLayers, type FluidCell } from './fluids';

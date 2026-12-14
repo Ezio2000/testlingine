@@ -1,17 +1,20 @@
 // 程序化贴图：每个配方是一个可平铺的 GLSL 函数，输出颜色、高度、粗糙度与自发光遮罩。
 // 一次渲染（MRT）写入两张纹理数组：反照率+粗糙度（sRGB）与法线+高度+发光（线性）。
-import type { WebGLRenderer } from 'three';
-import { NOISE } from './glsl';
-import { bakeTextures, type TextureLayer } from './textures';
+import { Color, NoColorSpace, SRGBColorSpace, type WebGLRenderer } from 'three';
+import { NOISE, bakeTextures } from '@ningine/renderer-three';
+
+export interface TextureLayer<R extends string> {
+  recipe: R;
+  colors: [string, string, string];
+  param?: number;
+}
 
 /** 每个配方只写采样体，输入 uv，输出 c 颜色、h 高度、r 粗糙度、g 发光。 */
 interface Recipe { strength: number; body: string }
 
 export function surfaceBaker<R extends string>(recipes: Record<R, Recipe>) {
   const names = Object.keys(recipes) as R[];
-  const strength: Partial<Record<R, number>> = {};
   const branches = names.map((name, id) => {
-    strength[name] = recipes[name].strength;
     return `if (uRecipe == ${id}) {
 ${recipes[name].body}
 }`;
@@ -44,13 +47,29 @@ void main() {
 }
 `;
 
-  return (renderer: WebGLRenderer, layers: readonly [string, TextureLayer<R>][], size: number) =>
-    bakeTextures(renderer, layers, size, names, strength, fragment);
+  return (renderer: WebGLRenderer, layers: readonly [string, TextureLayer<R>][], size: number) => {
+    const u = {
+      uRecipe: { value: 0 }, uC0: { value: new Color() }, uC1: { value: new Color() }, uC2: { value: new Color() },
+      uP: { value: 0 }, uSize: { value: size }, uStrength: { value: 0 },
+    };
+    return bakeTextures(renderer, layers, size, {
+      fragmentShader: fragment, uniforms: u, colorSpaces: [SRGBColorSpace, NoColorSpace],
+      keyOf: l => `${l.recipe}|${l.colors.join()}|${l.param ?? 0}`,
+      prepare(layer) {
+        u.uRecipe.value = names.indexOf(layer.recipe);
+        u.uP.value = layer.param ?? 0;
+        u.uStrength.value = recipes[layer.recipe].strength;
+        // 颜色按 sRGB 数值传入，配方内部再转线性。
+        u.uC0.value.set(layer.colors[0]).convertLinearToSRGB();
+        u.uC1.value.set(layer.colors[1]).convertLinearToSRGB();
+        u.uC2.value.set(layer.colors[2]).convertLinearToSRGB();
+      },
+    });
+  };
 }
 
-/** 可按项目选择或覆盖的通用材质，调色板和变体参数由纹理层提供。 */
-export const surfaces = {
-  grass: { strength: 5, body: /* glsl */ `
+
+export const grass: Recipe = { strength: 5, body: /* glsl */ `
   float lo = fbm(uv, 3.0, 4, 0.5);
   float mid = fbm(uv + 0.27, 12.0, 3, 0.5);
   float b1 = streak(vec2(uv.x + uv.y, uv.y), vec2(70.0, 14.0));
@@ -66,8 +85,8 @@ export const surfaces = {
     vec3 fc = uP > 1.5 ? vec3(1.0, 0.74, 0.84) : mix(vec3(1.0, 0.93, 0.62), vec3(1.0), step(0.93, f.z));
     c = mix(c, fc, d); h = max(h, d * 0.8);
   }
-` },
-  drygrass: { strength: 5, body: /* glsl */ `
+` };
+export const drygrass: Recipe = { strength: 5, body: /* glsl */ `
   float lo = fbm(uv, 3.0, 4, 0.5);
   float b1 = streak(vec2(uv.x + uv.y, uv.y), vec2(56.0, 8.0));
   float b2 = streak(vec2(uv.x - uv.y, uv.x), vec2(56.0, 8.0));
@@ -77,8 +96,8 @@ export const surfaces = {
   vec3 dirt = mix(uC0 * 0.55, uC0 * 0.85, lo);
   c = mix(pal(lo * 0.6 + bl * 0.5), dirt, bare * (1.0 - bl));
   r = 0.92; g = 0.0;
-` },
-  moss: { strength: 6, body: /* glsl */ `
+` };
+export const moss: Recipe = { strength: 6, body: /* glsl */ `
   vec4 v = voronoi(uv, vec2(14.0), 1.0);
   float cushion = 1.0 - smoothstep(0.0, 0.75, v.x);
   float d = fbm(uv, 8.0, 5, 0.55);
@@ -96,8 +115,8 @@ export const surfaces = {
     float pe = smoothstep(0.16, 0.08, s.x) * step(0.74, s.z);
     c = mix(c, vec3(1.0, 0.72, 0.82), pe); h = max(h, pe * 0.7);
   }
-` },
-  sand: { strength: 4, body: /* glsl */ `
+` };
+export const sand: Recipe = { strength: 4, body: /* glsl */ `
   float w = fbm(uv, 2.0, 3, 0.5);
   float rip = pow(sin((uv.y * 18.0 + w * 5.0) * 6.2831853) * 0.5 + 0.5, 1.6);
   float grain = hash12(floor(uv * uSize));
@@ -105,16 +124,16 @@ export const surfaces = {
   h = rip * 0.6 + lo * 0.3 + grain * 0.1;
   c = pal(0.35 + lo * 0.35 + rip * 0.2 + (grain - 0.5) * 0.15);
   r = 0.95; g = 0.0;
-` },
-  snow: { strength: 3, body: /* glsl */ `
+` };
+export const snow: Recipe = { strength: 3, body: /* glsl */ `
   float d = fbm(uv, 3.0, 5, 0.5);
   float drift = fbm(uv + 2.3, 6.0, 3, 0.5);
   float sp = step(0.996, hash12(floor(uv * uSize)));
   h = d * 0.7 + drift * 0.3;
   c = mix(pal(0.55 + (h - 0.5) * 0.9), vec3(1.0), sp * 0.6);
   r = mix(0.7, 0.15, sp); g = sp * 0.3 * uP;
-` },
-  cobble: { strength: 9, body: /* glsl */ `
+` };
+export const cobble: Recipe = { strength: 9, body: /* glsl */ `
   vec4 v = voronoi(uv, vec2(7.0), 0.8);
   float stone = smoothstep(0.015, 0.09, v.w);
   float dome = 1.0 - v.x * 0.8;
@@ -122,8 +141,8 @@ export const surfaces = {
   h = stone * (0.55 + 0.35 * dome) + d * 0.1;
   c = mix(uC0 * 0.5 * (0.8 + d * 0.4), pal(0.3 + v.z * 0.6) * (0.85 + d * 0.3), stone);
   r = mix(0.95, 0.72, stone); g = 0.0;
-` },
-  ash: { strength: 5, body: /* glsl */ `
+` };
+export const ash: Recipe = { strength: 5, body: /* glsl */ `
   float d = fbm(uv, 4.0, 5, 0.55);
   vec4 v = voronoi(uv, vec2(5.0), 1.0);
   float crack = 1.0 - smoothstep(0.0, 0.035, v.w);
@@ -131,16 +150,16 @@ export const surfaces = {
   g = crack * smoothstep(0.45, 0.8, fbm(uv + 4.0, 3.0, 2, 0.5)) * 0.8;
   c = mix(pal(d * 0.9) * (1.0 - crack * 0.6), vec3(1.0, 0.35, 0.08), g * 0.5);
   r = 0.95;
-` },
-  dirt: { strength: 6, body: /* glsl */ `
+` };
+export const dirt: Recipe = { strength: 6, body: /* glsl */ `
   float d = fbm(uv, 4.0, 5, 0.5);
   vec4 v = voronoi(uv, vec2(26.0), 1.0);
   float peb = smoothstep(0.42, 0.25, v.x) * step(0.55, v.z);
   h = d * 0.6 + peb * 0.4;
   c = mix(pal(d * 0.8 + 0.1), pal(0.75 + v.z * 0.25), peb * 0.8);
   r = 0.93; g = 0.0;
-` },
-  rock: { strength: 8, body: /* glsl */ `
+` };
+export const rock: Recipe = { strength: 8, body: /* glsl */ `
   float w = fbm(uv, 3.0, 4, 0.5);
   float s = sin((uv.y * 7.0 + w * 1.6) * 6.2831853) * 0.5 + 0.5;
   vec4 v = voronoi(uv, vec2(4.0, 6.0), 1.0);
@@ -149,8 +168,8 @@ export const surfaces = {
   h = s * 0.35 + d * 0.45 + (1.0 - v.x) * 0.2 - crack * 0.4;
   c = pal(0.2 + s * 0.35 + d * 0.4 + (v.z - 0.5) * 0.2) * (1.0 - crack * 0.55);
   r = 0.85; g = 0.0;
-` },
-  sandstone: { strength: 7, body: /* glsl */ `
+` };
+export const sandstone: Recipe = { strength: 7, body: /* glsl */ `
   float w = fbm(uv, 2.0, 3, 0.5);
   float t = uv.y * 9.0 + w * 1.2;
   float band = hash12(vec2(mod(floor(t), 9.0), 3.0));
@@ -161,16 +180,16 @@ export const surfaces = {
   h = edge * 0.4 + d * 0.5 - hole * 0.4;
   c = pal(band * 0.8 + d * 0.25) * (0.82 + edge * 0.18) * (1.0 - hole * 0.35);
   r = 0.9; g = 0.0;
-` },
-  basalt: { strength: 8, body: /* glsl */ `
+` };
+export const basalt: Recipe = { strength: 8, body: /* glsl */ `
   vec4 v = voronoi(uv, vec2(6.0), 0.6);
   float face = smoothstep(0.0, 0.06, v.w);
   float d = fbm(uv, 10.0, 4, 0.5);
   h = face * (0.7 + d * 0.3);
   c = pal(v.z * 0.5 + d * 0.4) * mix(0.45, 1.0, face);
   r = mix(0.55, 0.8, face); g = 0.0;
-` },
-  marble: { strength: 3, body: /* glsl */ `
+` };
+export const marble: Recipe = { strength: 3, body: /* glsl */ `
   float w = fbm(uv, 3.0, 5, 0.55);
   float vein = pow(1.0 - abs(sin((uv.x * 3.0 + uv.y * 2.0 + w * 2.5) * 3.14159)), 10.0);
   vec4 tile = voronoi(uv, vec2(2.0), 0.0);
@@ -178,8 +197,8 @@ export const surfaces = {
   h = 0.6 - vein * 0.1 - seam * 0.5;
   c = mix(mix(uC2, uC0, vein * 0.7 + w * 0.15), uC1, seam * 0.6);
   r = 0.32 + seam * 0.4; g = 0.0;
-` },
-  plank: { strength: 6, body: /* glsl */ `
+` };
+export const plank: Recipe = { strength: 6, body: /* glsl */ `
   float rows = 4.0;
   float y = uv.y * rows; float b = floor(y); float fy = fract(y);
   float seam = smoothstep(0.0, 0.05, fy) * smoothstep(1.0, 0.95, fy);
@@ -200,8 +219,8 @@ export const surfaces = {
     float brace = max(1.0 - border, diag * border);
     c = mix(c, pal(0.85) * 0.9, brace * 0.6); h = max(h, brace * 0.85);
   } else if (uP > 0.5) c *= 0.85;
-` },
-  bark: { strength: 9, body: /* glsl */ `
+` };
+export const bark: Recipe = { strength: 9, body: /* glsl */ `
   float r1 = streak(uv.yx, vec2(4.0, 22.0));
   float r2 = streak(uv.yx + 0.3, vec2(8.0, 50.0));
   float ridges = r1 * 0.65 + r2 * 0.35;
@@ -210,8 +229,8 @@ export const surfaces = {
   h = ridges * 0.8 + d * 0.2;
   c = pal(ridges * 0.8 + d * 0.2) * (1.0 - crev * 0.5);
   r = 0.9; g = 0.0;
-` },
-  metal: { strength: 6, body: /* glsl */ `
+` };
+export const metal: Recipe = { strength: 6, body: /* glsl */ `
   float br = streak(uv, vec2(2.0, 220.0)) * 0.5 + streak(uv + 0.5, vec2(1.0, 90.0)) * 0.5;
   vec2 q = fract(uv * 2.0);
   float seam = smoothstep(0.0, 0.015, q.x) * smoothstep(1.0, 0.985, q.x) * smoothstep(0.0, 0.015, q.y) * smoothstep(1.0, 0.985, q.y);
@@ -226,8 +245,8 @@ export const surfaces = {
   c = mix(pal(0.45 + (br - 0.5) * 0.4) * (0.6 + 0.4 * seam), rc, rust * 0.8);
   c = mix(c, pal(0.9), rivet * 0.5);
   r = mix(0.36, 0.9, rust); g = 0.0;
-` },
-  brick: { strength: 9, body: /* glsl */ `
+` };
+export const brick: Recipe = { strength: 9, body: /* glsl */ `
   float rows = 4.0;
   float y = uv.y * rows; float row = floor(y);
   float x = uv.x * 2.0 + mod(row, 2.0) * 0.5;
@@ -242,8 +261,8 @@ export const surfaces = {
   h = block * (0.5 + bevel * 0.3 + d * 0.2);
   c = mix(uC0 * 0.55, pal(0.3 + bh * 0.5 + (d - 0.5) * 0.4), block);
   r = mix(0.95, 0.8, block); g = 0.0;
-` },
-  ice: { strength: 3, body: /* glsl */ `
+` };
+export const ice: Recipe = { strength: 3, body: /* glsl */ `
   vec4 v = voronoi(uv, vec2(4.0), 1.0);
   float crack = 1.0 - smoothstep(0.0, 0.012, v.w);
   vec4 v2 = voronoi(uv + 0.5, vec2(9.0), 1.0);
@@ -253,15 +272,15 @@ export const surfaces = {
   h = 0.6 - crack * 0.25 - crack2 * 0.1 + d * 0.1;
   c = mix(pal(0.35 + d * 0.4 + v.z * 0.15), vec3(1.0), max(crack * 0.8, crack2 * 0.4) + bub * 0.5);
   r = 0.06 + crack * 0.3; g = 0.0;
-` },
-  crystal: { strength: 6, body: /* glsl */ `
+` };
+export const crystal: Recipe = { strength: 6, body: /* glsl */ `
   vec4 v = voronoi(uv, vec2(5.0), 1.0);
   float edge = 1.0 - smoothstep(0.0, 0.03, v.w);
   h = 0.4 + v.z * 0.5 - edge * 0.2;
   c = mix(pal(0.25 + v.z * 0.6), uC2, edge);
   g = edge * 0.9 + v.z * 0.25; r = 0.08;
-` },
-  lava: { strength: 7, body: /* glsl */ `
+` };
+export const lava: Recipe = { strength: 7, body: /* glsl */ `
   vec4 v = voronoi(uv, vec2(5.0), 0.9);
   float crack = 1.0 - smoothstep(0.0, 0.09, v.w);
   float d = fbm(uv, 8.0, 4, 0.5);
@@ -269,8 +288,8 @@ export const surfaces = {
   c = mix(uC0 * (0.7 + d * 0.6), uC1, crack);
   g = crack * (0.6 + d * 0.4);
   r = mix(0.9, 0.4, crack);
-` },
-  leaves: { strength: 7, body: /* glsl */ `
+` };
+export const leaves: Recipe = { strength: 7, body: /* glsl */ `
   vec4 v = voronoi(uv, vec2(12.0), 1.0);
   vec4 v2 = voronoi(uv + 0.37, vec2(20.0), 1.0);
   float leaf = smoothstep(0.55, 0.25, v.x);
@@ -280,21 +299,26 @@ export const surfaces = {
   float t = leaf > leaf2 ? v.z : v2.z;
   c = pal(0.2 + t * 0.7) * (0.35 + 0.65 * L);
   r = 0.7; g = 0.0;
-` },
-  bamboo: { strength: 4, body: /* glsl */ `
+` };
+export const bamboo: Recipe = { strength: 4, body: /* glsl */ `
   float y = fract(uv.y * 3.0);
   float node = smoothstep(0.06, 0.0, y) + smoothstep(0.94, 1.0, y);
   float lines = streak(uv.yx, vec2(3.0, 60.0));
   h = 0.6 + node * 0.3 + lines * 0.1;
   c = pal(0.45 + lines * 0.3 - node * 0.3 + fbm(uv, 4.0, 3, 0.5) * 0.2);
   r = 0.45; g = 0.0;
-` },
-  roof: { strength: 8, body: /* glsl */ `
+` };
+export const roof: Recipe = { strength: 8, body: /* glsl */ `
   float y = uv.y * 6.0; float row = floor(y); float fy = fract(y);
   float x = uv.x * 6.0 + mod(row, 2.0) * 0.5; float fx = fract(x);
   float curve = sin(fx * 3.14159);
   h = curve * 0.6 + (1.0 - fy) * 0.3;
   c = pal(0.3 + curve * 0.4 + hash12(vec2(mod(floor(x), 6.0), mod(row, 6.0))) * 0.2) * (0.6 + 0.4 * smoothstep(0.0, 0.15, fy));
   r = 0.6; g = 0.0;
-` },
-} satisfies Record<string, Recipe>;
+` };
+
+/** 可按名称单独导入，也可一次选择全部。 */
+export const surfaces = {
+  grass, drygrass, moss, sand, snow, cobble, ash, dirt, rock, sandstone, basalt, marble,
+  plank, bark, metal, brick, ice, crystal, lava, leaves, bamboo, roof,
+};

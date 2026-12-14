@@ -1,4 +1,4 @@
-import { surfaceBaker, surfaces } from '@ningine/renderer-three';
+import { surfaceBaker, surfaces } from '@ningine/presets/materials';
 
 // 各章共用基础材质，晶洞、星岩和云石追加各自的采样方式。
 const recipes = {

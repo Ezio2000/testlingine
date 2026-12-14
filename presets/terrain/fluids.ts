@@ -1,11 +1,11 @@
 // 液面：水（深浅、岸边泡沫、结冰、带电）、熔岩（流动的壳与裂缝、凝固）、薄冰（融化后消失）。
 import {
-  Float32BufferAttribute, BufferGeometry, Color, DoubleSide, Mesh, ShaderMaterial, UniformsLib, UniformsUtils,
+  type BufferGeometry, Color, DoubleSide, Mesh, ShaderMaterial, UniformsLib, UniformsUtils,
   type Scene, type Vector3,
 } from 'three';
-import { NOISE } from './glsl';
-import { SURFACE_STATE, type SurfaceUniforms } from './surface-state';
-import type { StageTheme } from './stage';
+import { NOISE, tileGeometry, type GridTile as FluidCell } from '@ningine/renderer-three';
+import { SURFACE_STATE, type SurfaceUniforms } from '../materials/state';
+import type { StageTheme } from '@ningine/renderer-three';
 
 const VERT = /* glsl */ `
   attribute float aPoint; attribute float aShore; attribute float aDepth;
@@ -124,7 +124,7 @@ const ICE_FRAG = /* glsl */ `
 
 const shaders = { water: WATER_FRAG, lava: LAVA_FRAG, ice: ICE_FRAG };
 
-export interface FluidCell { x: number; z: number; y: number; depth: number; point: number }
+export type { FluidCell };
 type Lighting = Pick<StageTheme, 'sun' | 'sky'> & { water: { shallow: string; deep: string; foam: string } };
 
 /** 单位格液面。调用方提供高度、水深与岸线判断，可在同一格叠放水和冰。 */
@@ -146,23 +146,7 @@ export class FluidLayers {
 
   add(kind: keyof typeof shaders, tiles: readonly FluidCell[], renderOrder = 0): void {
     if (!tiles.length) return;
-    const pos: number[] = [], points: number[] = [], shore: number[] = [], depth: number[] = [];
-    const { land } = this;
-    for (const tile of tiles) {
-      for (const [dx, dz] of [[0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [1, 0]] as const) {
-        const x = tile.x + dx, z = tile.z + dz;
-        pos.push(x, tile.y, z);
-        points.push(tile.point);
-        depth.push(tile.depth);
-        shore.push(land(x - 1, z - 1) || land(x, z - 1) || land(x - 1, z) || land(x, z) ? 1 : 0);
-      }
-    }
-    const g = new BufferGeometry();
-    g.setAttribute('position', new Float32BufferAttribute(pos, 3));
-    g.setAttribute('aPoint', new Float32BufferAttribute(points, 1));
-    g.setAttribute('aShore', new Float32BufferAttribute(shore, 1));
-    g.setAttribute('aDepth', new Float32BufferAttribute(depth, 1));
-    g.computeBoundingSphere();
+    const g = tileGeometry(tiles, this.land);
     const transparent = kind !== 'lava';
     const material = new ShaderMaterial({
       uniforms: this.uniforms, vertexShader: VERT, fragmentShader: shaders[kind],

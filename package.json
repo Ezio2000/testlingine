@@ -33,6 +33,7 @@
   },
   "workspaces": [
     "packages/*",
+    "presets",
     "demos/*"
   ]
 }

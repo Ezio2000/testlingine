@@ -1,5 +1,6 @@
 import type { Scene } from 'three';
-import { ColumnTerrain, type TerrainCell, type TerrainUniforms, type TextureSet } from '@ningine/renderer-three';
+import { ColumnTerrain, type TerrainCell, type TerrainUniforms } from '@ningine/presets/terrain';
+import type { TextureSet } from '@ningine/renderer-three';
 import type { BuiltLevel } from '../levels/types';
 import type { Theme } from '../levels/themes';
 

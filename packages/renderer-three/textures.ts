@@ -1,13 +1,7 @@
 import {
-  ClampToEdgeWrapping, Color, GLSL3, LinearMipmapLinearFilter, LinearFilter, Mesh, NoColorSpace, OrthographicCamera, PlaneGeometry,
-  RawShaderMaterial, RepeatWrapping, Scene, SRGBColorSpace, WebGLArrayRenderTarget, type WebGLRenderer,
+  ClampToEdgeWrapping, type IUniform, GLSL3, LinearMipmapLinearFilter, LinearFilter, Mesh, OrthographicCamera, PlaneGeometry,
+  RawShaderMaterial, RepeatWrapping, Scene, WebGLArrayRenderTarget, type WebGLRenderer,
 } from 'three';
-
-export interface TextureLayer<R extends string> {
-  recipe: R;
-  colors: [string, string, string];
-  param?: number;
-}
 
 const VERT = /* glsl */ `
 precision highp float;
@@ -25,16 +19,19 @@ export interface TextureSet {
   dispose(): void;
 }
 
-/** 生成一组纹理层。layers 的键是名字（通常是材料名）。 */
-export function bakeTextures<R extends string>(
-  renderer: WebGLRenderer, layers: readonly [string, TextureLayer<R>][], size: number,
-  recipes: readonly R[], strength: Partial<Record<R, number>>, fragmentShader: string,
-): TextureSet {
-  if (!layers.length) throw new Error('至少需要一层纹理');
-  type Layer = TextureLayer<R>;
-  // 相同配方与颜色的层合并
-  const unique: Layer[] = [];
-  const keyOf = (l: Layer) => `${l.recipe}|${l.colors.join()}|${l.param ?? 0}`;
+export interface BakeOptions<T> {
+  fragmentShader: string;
+  uniforms: Record<string, IUniform>;
+  colorSpaces: readonly string[];
+  keyOf(layer: T): string;
+  prepare(layer: T): void;
+}
+
+/** 把命名层合并到纹理数组。附件数量和通道由着色器及 colorSpaces 决定。 */
+export function bakeTextures<T>(renderer: WebGLRenderer, layers: readonly [string, T][], size: number,
+  { fragmentShader, uniforms, colorSpaces, keyOf, prepare }: BakeOptions<T>): TextureSet {
+  if (!layers.length || !colorSpaces.length) throw new Error('至少需要一层纹理和一个颜色附件');
+  const unique: T[] = [];
   const keys = new Map<string, number>();
   const index = new Map<string, number>();
   for (const [name, layer] of layers) {
@@ -42,9 +39,9 @@ export function bakeTextures<R extends string>(
     if (!keys.has(k)) { keys.set(k, unique.length); unique.push(layer); }
     index.set(name, keys.get(k)!);
   }
-  const target = new WebGLArrayRenderTarget(size, size, unique.length, { count: 2, depthBuffer: false });
-  const [albedo, normal] = target.textures as [typeof target.texture, typeof target.texture];
-  for (const t of target.textures) {
+  const target = new WebGLArrayRenderTarget(size, size, unique.length, { count: colorSpaces.length, depthBuffer: false });
+  for (const [i, t] of target.textures.entries()) {
+    t.colorSpace = colorSpaces[i]!;
     t.wrapS = t.wrapT = RepeatWrapping;
     // 多附件数组纹理的后续附件可能缺失 wrapR，需显式设置 WebGL 的第三个方向。
     Object.assign(t, { wrapR: ClampToEdgeWrapping });
@@ -53,14 +50,8 @@ export function bakeTextures<R extends string>(
     t.generateMipmaps = true;
     t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   }
-  albedo.colorSpace = SRGBColorSpace;
-  normal.colorSpace = NoColorSpace;
   const material = new RawShaderMaterial({
-    glslVersion: GLSL3, vertexShader: VERT, fragmentShader, depthTest: false, depthWrite: false,
-    uniforms: {
-      uRecipe: { value: 0 }, uC0: { value: new Color() }, uC1: { value: new Color() }, uC2: { value: new Color() },
-      uP: { value: 0 }, uSize: { value: size }, uStrength: { value: 6 },
-    },
+    glslVersion: GLSL3, vertexShader: VERT, fragmentShader, uniforms, depthTest: false, depthWrite: false,
   });
   const quad = new Mesh(new PlaneGeometry(2, 2), material);
   quad.frustumCulled = false;
@@ -71,14 +62,7 @@ export function bakeTextures<R extends string>(
   const face = renderer.getActiveCubeFace(), mip = renderer.getActiveMipmapLevel();
   try {
     unique.forEach((layer, i) => {
-      const u = material.uniforms;
-      u.uRecipe!.value = Math.max(0, recipes.indexOf(layer.recipe));
-      // 颜色按 sRGB 数值传入，配方内部再转线性
-      (u.uC0!.value as Color).set(layer.colors[0]).convertLinearToSRGB();
-      (u.uC1!.value as Color).set(layer.colors[1]).convertLinearToSRGB();
-      (u.uC2!.value as Color).set(layer.colors[2]).convertLinearToSRGB();
-      u.uP!.value = layer.param ?? 0;
-      u.uStrength!.value = strength[layer.recipe] ?? 6;
+      prepare(layer);
       renderer.setRenderTarget(target, i);
       renderer.render(scene, camera);
     });

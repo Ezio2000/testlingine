@@ -3,11 +3,13 @@ import type { BufferGeometry, Scene } from 'three';
 import type { Session } from '../game/session';
 import type { Theme } from '../levels/themes';
 import type { BuiltLevel } from '../levels/types';
-import { geometry, PartMeshes, type PartModel, type AtlasUniforms, type TextureSet } from '@ningine/renderer-three';
+import { crown as treeCrown } from '@ningine/presets/geometry';
+import type { TextureSet } from '@ningine/renderer-three';
+import { SurfaceMeshes, type SurfaceModel, type AtlasUniforms } from '@ningine/presets/materials';
 import * as S from './shapes';
 
 /** 外观模式：0 普通 1 木桶 2 线圈 3 炽热 4 晶体 5 水球 6 树叶 7 符文石 8 翅膀 */
-type KindSpec = Omit<PartModel, 'layer'> & { layer: string };
+type KindSpec = Omit<SurfaceModel, 'layer'> & { layer: string };
 
 const geoCache = new Map<string, BufferGeometry>();
 function geo(key: string, make: () => BufferGeometry): () => BufferGeometry {
@@ -33,15 +35,15 @@ function specs(theme: Theme): Record<string, KindSpec> {
     PowderKeg: { geometry: geo('barrel', S.barrel), layer: 'Plank', mode: 1, tint: '#d04a2a', extra: [1.0, 1.0, 1.0] },
     // 关卡里的火药桶是本色木桶；玩家的火药桶是醒目的红色
     Barrel: { geometry: geo('barrel', S.barrel), layer: 'Plank', mode: 1, tint: '#9a6a44' },
-    SporePod: { geometry: geo('spore', () => geometry.crown('mushroom', 5)), layer: 'Leaves', mode: 6, glow: '#ff6ad8', tint: '#ff8ae0', extra: [1.1, 1.0, 1.1] },
+    SporePod: { geometry: geo('spore', () => treeCrown('mushroom', 5)), layer: 'Leaves', mode: 6, glow: '#ff6ad8', tint: '#ff8ae0', extra: [1.1, 1.0, 1.1] },
     Crate: { geometry: geo('rbox', () => S.roundedBox(0.08)), layer: 'Crate', texScale: 1.0 },
     Masonry: { geometry: geo('rbox6', () => S.roundedBox(0.06)), layer: 'Masonry', texScale: 0.9 },
     WaterOrb: { geometry: geo('sphere3', () => S.sphere(3)), layer: 'ThinIce', mode: 5, tint: '#5ec8ff', shadow: false },
     Bramble: { geometry: geo('bramble', () => S.bramble(3)), layer: 'Leaves', mode: 6, tint: '#4a7a30', extra: [1.15, 1.0, 1.15] },
-    Leaves: { geometry: geo('crown-' + style, () => geometry.crown(crown, 1)), layer: 'Leaves', mode: style === 'crystal' ? 4 : 6,
+    Leaves: { geometry: geo('crown-' + style, () => treeCrown(crown, 1)), layer: 'Leaves', mode: style === 'crystal' ? 4 : 6,
       glow: style === 'crystal' || style === 'mushroom' ? theme.foliage.b : undefined, tint: style === 'crystal' ? theme.foliage.b : undefined,
       extra: style === 'pine' ? [1.0, 1.25, 1.0] : [1.25, 1.1, 1.25] },
-    'Leaves:pine': { geometry: geo('crown-pine', () => geometry.crown('pine', 1)), layer: 'Leaves', mode: 6, extra: [1.05, 1.3, 1.05] },
+    'Leaves:pine': { geometry: geo('crown-pine', () => treeCrown('pine', 1)), layer: 'Leaves', mode: 6, extra: [1.05, 1.3, 1.05] },
     Trunk: { geometry: geo('trunk', S.trunk), layer: 'Trunk', texScale: 1.4, extra: [0.85, 1.0, 0.85] },
     Root: { geometry: geo('trunk', S.trunk), layer: 'Root', extra: [0.55, 1.6, 0.55] },
     Bamboo: { geometry: geo('cyl', () => S.cylinder(8)), layer: 'Bamboo', texScale: 1.6 },
@@ -125,7 +127,7 @@ const effects = {
   }`,
 };
 
-export class Things extends PartMeshes {
+export class Things extends SurfaceMeshes {
   private terrainPoints: Uint8Array;
 
   constructor(scene: Scene, private level: BuiltLevel, theme: Theme, textures: TextureSet, shared: AtlasUniforms) {

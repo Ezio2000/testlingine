@@ -1,10 +1,10 @@
 // 草丛：长在可燃地表上的实例化草簇。随风摇摆；着火时发光收缩，烧焦变黑变矮，结霜发白。
 import {
-  Float32BufferAttribute, BufferGeometry, Color, DoubleSide, InstancedBufferAttribute, InstancedMesh, Matrix4,
-  MeshStandardMaterial, Quaternion, type Scene, Vector3,
+  Float32BufferAttribute, BufferGeometry, Color, DoubleSide, InstancedBufferAttribute, InstancedMesh,
+  MeshStandardMaterial, type Scene,
 } from 'three';
-import { NOISE } from './glsl';
-import { SURFACE_STATE, type SurfaceUniforms } from './surface-state';
+import { NOISE, scatter } from '@ningine/renderer-three';
+import { SURFACE_STATE, type SurfaceUniforms } from '../materials/state';
 
 function tuftGeometry(): BufferGeometry {
   const pos: number[] = [], nor: number[] = [], h: number[] = [];
@@ -40,22 +40,14 @@ export class GrassField {
   readonly mesh?: InstancedMesh<BufferGeometry, MeshStandardMaterial>;
 
   constructor(scene: Scene, patches: Iterable<GrassPatch>, shared: SurfaceUniforms, colors: [string, string], seed = 1) {
-    const matrices: number[] = [], points: number[] = [], styles: number[] = [];
-    const matrix = new Matrix4(), position = new Vector3(), size = new Vector3();
-    const q = new Quaternion(), up = new Vector3(0, 1, 0);
-    const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-    for (const c of patches) {
-      const count = Math.round(c.density * (0.6 + rnd() * 0.8));
-      for (let i = 0; i < count; i++) {
-        position.set(c.x + 0.08 + rnd() * 0.84, c.y, c.z + 0.08 + rnd() * 0.84);
-        const scale = 0.7 + rnd() * 0.7;
-        q.setFromAxisAngle(up, rnd() * Math.PI * 2);
-        const height = scale * (0.8 + (points.length % 5) * 0.1);
-        matrix.compose(position, q, size.set(scale, height, scale)).toArray(matrices, points.length * 16);
-        points.push(c.point);
-        styles.push(c.style === 'dry' ? 1 : c.style === 'moss' ? 2 : 0);
-      }
-    }
+    const points: number[] = [], styles: number[] = [];
+    const matrices = scatter(patches, seed, {
+      variation: 0.4, inset: 0.08, minScale: 0.7, maxScale: 1.4,
+      stretch: i => 0.8 + (i % 5) * 0.1,
+    }, c => {
+      points.push(c.point);
+      styles.push(c.style === 'dry' ? 1 : c.style === 'moss' ? 2 : 0);
+    });
     if (!points.length) return;
     const g = tuftGeometry();
     g.setAttribute('aPoint', new InstancedBufferAttribute(new Float32Array(points), 1));

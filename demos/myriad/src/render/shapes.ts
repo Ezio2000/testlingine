@@ -8,7 +8,8 @@ import { geometry } from '@ningine/renderer-three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 const { shapeHash, plainGeometry, displace, joinShapes } = geometry;
-export const { boulder, cylinder, roundedBox, trunk, sphere, crystals } = geometry;
+export { boulder, trunk, crystals } from '@ningine/presets/geometry';
+export const { cylinder, roundedBox, sphere } = geometry;
 
 export function barrel(): BufferGeometry {
   const pts: Vector2[] = [];

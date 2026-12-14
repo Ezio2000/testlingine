@@ -3,7 +3,9 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const srcRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../packages');
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const srcRoot = join(root, 'packages');
+const presets = join(root, 'presets');
 const allowed = {
   core: ['@dimforge/rapier3d-deterministic'],
   compiler: ['node:fs', 'node:path', 'node:url', 'ajv', 'jsonc-parser', '@ningine/core'],
@@ -19,6 +21,8 @@ const allowed = {
   'renderer-webgl': ['@ningine/core', '@ningine/player', 'ogl'],
   browser: ['@ningine/player', '@ningine/renderer-webgl'],
 };
+allowed.presets = [...allowed['renderer-three'], '@ningine/renderer-three', '@ningine/browser/audio'];
+
 const ALLOWED_MATH = ['sqrt', 'abs', 'min', 'max', 'floor', 'fround', 'imul'];
 const BANNED_GLOBALS = ['Date', 'performance', 'setTimeout', 'setInterval', 'requestAnimationFrame', 'queueMicrotask'];
 
@@ -103,16 +107,18 @@ function findImports(code) {
 }
 
 const violations = [];
-const files = listFiles(srcRoot);
+const files = [...listFiles(srcRoot), ...listFiles(presets)];
 for (const file of files) {
-  const rel = posix(relative(srcRoot, file));
+  const path = posix(relative(root, file));
+  const rel = path.replace(/^packages\//, '');
   const layer = rel.split('/')[0];
-  const report = (line, message) => violations.push(`packages/${rel}:${line}  ${message}`);
+  const report = (line, message) => violations.push(`${path}:${line}  ${message}`);
   const source = readFileSync(file, 'utf8');
   for (const { specifier, typeOnly, line } of findImports(strip(source, false))) {
     if (specifier.startsWith('.')) {
-      const target = posix(relative(srcRoot, resolve(dirname(file), specifier)));
-      if (!target.startsWith(layer + '/')) report(line, '禁止跨包相对路径 ' + specifier);
+      const base = layer === 'presets' ? presets : join(srcRoot, layer);
+      const target = posix(relative(base, resolve(dirname(file), specifier)));
+      if (target === '..' || target.startsWith('../')) report(line, '禁止跨包相对路径 ' + specifier);
     } else if (specifier.startsWith('@dimforge/rapier3d-deterministic')) {
       if (rel !== 'core/physics.ts') report(line, '只允许物理适配器使用 Rapier');
     } else if (!allowed[layer]?.includes(specifier)) {

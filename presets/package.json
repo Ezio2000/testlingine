@@ -1,0 +1,20 @@
+{
+  "name": "@ningine/presets",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./materials": "./materials/index.ts",
+    "./terrain": "./terrain/index.ts",
+    "./vegetation": "./vegetation/index.ts",
+    "./geometry": "./geometry/index.ts"
+  },
+  "dependencies": {
+    "@ningine/renderer-three": "0.2.0",
+    "@ningine/browser": "0.2.0",
+    "@ningine/game": "0.2.0"
+  },
+  "peerDependencies": { "three": "0.187.0" },
+  "peerDependenciesMeta": { "three": { "optional": true } }
+}

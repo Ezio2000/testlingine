@@ -9,7 +9,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { Foe, Session } from '../game/session';
 import { KINDS } from '../game/kinds';
 import type { EnemyKind } from '../levels/types';
-import { geometry, SURFACE_STATE, PointBatch, interpolate, NOISE } from '@ningine/renderer-three';
+import { SURFACE_STATE } from '@ningine/presets/materials';
+import { geometry, PointBatch, interpolate, NOISE } from '@ningine/renderer-three';
 
 /** 部件：0 身体 1 发光眼 2 翅膀 3 发光部件 4 凝胶 */
 function part(g: BG, color: string, kind = 0): BG {
