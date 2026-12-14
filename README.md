@@ -60,6 +60,8 @@ npm run build:presets
 | traits | 组合属性默认值和标签。特性之间不嵌套。 |
 | materials | 组合特性、指定特性参数、设置材料自身的属性和标签。 |
 | prefabs | 定义命名部位点、材料、形状和无向连接。部位点可以带特性，预制体可用 `extends` 复用已有结构。 |
+| entity | 每个文件定义一个实体，文件名去掉 `.jsonc` 即为全局 ID。支持抽象模板、继承、属性覆盖、组件、控制器和表现配置。 |
+| resources | 按组存放具名资源，宿主解释各组的结构和引用。 |
 | scenes | 用有序数组放置预制体实例，用 `overrides` 覆盖单个部位的属性。 |
 | defaultScene | 可选的首个场景名，省略时按名称排序。 |
 | presentation | 材料颜色和有序的条件样式，优先使用首个匹配的样式。 |
@@ -224,6 +226,22 @@ try {
 - [时间](packages/game/clock.ts) 由宿主提供。默认以秒调用 `clock.advance(dt * speed, step, maxSteps, remaining)`，回放时传入剩余步数。追帧超过上限后按构造时指定的余量比例保留时间，抵达末尾时 `clock.alpha` 为 1。渲染器挂载时用 `game.setInterpolation(true)` 开启变换历史，卸载时关闭。无头运行默认不复制。`ticks` 按秒四舍五入，`intervalTicks` 至少为一步，`TickQueue` 同步数按加入顺序取出。游戏自己选择定时任务和种子，`Rng` 的玩法和表现序列可分别创建。
 - [无头运行](packages/game/headless.ts) 也可传入自定义的 `Session`。每次步进前检查 `until`，步进后立即调用 `afterStep`，可选 `now` 只测量步进耗时。宿主负责释放资源。回放记录包含命令日志、终止步和模拟哈希，另存玩法所需的初始布置等数据。跳过规律的 `settle()` 沙盘不支持导出回放。
 
+### 从实体源文件编译
+
+[编译器](packages/compiler/entities.mjs) 递归发现含 `entity` 的 JSONC 文件。专属的 `prefabs`、`materials` 和 `resources` 可以和实体写在一个文件中，其他实体也能按名称复用。`compileContent(readProject(directory))` 返回以下字段。
+
+| 字段 | 内容 |
+| --- | --- |
+| `project` | 与 `compileProject` 相同的项目数据。实体的行为和外观、具名扩展资源、源码位置均留在模拟项目之外。 |
+| `entities` | 具体实体按 `order` 升序排列，未指定的排在最后，同序按 ID 排列。每项含 `id`、`kind`、`order`、`logic`、`appearance` 和 `feedback`。 |
+| `resources` | 以组名、资源名索引的原始数据。同组同名会报错。 |
+| `inspect(id)` | 展开后的定义、继承链、字段来源及命名部位的初值。初值包含实体覆盖，运行时的关卡倍率和命令另行计算。 |
+| `resourceSource(group, name)` | 资源的文件、行号和列号。未知资源返回 `undefined`。 |
+
+`entity.extends` 引用另一实体的 ID。`abstract: true` 仅定义模板。`abstract` 和 `order` 只对本文件有效。其余字段按对象递归合并，数组整体替换，允许为 null 的可选字段可以用 null 清除。具体实体必须有 `kind`、`body.prefab`、`body.anchor`。同一继承链保持相同的 `kind`。实体继承与物理预制体的 `extends` 各自独立。
+
+`body`、`behavior` 和 `gameplay` 展开到同一份 `logic`，跨区同名字段会报错。游戏按类型把这些记录交给 `EntityCatalog`，单独解析 `appearance` 和 `feedback`。编译器负责结构、继承和物理引用。宿主负责组件注册、资源引用、特有字段和生成目标。参见 [Myriad 的实体装配](demos/myriad/README.md#实体装配)。
+
 ### 装配实体与调度行为
 
 [EntityCatalog](packages/game/entities.ts) 将实体名解析为预制体、锚点、初值覆盖和有序组件。可以为同一个 `Project` 编一次目录，再给每局分别调用 `attach`。下面沿用火炬示例中的 `data` 和物理初始化。
@@ -252,8 +270,8 @@ try {
 } finally { game.destroy(); }
 ```
 
-- **载入**时按声明顺序解析 `components`。组件的 `requires` 必须排在前面。`validate(plan)` 可检查特有字段和部位。解析失败会报告实体名和失败环节。单次 `instantiate` 的覆盖优先于实体的 `overrides`。
-- **生成**时按回执的 `label` 找定义。多套目录可分别提供 `identify(event)`，返回 `undefined` 跳过无关回执。`create` 为每个实例建立一份状态，组件通过 `mount` 共享该状态。`attach` 返回以锚点编号为键的只读视图。拆分后用 `instance.objectOf` 查询部位归属。锚点移除或销毁游戏时逆序释放行为。
+- **载入**时按声明顺序解析 `components`。组件的 `requires` 必须排在前面。`validate(plan)` 可检查特有字段和部位。解析失败会报告实体名和失败环节。`plan.root` 是锚点描述，`plan.initialValue(attribute, part?)` 读取变体初值。实例化时依次应用实体 `overrides`、单次 `perPoint` 和单次 `overrides`。
+- **生成**时按回执的 `label` 找定义。多套目录可分别提供 `identify(event)`，返回 `undefined` 跳过无关回执。`create` 为每个实例建立一份状态，组件通过 `mount` 共享该状态。`attach` 返回以锚点编号为键的只读视图。其 `part(point)` 返回实体 ID 和预制体局部序号，点或锚点移除后返回 `undefined`。拆分后用 `instance.objectOf` 查询部位归属。锚点移除或销毁游戏时逆序释放行为。
 - **实战**每步先按序执行组件的 `update`。需要独立调度时，在定义中指定注册过的 `controller`。控制器通过 `mount(context, entity, state, run)` 获得组合行为，按需在自己的 `update` 中调用 `run()`。组件仍能收到 `split`、`removed` 和步末 `sync`。
 - **系统**通过 [game.use](packages/game/index.ts) 按注册顺序接入 `before → 模拟 → event → after`。回放用录制命令代替 `before`，跳过实体的常规更新，在 `after` 后调用可选的 `replay` 恢复表现。沙盘 `settle` 只分发系统事件。销毁时逆序调用 `dispose`。`GameSession` 统一管理每局的时钟、步进和游戏事件订阅。
 
@@ -277,6 +295,8 @@ npm run example:three
 - `ChunkMeshes` 把多次 `invalidate` 合并成一次 `flush`。`GridMeshes` 跟踪支撑点变化，`columnGeometry` 生成柱体的可见面，`tileGeometry` 生成水平格面，`scatter` 按密度和种子生成实例变换。
 - `ParticlePool` 管理粒子寿命、运动与批量绘制，类型编号由自定义片元着色器解释。`PointLights` 与 `RibbonBatch` 可独立使用。
 - 浏览器还可分别从 `@ningine/browser/assets` 导入 `fetchBuffer` 获取下载进度，从 `@ningine/browser/audio` 导入 `AudioSynth` 合成波形和噪声。在用户操作中调用 `start()`，把 `currentTime` 加上延迟秒数作为 `tone` 或 `noiseHit` 的首个参数。用 `playCue` 调度多层音效，用完调用 `dispose()`。
+
+渲染器的 `geometry.pieces` 支持按平移量 `copy` 复制或用 `pair` 左右成对放置。自定义三角面可用 `{ shape: 'triangles', vertices }`，每三个 xyz 顶点组成一个面。`geometry.paint` 写入顶点颜色和分组编号，`geometry.strip` 按截面宽度构造条带。`svgTexture` 先绘制底图，在图像就绪后重绘，调用方持有并释放纹理。`PointTexture` 的子类可用 `fadeChannel` 更新瞬时强度。
 
 ### 选择预设
 

@@ -34,7 +34,7 @@ node demos/myriad/scripts/simulate.mjs [章节id...] --idle       # 什么都不
 node demos/myriad/scripts/simulate.mjs [章节id...] --search 8   # 随机生成 8 份启发式布置，逐一模拟，打印最好的一份
 ```
 
-类型检查：`npx tsc -p demos/myriad/tsconfig.json`。
+单独运行 TypeScript 检查前，先用 `node demos/myriad/scripts/build.mjs --data` 生成最新的玩法和表现数据。`npm run test:myriad` 会自动完成这一步。
 
 ## 操作
 
@@ -107,7 +107,7 @@ node demos/myriad/scripts/simulate.mjs [章节id...] --search 8   # 随机生成
 | 九 | 樱寺 | 锦鲤池、竹林、石灯笼；吹倒灯笼会点着苔藓 | 喷火塔、弩塔、鼓风机、火油罐、泉眼、荆棘、弹射板、石垒 |
 | 十 | 星陨之巅 | 盘旋上升的浮岛，流星雨，最后一波里有泰坦 | 弩塔、臼炮、喷火塔、雷塔、火药桶、霜晶、弹射板、引力石、鼓风机、星坠信标、石垒 |
 
-每一章都有一份参考布置（`src/levels/solutions.ts`），由无头模拟搜索得到、确认能守住；标题画面就是它在自己守。平衡的标准是：什么都不摆必输，参考布置能赢，乱摆多半会输。
+[每章的 `plan`](src/content/chapters.json) 保存参考布置。无头搜索输出的布置可直接填入该字段，标题画面和无头模拟共用它。平衡的标准是：什么都不摆必输，参考布置能赢，乱摆多半会输。
 
 ## 确定性回放
 
@@ -125,41 +125,58 @@ node demos/myriad/scripts/simulate.mjs [章节id...] --search 8   # 随机生成
 - [事件处理](src/game/events.ts) 按变化更新生命、速度、燃烧、冻结和带电状态。按 `MODIFIER_APPLIED` 的来源和目标区分 Devour 吞噬与击杀、Arc 命中与 CoilVent 空放。点火提示与初始朝向使用独立的表现随机数。
 - [画面](src/render/view.ts) 使用预设的柱形地形、液面和草丛组件。游戏决定哪些格子长草、冰层下的水面高度和环境配色。[物体](src/render/things.ts) 选择模型与特殊着色效果，引擎负责批次和变换缓存。
 - [状态纹理](src/render/state.ts) 换局时初始化，之后只重新计算有变化的部位和受击闪光。粒子与音效共用对局的燃烧和带电集合。地形基座移除后只重建受影响的区块。
-- [装置](src/game/devices.ts) 预览用 Project.radius 读取范围规律，或用 initialValue 读取 TriggerRadius。战斗用 nearby 筛选候选敌人，再检查水平射程和高度。臼炮按水平距离统计敌群密度。爆炸源点已移除，冲量从移除事件的世界坐标计算，只检查存活的动态物体。
+- [装置](src/game/devices.ts) 预览用 Project.radius 读取范围规律，或用实体的 initialValue 读取 TriggerRadius。战斗用 nearby 筛选候选敌人，再检查水平射程和高度。臼炮按水平距离统计敌群密度。爆炸源点已移除，冲量从移除事件的世界坐标计算，只检查存活的动态物体。
 - [布置](src/game/placement.ts) 统一求解点放、拖墙、拖动定向和自动布置。预览和提交共享同一批有效落点，红色落点不会消耗库存。用 requestId 将装置与生成回执关联。投射物在生成时直接携带初速度。火药桶通过 setAttribute 加热，湿度和燃点继续由 Ignite 判断。
 - [导航](src/game/navigation.ts) 提供心核目标、支撑面有效性、落脚层选择，以及爬坡、障碍和危险代价，由 `@ningine/navigation` 计算多层格网和流场。[敌人](src/game/enemies.ts) 使用当前质量、速度和重心施加冲量，停滞后尝试侧跳和重新选择落脚点。提示箭头沿流场显示地面路线，碰撞、冲量和地形变化会影响实际轨迹。
 - 修改 [属性](data/attributes.jsonc)、材料或预制体可调整 Avoidance、TriggerRadius、TriggerCount、Cooldown、JumpHeight、MoveInterval 和各类环境代价。距离用米，时间用秒。执行 `node demos/myriad/scripts/build.mjs --data` 同步编译产物和名称类型。修改模拟定义后，旧日志会因内容指纹不匹配而拒绝回放。
 
 ## 实体装配
 
-15 种装置与 11 种敌人分别在[工具表](src/content/tools.json)和[敌人表](src/content/enemies.json)定义。表的键是游戏身份。`prefab` 引用[物理结构](data/prefabs)，`anchor` 指定维持实体生命期的部位，`components` 依次选择行为，`badge` 或 `actor` 选择表现资源。多个实体可以共享同一套模型和行为。
+每种装置和敌人都有一个 JSONC 入口。[鼓风机](data/entities/tools/gust.jsonc)定义部位、行为、外观和预览。[飞龙](data/entities/enemies/wyvern.jsonc)继承[飞行模板](data/entities/base/fly.jsonc)，在同一文件中声明身体、双翼、材料、角色造型和翼膜模型。实体 ID 是文件名去掉 `.jsonc`，在整个项目中唯一。编译器自动发现文件，工具栏按 `order` 排序。
 
-[Defs](src/core/defs.ts) 为两张表分别建立 [EntityCatalog](../../packages/game/entities.ts)，载入时核对部位、覆盖、组件依赖和控制器。开局后装置按布置序号绑定，敌人按生成标签绑定。每个实例的各组件使用同一份状态。修改时按需求选择扩展方式。
+### 查出一个值来自哪里
 
-1. **调整参数或重组已有行为**。例如给工具表增加以下条目，在[章节](src/content/chapters.json)的 `kit` 中加入 `"breeze": 1` 即可试用。这个变体沿用鼓风机的外观和部位，修改作用半径，按规律步依次执行推开和吸引。敌人变体可复用 `actor`、修改速度或 `body.Health`，再把新 ID 用在 `waves` 中。
+在仓库根目录执行。第一条命令列出全部实体，第二条打印完整定义，后两条只查看选定字段。
 
-   ```json
+```bash
+node demos/myriad/scripts/inspect.mjs
+node demos/myriad/scripts/inspect.mjs wyvern
+node demos/myriad/scripts/inspect.mjs wyvern prefab.points.body.values.Health
+node demos/myriad/scripts/inspect.mjs gust origins
+```
+
+`parents` 从最上层模板排到直接父项。`origins` 标明最终字段的文件、行列。`prefab.points` 列出每个部位的形状、材料、标签、属性值和来源。飞龙的身体基础生命为 130，关卡的 `hpScale` 在生成时应用。`logic` 与 `display` 分别给出玩法和表现数据，`resources` 列出引用的资源，`chapters` 列出使用它的关卡。
+
+### 新增实体
+
+1. **调整参数或组合已有行为**。在 `data/entities/tools/breeze.jsonc` 写入下列内容即可新增一个变体。它沿用鼓风机的物理结构、图标和模型，覆盖作用半径、行为顺序、触发节奏及显示文字。加入关卡时在该章 `kit` 中添加 `"breeze": 1`。
+
+   ```jsonc
    {
-     "breeze": {
-       "prefab": "Fan", "anchor": "base", "head": "horn",
-       "mode": "aim", "size": 0.5, "badge": "gust",
-       "components": ["push", "attract"], "cadence": "rule",
-       "halfWidth": 0.7, "spread": 0.32,
-       "overrides": { "base.TriggerRadius": 5.75 }
+     "entity": {
+       "extends": "gust",
+       "body": { "overrides": { "base.TriggerRadius": 5.75 } },
+       "behavior": { "components": ["push", "attract"], "cadence": "rule" },
+       "appearance": { "name": "回旋风", "hint": "沿指定方向推开敌人，并吸引附近目标" }
      }
    }
    ```
 
-2. **增加可复用行为**。在[装置注册表](src/game/devices.ts)或[敌人注册表](src/game/enemies.ts)注册组件，在定义的 `components` 中按依赖顺序引用。通用的移动、脱困、感知和动作来自[行为预设](../../presets/behaviors)。游戏负责目标、导航代价、胜负和事件语义。
-3. **接管单个实体的更新**。需要多阶段控制时，给定义加 `"controller": "phases"`，在对应注册表的 `controllers` 中实现 `phases`。控制器可只在某个阶段调用 `run()` 复用现有组件。也可以用 `new Defs(project, { enemies: { controllers: { phases } } })` 在宿主注入实现。阶段状态放在各实例的 `mount` 闭包里，回放通过同步或回放回调恢复派生状态。
+2. **复用外观**。在 `data/entities/enemies/runner.jsonc` 中写入 `{"entity":{"extends":"goblin","behavior":{"speed":2.6},"body":{"overrides":{"body.Health":73}}}}`，再在章节的 `waves` 引用 `runner`。对象逐字段继承，数组整体替换。只借用同类实体的外观时可将 `appearance` 写成实体 ID。共享部件由 `appearance.base` 引用。
+3. **增加专属资源**。把新的预制体、材料或 `resources` 作为 `entity` 的同级分区写在同一文件。共享模型、组合造型和角色部件见[共享资源](data/shared/shapes.jsonc)。`appearance.models` 用部位名指定独立模型，例如 `{"horn":"Crystal"}`。`appearance.preview` 可以指定预览专用模型或用 `false` 显示碰撞轮廓。`feedback` 为装置指定 `place` 粒子或 `shot` 提示，为敌人指定 `spawn`、`kill`、`devoured` 提示。参见[事件反馈](src/content/cues.json)和[粒子组合](src/content/bursts.json)。
+4. **增加行为或控制器**。在[装置注册表](src/game/devices.ts)或[敌人注册表](src/game/enemies.ts)注册实现。将前置组件排在使用者之前。独立控制器通过 `behavior.controller` 指定，在 `mount` 的闭包中保存每个实例的阶段，按需在 `update` 中调用 `run()`。回放通过 `sync` 或 `replay` 恢复派生状态。详见[引擎接口](../../README.md#装配实体与调度行为)。
 
-实体 ID、[图标](src/content/badges.json)和[角色外观](src/content/actors.json)独立命名。[模型](src/content/models.json)分别选择造型、表面效果和运动方式。[事件反馈](src/content/cues.json)引用声音、粒子和光效。定向预览与作用逻辑共用各自的扇形参数，弹射板通过 `guide` 复用鼓风机的扇形。画面只从 [Picture](src/picture.ts) 读取动态数据。
+### 编译和运行
+
+[内容编译](scripts/content.mjs)输出模拟项目 `dist/project.json`，并分别生成 `dist/catalog/logic` 和 `dist/catalog/display`。只修改源文件。无头脚本只生成所需的玩法表，运行包不含模型、图标或声音。[Defs](src/core/defs.ts) 以同一份项目建立两个实体目录。每局装置按布置序号绑定，敌人按生成标签绑定。表现适配器提供实体 ID 和部位局部序号，表现层据此选择模型。
+
+移除实体前用查询命令检查关卡引用，再检查继承和共享资源的使用处。执行 `node demos/myriad/scripts/build.mjs --data` 校验实体和行为依赖，随后用 `npm run test:myriad` 检查完整类型、无 DOM 的玩法编译、业务回归及网页构建。只调整外观不会改变模拟哈希。
 
 ## 调整内容和验证
 
 - [章节表](src/content/chapters.json) 的声明顺序决定关卡顺序，键同时标识地形和主题。它定义库存、气候、难度与波次。[布局](src/content/layouts.json)引用地标预制体，[寺庙和宝塔](data/prefabs/landmarks.jsonc)通过 `extends` 共用前三层。[波次](src/game/waves.ts) 共用一个出兵序列生成器，预览按基础数量排序，开战按 swarm 调节数量和间隔。
-- [工具表](src/content/tools.json) 决定工具栏顺序，按预制体名称和部位名绑定主体与转向部位。调整碰撞尺寸时修改 `data/prefabs/` 的 JSONC，布置预览自动读取尺寸和位置。[敌人参数](src/content/enemies.json) 指定步态、速度、奖励与大型目标标记，生命和移动间隔等模拟属性仍由 JSONC 提供。
-- [主题](src/content/themes.json) 按材料覆盖[共享调色板](src/content/palette.json)。[角色](src/content/actors.json)、[器物](src/content/models.json)和[组合形状](src/content/forms.json)复用基础几何体。贴图、动画和受击闪光由渲染层生成。碰撞体和导航数据由游戏维护。
+- [地形生成器](src/levels/worlds.ts) 使用种子生成各章地形，固定铺面、水池和地标由布局指定。
+- [主题](src/content/themes.json) 按材料覆盖[共享调色板](src/content/palette.json)。着色器、动画和受击闪光由渲染层处理。
 - 运行 `npm run test:myriad` 检查内容表类型、跨表资源引用、无 DOM 的玩法编译、实体装配、行为回归和构建。独立画面测试在初始化物理之前验证插值、增量写入和订阅释放。运行 `npm run check:layers` 与 `npm run test:bundles` 检查源码和实际打包依赖。
 
 ## 目录
@@ -167,11 +184,12 @@ node demos/myriad/scripts/simulate.mjs [章节id...] --search 8   # 随机生成
 | 路径 | 内容 |
 | --- | --- |
 | `data/` | ningine 数据项目：属性、标签、材料、规律、预制体和实验室场景 |
-| `src/content/` | 章节、工具、敌人、模型、主题、图标和音效数据 |
+| `data/entities/`、`data/shared/` | 实体定义、基础模板和共享造型 |
+| `src/content/` | 章节、参考布置、布局、主题、反馈和音效数据 |
 | `src/core/` | 项目名称类型、预制体部位解析、气候和生命值覆盖 |
 | `src/contracts.ts`、`src/picture.ts`、`src/present.ts` | 共享数据、只读画面接口与会话适配器 |
 | `src/game/` | 一局游戏：布置、多层导航与流场、敌人跳跃/滚动/飞行控制、装置逻辑、波次、灾害、爆炸冲量 |
-| `src/levels/` | 关卡构建器（地形柱、液面、桥、浮岛、石拱、宝塔……）、十个世界的生成过程、参考布置 |
+| `src/levels/` | 关卡构建器（地形柱、液面、桥、浮岛、石拱、宝塔……）、十个世界的生成过程 |
 | `src/render/` | 使用 @ningine/renderer-three 的渲染组件与 [可选预设](../../presets)，定义本作的材质配方、状态纹理、模型、组合特效和布置叠加层 |
 | `src/ui/` | 界面、图标、事件音效与调式。主入口通过 @ningine/presets/controls 的 MapControls 绑定工具操作 |
 | `scripts/` | 构建与无头模拟（含布置搜索） |
