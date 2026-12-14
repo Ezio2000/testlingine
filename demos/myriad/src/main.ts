@@ -12,13 +12,12 @@ import { buildLevel, LEVELS } from './levels';
 import { SOLUTIONS } from './levels/solutions';
 import type { ToolId } from './levels/types';
 import { THEMES } from './levels/themes';
-import { detectQuality, type Quality, Stage } from '@ningine/renderer-three';
+import { MapControls, detectQuality, type Quality, Stage } from '@ningine/renderer-three';
 import { P } from './render/fx';
 import { GameView } from './render/view';
 import { Sound } from './ui/audio';
 import { chapterLabel, Hud, kitTools } from './ui/hud';
 import { emblem } from './ui/icons';
-import { Input } from './ui/input';
 
 declare const DEV: boolean;
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -39,7 +38,7 @@ class App {
   private stage: Stage;
   private sound = new Sound();
   private hud: Hud;
-  private input: Input;
+  private input: MapControls<ToolId>;
   private view?: GameView;
   private levelIndex = 0;
   private screen: 'title' | 'select' | 'game' = 'title';
@@ -69,10 +68,14 @@ class App {
     this.stage = new Stage(canvas, saved.quality ?? quality);
     this.stage.adaptive = !new URLSearchParams(location.search).has('fixed');
     this.hud = new Hud(t => this.selectTool(t));
-    this.input = new Input(canvas, () => this.view, {
+    this.input = new MapControls<ToolId>(canvas, {
+      camera: () => this.view?.rig,
+      target: () => this.session?.planning ? this.session.view : undefined,
+      draggable: tool => TOOLS[tool].mode !== 'place',
+      selectable: object => this.session!.placementOf(object) >= 0,
       place: (tool, at, from) => this.place(tool, at, from),
       pick: object => this.pickUp(object),
-      changed: () => this.hud.select(this.input.tool),
+      changed: tool => this.hud.select(tool),
     });
     this.sound.setVolume(saved.volume);
     addEventListener('resize', () => this.stage.resize(innerWidth, innerHeight));

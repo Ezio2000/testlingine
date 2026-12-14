@@ -14,3 +14,4 @@ export { GrassField, type GrassPatch } from './grass';
 export { FluidLayers, type FluidCell } from './fluids';
 export { PartMeshes, type PartModel } from './parts';
 export * as geometry from './geometry';
+export { MapControls, type MapActions } from './controls';
