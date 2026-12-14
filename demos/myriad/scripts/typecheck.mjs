@@ -22,6 +22,7 @@ try {
   check('themes', `Record<${chapters}, import('~/render/themes').Style>`);
   check('palette', `{ recipes: Record<string, import('~/render/texgen').Recipe>; common: import('~/render/themes').Palette }`);
   check('badges', `Record<string, import('~/ui/hud').Badge>`);
+  check('cues', `Record<string, import('~/render/view').Cue>`);
   check('bursts', `Record<string, import('~/render/fx').Emission[]>`);
   check('debris', `Record<string, import('~/render/fx').Burst>`);
   check('sounds', `import('~/ui/audio').Cues`);

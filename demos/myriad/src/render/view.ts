@@ -9,6 +9,19 @@ import type { AtlasUniforms } from '@ningine/presets/materials';
 import { CameraRig } from '@ningine/presets/controls';
 import type { TextureSet } from '@ningine/renderer-three';
 import { badges } from '../ui/hud';
+import profiles from '../content/cues.json';
+import type { SoundName } from '../ui/audio';
+import type { Burst } from './fx';
+
+export interface Cue {
+  sound?: SoundName;
+  burst?: Burst;
+  flash?: number;
+  shake?: number;
+  ring?: [lift: number, size: number, life: number, color: string];
+  light?: [lift: number, color: string, strength: number, range: number, life: number];
+}
+const cues = profiles as unknown as Record<string, Cue>;
 import { Creatures, glow } from './creatures';
 import { DecorView } from './decor';
 import { Fx, P } from './fx';
@@ -96,8 +109,26 @@ export class GameView {
     this.lastTick = -1;
   }
 
-  event(e: GameEvent): void {
+  /** 同一提示同时驱动场景与声音，声音在粒子生成后交给宿主。 */
+  event(e: GameEvent): SoundName | undefined {
     const fx = this.fx;
+    const id = e.type === 'shot' ? badges[this.source.chapter.badge(e.tool)].shot
+      : e.type === 'splash' && e.lava ? 'lava' : e.type;
+    const cue = id && cues[id];
+    if (cue) {
+      const at = 'x' in e ? e : this.source.level.heart;
+      if (cue.burst && e.type !== 'lightning') fx.scatter(cue.burst, at);
+      if (cue.shake) this.rig.shake(cue.shake);
+      if (cue.flash) this.stage.flash = Math.max(this.stage.flash, cue.flash);
+      if (cue.ring) {
+        const [lift, size, life, color] = cue.ring;
+        fx.ring(at.x, at.y + lift, at.z, size, life, parseInt(color.slice(1), 16));
+      }
+      if (cue.light) {
+        const [lift, color, intensity, range, life] = cue.light;
+        fx.flash(at.x, at.y + lift, at.z, parseInt(color.slice(1), 16), intensity, range, life);
+      }
+    }
     switch (e.type) {
       case 'explosion':
         fx.explosion(e.x, e.y, e.z, e.radius, e.big);
@@ -116,24 +147,8 @@ export class GameView {
         }
         break;
       }
-      case 'heartHit': {
-        this.heart.hit();
-        this.rig.shake(0.45);
-        const h = this.source.level.heart;
-        fx.ring(h.x, h.y + 0.1, h.z, 2.4, 0.5, 0xff5060);
-        fx.flash(h.x, h.y + 1.4, h.z, 0xff4050, 20, 7, 0.4);
-        break;
-      }
-      case 'removed':
-        this.terrain.removed(e.point);
-        this.removed(e);
-        break;
-      case 'splash': {
-        const c0 = e.lava ? 0xffa040 : 0xd8f4ff, c1 = e.lava ? 0xff3a10 : 0x7ac8f0;
-        fx.burst(P.Drop, e.x, e.y + 0.1, e.z, 18, 3.5, 0.8, 0.09, c0, c1, e.lava, { grav: 12, up: 3 });
-        fx.ring(e.x, e.y + 0.03, e.z, 1.2, 0.6, e.lava ? 0xff6020 : 0xbfe8ff);
-        break;
-      }
+      case 'heartHit': this.heart.hit(); break;
+      case 'removed': this.terrain.removed(e.point); this.removed(e); break;
       case 'gust': {
         // 鼓风机：一道扇形的风，带着草屑和尘土冲出去
         const sx = -e.dz, sz = e.dx;
@@ -149,12 +164,10 @@ export class GameView {
           fx.spawn(P.Smoke, e.x + e.dx * 0.6, e.y - 0.3, e.z + e.dz * 0.6, e.dx * sp + sx * (Math.random() - 0.5) * 2, 0.4, e.dz * sp + sz * (Math.random() - 0.5) * 2,
             1.1, 0.25, 0.9, 0xe8e2d4, 0xffffff, 0.28, false, { drag: 1.2 });
         }
-        this.rig.shake(0.08);
         break;
       }
       case 'shot': this.shot(e); break;
       case 'launch': {
-        fx.burst(P.Smoke, e.x, e.y + 0.1, e.z, 8, 1.6, 0.8, 0.3, 0xc8b8a0, 0xe8e0d0, false, { alpha: 0.45 });
         for (let i = 0; i < 14; i++) {
           fx.spawn(P.Spark, e.x + (Math.random() - 0.5) * 0.8, e.y + 0.2, e.z + (Math.random() - 0.5) * 0.8, e.dx * 2 + (Math.random() - 0.5), 7 + Math.random() * 3, e.dz * 2 + (Math.random() - 0.5),
             0.45, 0.06, 0.03, 0xffe8a0, 0xffb040, 0.8, true, { drag: 2, stretch: 0.1 });
@@ -167,17 +180,13 @@ export class GameView {
           const px = e.x + Math.cos(a) * r, pz = e.z + Math.sin(a) * r;
           fx.spawn(P.Glow, px, e.y + 0.3 + Math.random() * 0.8, pz, (e.x - px) * 1.6, 0.3, (e.z - pz) * 1.6, 0.6, 0.1, 0.04, 0xd8b0ff, 0x8a4aff, 0.9, true, { drag: 0.2 });
         }
-        fx.flash(e.x, e.y + 1.2, e.z, 0xa060ff, 18, 6, 0.5);
         break;
       }
       case 'beacon': {
         this.v.set(e.x, e.y + 0.8, e.z);
         this.v2.set(e.x, e.y + 22, e.z);
         fx.bolt(this.v, this.v2, 0.6, 0.12, 0xffe6a0);
-        fx.burst(P.Star, e.x, e.y + 0.8, e.z, 30, 4, 1, 0.16, 0xffffff, 0xffc860, true, { grav: 2 });
         fx.ring(e.tx, e.ty + 0.06, e.tz, 4.6, 1.3, 0xffb060);
-        fx.flash(e.x, e.y + 1, e.z, 0xffd080, 40, 10, 0.6);
-        this.stage.flash = Math.max(this.stage.flash, 0.3);
         break;
       }
       case 'arc': {
@@ -187,7 +196,6 @@ export class GameView {
           fx.bolt(this.v, this.v2, 0.25, 0.05);
           fx.burst(P.Spark, x, y, z, 5, 4, 0.3, 0.04, 0xe8f8ff, 0x6ab8ff, true, { stretch: 0.06, drag: 3 });
         }
-        fx.flash(e.x, e.y, e.z, 0x8ad0ff, 25, 8, 0.25);
         break;
       }
       case 'lightning': {
@@ -195,17 +203,11 @@ export class GameView {
         this.v2.set(e.x, e.y + 0.2, e.z);
         fx.bolt(this.v, this.v2, 0.35, 0.14, 0xd8ecff);
         fx.bolt(this.v, this.v2, 0.3, 0.07, 0xd8ecff);
-        fx.burst(P.Spark, e.x, e.y + 0.2, e.z, 24, 7, 0.4, 0.05, 0xffffff, 0x8ad0ff, true, { stretch: 0.08, grav: 6 });
-        fx.flash(e.x, e.y + 3, e.z, 0xbfe0ff, 90, 16, 0.35);
-        this.stage.flash = Math.max(this.stage.flash, 0.45);
-        this.rig.shake(0.4);
+        fx.scatter('lightning', e);
         break;
       }
-      case 'devoured': case 'split': case 'spawn': case 'fuse': case 'roll': case 'ignite': case 'freeze':
-        fx.scatter(e.type, e);
-        if (e.type === 'fuse') fx.flash(e.x, e.y + 0.8, e.z, 0xffa040, 12, 4, 0.5);
-        break;
     }
+    return cue?.sound;
   }
 
   private removed(e: Extract<GameEvent, { type: 'removed' }>): void {
@@ -222,17 +224,10 @@ export class GameView {
   private shot(e: Extract<GameEvent, { type: 'shot' }>): void {
     const fx = this.fx;
     const shot = badges[this.source.chapter.badge(e.tool)].shot;
-    if (shot === 'flash') {
-      fx.burst(P.Smoke, e.x, e.y, e.z, 10, 1.4, 1.2, 0.35, 0x8a8478, 0xd0c8bc, false, { up: 1.5, alpha: 0.55 });
-      fx.burst(P.Glow, e.x, e.y, e.z, 10, 2.5, 0.25, 0.12, 0xffe0a0, 0xff7a20, true, { up: 2 });
-      fx.flash(e.x, e.y + 0.4, e.z, 0xffb060, 25, 6, 0.25);
-      this.rig.shake(0.12);
-    } else if (shot === 'spark') {
-      const dx = e.tx - e.x, dz = e.tz - e.z, len = Math.hypot(dx, dz) || 1;
-      fx.burst(P.Spark, e.x, e.y, e.z, 5, 1.2, 0.18, 0.03, 0xfff4e0, 0xc8a070, true, { drag: 4 });
+    const dx = e.tx - e.x, dz = e.tz - e.z, len = Math.hypot(dx, dz) || 1;
+    if (shot === 'spark') {
       fx.spawn(P.Spark, e.x, e.y, e.z, (dx / len) * 20, 0, (dz / len) * 20, 0.12, 0.05, 0.02, 0xffffff, 0xffe8c0, 0.7, true, { drag: 0, stretch: 0.25 });
     } else if (shot === 'flame') {
-      const dx = e.tx - e.x, dz = e.tz - e.z, len = Math.hypot(dx, dz) || 1;
       for (let i = 0; i < 6; i++) {
         const sp = 4 + Math.random() * 4;
         fx.spawn(P.Glow, e.x + (dx / len) * 0.6, e.y, e.z + (dz / len) * 0.6, (dx / len) * sp + (Math.random() - 0.5), 0.8 + Math.random(), (dz / len) * sp + (Math.random() - 0.5),

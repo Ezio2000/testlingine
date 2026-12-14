@@ -73,5 +73,27 @@
   ],
   "pickup": [
     {"kind": "Smoke", "lift": 0.3, "count": 5, "speed": 1, "life": 0.6, "size": 0.25, "start": "#c8c0b0", "end": "#ffffff", "additive": false, "options": {"alpha": 0.35}}
+  ],
+  "launch": [
+    {"kind": "Smoke", "lift": 0.1, "count": 8, "speed": 1.6, "life": 0.8, "size": 0.3, "start": "#c8b8a0", "end": "#e8e0d0", "additive": false, "options": {"alpha": 0.45}}
+  ],
+  "beacon": [
+    {"kind": "Star", "lift": 0.8, "count": 30, "speed": 4, "life": 1, "size": 0.16, "start": "#ffffff", "end": "#ffc860", "additive": true, "options": {"grav": 2}}
+  ],
+  "lightning": [
+    {"kind": "Spark", "lift": 0.2, "count": 24, "speed": 7, "life": 0.4, "size": 0.05, "start": "#ffffff", "end": "#8ad0ff", "additive": true, "options": {"stretch": 0.08, "grav": 6}}
+  ],
+  "flash": [
+    {"kind": "Smoke", "count": 10, "speed": 1.4, "life": 1.2, "size": 0.35, "start": "#8a8478", "end": "#d0c8bc", "additive": false, "options": {"up": 1.5, "alpha": 0.55}},
+    {"kind": "Glow", "count": 10, "speed": 2.5, "life": 0.25, "size": 0.12, "start": "#ffe0a0", "end": "#ff7a20", "additive": true, "options": {"up": 2}}
+  ],
+  "spark": [
+    {"kind": "Spark", "count": 5, "speed": 1.2, "life": 0.18, "size": 0.03, "start": "#fff4e0", "end": "#c8a070", "additive": true, "options": {"drag": 4}}
+  ],
+  "splash": [
+    {"kind": "Drop", "lift": 0.1, "count": 18, "speed": 3.5, "life": 0.8, "size": 0.09, "start": "#d8f4ff", "end": "#7ac8f0", "additive": false, "options": {"grav": 12, "up": 3}}
+  ],
+  "lava": [
+    {"kind": "Drop", "lift": 0.1, "count": 18, "speed": 3.5, "life": 0.8, "size": 0.09, "start": "#ffa040", "end": "#ff3a10", "additive": true, "options": {"grav": 12, "up": 3}}
   ]
 }

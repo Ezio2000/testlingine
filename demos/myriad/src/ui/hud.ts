@@ -5,12 +5,11 @@ import type { Discovery, ToolId } from '../catalog';
 import artwork from '../content/badges.json';
 import type { BadgeId } from '../catalog';
 import type { Burst } from '../render/fx';
-import type { SoundName } from './audio';
 
 export interface Badge {
   name: string; hint: string; tint: string; badge: number; icon: string;
   scale?: [number, number, number]; parts?: number;
-  width?: number; lift?: number; place?: Burst; shot?: 'spark' | 'flame' | 'flash'; sound?: SoundName;
+  width?: number; lift?: number; place?: Burst; shot?: 'spark' | 'flame' | 'flash';
 }
 export const badges = artwork as unknown as Record<BadgeId, Badge>;
 

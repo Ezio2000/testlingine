@@ -230,7 +230,7 @@ class App {
         this.sound.music(this.view.theme);
       }
       this.session = next;
-      next.on(e => { this.view.event(e); this.onEvent(e); });
+      next.on(e => this.onEvent(e));
     } catch (error) {
       next.destroy();
       throw error;
@@ -242,7 +242,8 @@ class App {
   }
 
   private onEvent(e: GameEvent): void {
-    const s = this.sound;
+    const s = this.sound, sound = this.view.event(e);
+    if (sound) s.play(sound);
     const { planning, replay } = this.view.source;
     const watching = this.screen === 'game' && !planning && !replay;
     switch (e.type) {
@@ -254,19 +255,8 @@ class App {
         if (watching && this.speed <= 2 && (e.big || this.recentBooms.length >= 3) && this.slowmo <= 0) this.slowmo = 0.9;
         break;
       }
-      case 'arc': case 'lightning':
-        s.play('zap');
-        if (e.type === 'lightning') s.play('thunder');
-        break;
-      case 'kill': case 'splash': case 'freeze': case 'ignite': case 'spawn': s.play(e.type); break;
-      case 'heartHit': s.play('heart'); break;
-      case 'fuse': s.play('ignite', 1.3); break;
-      case 'roll': case 'split': s.play('crack'); break;
-      case 'gust': s.play('gust', 0.7); break;
-      case 'shot': s.play(badges[TOOLS[e.tool].badge].sound ?? 'twang'); break;
-      case 'launch': s.play('spring'); break;
-      case 'pull': s.play('hum'); break;
-      case 'beacon': s.play('meteor'); if (watching) this.hud.toast('meteor'); break;
+      case 'lightning': s.play('thunder'); break;
+      case 'beacon': if (watching) this.hud.toast('meteor'); break;
       case 'wave': if (watching) s.play('wave'); break;
       case 'discovery': if (watching) { this.hud.toast(e.key); s.play('discovery'); } break;
       case 'end': if (watching) this.finish(e.won); break;
