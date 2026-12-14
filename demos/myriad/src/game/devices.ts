@@ -124,9 +124,9 @@ export const devices: DeviceRegistry = {
   },
 };
 
-export function mountDevices(s: Session): Device[] {
+export function mountDevices(s: Session) {
   const result: Device[] = [];
-  s.defs.tools.attach(s.driver, s, {
+  const live = s.defs.tools.attach(s.driver, s, {
     active: world => world.active,
     identify: e => e.requestId === undefined ? undefined : s.placements[e.requestId]?.tool,
     create(_, e) {
@@ -138,7 +138,7 @@ export function mountDevices(s: Session): Device[] {
       return state;
     },
   });
-  return result;
+  return { items: result, part: live.part };
 }
 
 /** 先绕竖轴转 yaw、再抬头 pitch 的四元数（局部 +z 指向前方） */

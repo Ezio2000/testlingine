@@ -66,6 +66,7 @@ export function present(s: Session): Picture {
     routes: () => s.nav.groundRoutes().map(path => path.map(({ x, y, z }) => ({ x: x + 0.5, y, z: z + 0.5 }))),
     grass: p => v.hasTag(p, T.Grass),
     deep: (x, z) => s.liquidAt(x, z)?.kind === 'deep',
+    entityPart: p => s.entityPart(p),
     material: p => s.foes.has(p) ? null : s.materialAt(p),
     changes: () => driver.watchPoints({ attributes: ['Charge', 'Temperature', 'Wet'], writes: true }),
     surface(p, d, o) {

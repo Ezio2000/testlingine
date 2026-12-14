@@ -2,7 +2,7 @@ import { PHYSICS_HZ, type CommandLog, type ObjectDesc, type Vec3 } from '@ningin
 import type { GameEvent, Placement } from '../contracts';
 import type { Discovery, EnemyKind, ToolId } from '../catalog';
 import type { Defs, Overrides } from '../core/defs';
-import { Game, GameSession, Rng } from '@ningine/game';
+import { Game, GameSession, Rng, type EntityInstances } from '@ningine/game';
 import type { BuiltLevel } from '../levels/types';
 import { Nav } from './navigation';
 import { gait } from './kinds';
@@ -24,7 +24,7 @@ export class Session extends GameSession<GameEvent> {
   readonly changes = this.driver.watchPoints({ attributes: ['Health', 'Speed', 'Charge'] });
   readonly nav: Nav;
   readonly rng: Rng;
-  readonly foes: ReadonlyMap<number, Foe>;
+  readonly foes: EntityInstances<Foe>;
   readonly springs = new Set<number>();
   get burning(): ReadonlySet<number> { return this.effects.burning; }
   get charged(): ReadonlySet<number> { return this.effects.charged; }
@@ -40,8 +40,9 @@ export class Session extends GameSession<GameEvent> {
   private readonly environment: Hazards;
   /** 按生成顺序保存布置，沙盘中可修改。 */
   get placements(): readonly Placement[] { return this.planner.items; }
-  /** 开战后的装置（画面读它们的瞄准方向） */
-  readonly devices: readonly Device[];
+  private readonly tools;
+  get devices(): readonly Device[] { return this.tools.items; }
+  entityPart(p: number) { return this.tools.part(p) ?? this.foes.part(p); }
   readonly visualRng: Rng;
   private found = new Set<Discovery>();
   readonly cruise: number;
@@ -67,7 +68,7 @@ export class Session extends GameSession<GameEvent> {
     this.environment = new Hazards(this);
     this.driver.use(this.effects);
     this.pendingWaves = mountWaves(this);
-    this.devices = mountDevices(this);
+    this.tools = mountDevices(this);
     this.driver.use(this.environment);
     this.foes = defs.enemies.attach(this.driver, this, bindEnemies(this));
     this.driver.use({ after: (tick, rule) => { if (rule) this.ruleTick(tick); } });

@@ -8,6 +8,8 @@
     "behavior": {"components": ["push"], "cadence": "pulse", "halfWidth": 0.7, "spread": 0.32},
     "gameplay": {"mode": "aim", "size": 0.5, "search": {"order": 1, "start": 0.25, "end": 0.85, "offset": 1.6, "max": 1.6}},
     "appearance": {
+      "models": {"base": "Masonry"},
+      "preview": {"base": false},
       "name": "鼓风机",
       "hint": "拖动定向，每隔几秒吹出狂风：吹下悬崖、吹进水里",
       "tint": "#f0f8ff",

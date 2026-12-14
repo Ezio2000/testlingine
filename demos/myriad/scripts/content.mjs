@@ -19,7 +19,7 @@ function preview(id, project, tool, style, models) {
   return Object.keys(parts).slice(0, style.parts).map(name => {
     const { material, shape, position } = points[parts[name]];
     const fallback = project.definitions.materials[material].name;
-    const model = style.preview?.[name] ?? (Object.hasOwn(models, fallback) ? fallback : false);
+    const model = style.preview?.[name] ?? style.models?.[name] ?? (Object.hasOwn(models, fallback) ? fallback : false);
     if (model !== false) requireRef(id, 'preview.' + name, models, model);
     const round = shape.kind === 'sphere';
     const axes = round ? Array(3).fill(shape.radius) : [2 * shape.hx, 2 * shape.hy, 2 * shape.hz];
@@ -50,7 +50,7 @@ export function catalog(compiled, display = true) {
     if (!['models', 'forms', 'parts'].includes(group)) throw new Error('未知资源组 ' + group);
   }
   const cues = content('cues'), bursts = content('bursts'), sounds = content('sounds');
-  const badges = Object.create(null), actors = Object.create(null);
+  const badges = Object.create(null), actors = Object.create(null), bindings = Object.create(null);
   for (const item of entities) {
     const { id, kind, feedback = {} } = item;
     let appearance = item.appearance;
@@ -63,6 +63,13 @@ export function catalog(compiled, display = true) {
       appearance = ref.appearance;
     }
     if (!appearance) throw new Error(`实体 ${id} / 缺少外观`);
+    const { models: aliases, ...visual } = appearance;
+    for (const [name, model] of Object.entries(aliases ?? {})) {
+      const { parts } = compiled.project.prefabs[item.logic.prefab];
+      const index = requireRef(id, 'appearance.models', parts, name);
+      requireRef(id, 'appearance.models.' + name, models, model);
+      bindings[id + ':' + index] = model;
+    }
     for (const [slot, ref] of Object.entries(feedback)) {
       if (!(kind === 'tool' ? ['place', 'shot'] : ['spawn', 'kill', 'devoured']).includes(slot)) {
         throw new Error(`实体 ${id} / feedback.${slot} 事件不支持`);
@@ -70,13 +77,13 @@ export function catalog(compiled, display = true) {
       requireRef(id, 'feedback.' + slot, slot === 'place' ? bursts : cues, ref);
     }
     if (kind === 'enemy') {
-      const { base, parts: own = [], ...style } = appearance;
+      const { base, parts: own = [], ...style } = visual;
       const body = base ? requireRef(id, 'appearance.base', parts, base) : [];
       if (!style.glow || !(own.length || body.length)) throw new Error(`实体 ${id} / 缺少角色颜色或部件`);
       actors[id] = { ...style, parts: [...body, ...own], feedback };
     } else {
       if (!appearance.name || !appearance.icon) throw new Error(`实体 ${id} / 缺少名称或图标`);
-      const { preview: overrides, scale, parts, ...badge } = appearance;
+      const { preview: overrides, scale, parts, ...badge } = visual;
       const { mode, halfWidth, spread } = item.logic;
       badges[id] = { ...badge, ...feedback, mode, halfWidth, spread, outline: preview(id, compiled.project, item.logic, appearance, models) };
       if (tools[id].mode === 'aim') {
@@ -90,7 +97,7 @@ export function catalog(compiled, display = true) {
     if (cue.burst) requireRef(name, 'burst', bursts, cue.burst);
     if (cue.sound && !['explosion', 'zap'].includes(cue.sound)) requireRef(name, 'sound', sounds, cue.sound);
   }
-  return { logic, display: { actors, badges, models, forms } };
+  return { logic, display: { actors, badges, bindings, models, forms } };
 }
 
 export function compileCatalog(display = true) {

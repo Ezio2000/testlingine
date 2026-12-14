@@ -64,6 +64,11 @@ export interface EntityBinding<C, D extends EntityDefinition, S> {
   active?(context: C): boolean;
 }
 
+export interface EntityInstances<S> extends ReadonlyMap<number, S> {
+  /** 用原始部位序号关联资源，刚体拆分不影响名称和序号。 */
+  part(point: number): { id: string; index: number } | undefined;
+}
+
 function release(hooks: Behavior[]): void {
   const failures: unknown[] = [];
   for (const hook of hooks.reverse()) {
@@ -134,10 +139,10 @@ export class EntityCatalog<C, D extends EntityDefinition, S> {
   }
 
   /** 以锚点为键。拆分时各部位按实时归属查询，锚点死亡或销毁游戏时自动释放。 */
-  attach(game: Game, context: C, binding: EntityBinding<C, D, S>): ReadonlyMap<number, S> {
+  attach(game: Game, context: C, binding: EntityBinding<C, D, S>): EntityInstances<S> {
     if (game.defs !== this.project) throw new Error('实体目录与游戏使用了不同项目');
     const states = new Map<number, S>();
-    type Entry = { point: number; points: readonly number[]; hooks: Behavior[]; run(): void };
+    type Entry = { id: string; point: number; points: readonly number[]; hooks: Behavior[]; run(): void };
     const byPart = new Map<number, Entry>(), live = new Set<Entry>();
     const spawn = (event: SimEvent) => {
       const id = binding.identify ? binding.identify(event) : event.label;
@@ -162,7 +167,7 @@ export class EntityCatalog<C, D extends EntityDefinition, S> {
         stage = plan.data.controller ?? 'controller';
         const controller = config.controller?.mount(context, entity, state, run);
         if (controller) hooks.push(controller);
-        const entry = { point, points: event.points!, hooks, run: controller ? () => controller.update?.(game.view.tick) : run };
+        const entry = { id, point, points: event.points!, hooks, run: controller ? () => controller.update?.(game.view.tick) : run };
         live.add(entry);
         states.set(point, state);
         for (const p of entry.points) byPart.set(p, entry);
@@ -210,6 +215,11 @@ export class EntityCatalog<C, D extends EntityDefinition, S> {
         release(hooks);
       },
     });
-    return states;
+    return Object.assign(states, {
+      part(point: number) {
+        const entry = byPart.get(point);
+        return entry && { id: entry.id, index: entry.points.indexOf(point) };
+      },
+    });
   }
 }

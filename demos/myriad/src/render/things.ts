@@ -6,6 +6,7 @@ import { crown as treeCrown } from '@ningine/presets/geometry';
 import type { TextureSet } from '@ningine/renderer-three';
 import { SurfaceMeshes, type SurfaceModel, type AtlasUniforms } from '@ningine/presets/materials';
 import { make, symbols, type Form } from './shapes';
+import bindings from '../../dist/catalog/display/bindings.json';
 import assets from '../../dist/catalog/display/models.json';
 
 import finish from './shaders/finish.glsl' with { type: 'text' };
@@ -58,20 +59,16 @@ export class Things extends SurfaceMeshes {
 
   private kindName(source: Picture, point: number): string | null {
     const mat = source.material(point);
-    const hint = this.level.hints.get(point);
-    switch (mat) {
-      case 'Pedestal': case 'HeartStone': return null;
-      case 'Millstone': return 'Granite';
-      case 'FanBase': return 'Masonry';
-      case 'SpringWater': return 'WaterOrb';
-      case 'TeslaCoil': {
-        const shape = source.view.pointShape(point);
-        return shape.kind === 'sphere' && shape.radius < 0.1 ? null : mat;
-      }
-      case 'Leaves': return hint === 'pine' ? 'Leaves:pine' : mat;
-      case 'Stone': return hint === 'lantern' ? 'Stone:lantern' : mat;
-      default: return mat;
+    if (!mat || mat === 'Pedestal' || mat === 'HeartStone') return null;
+    const part = source.entityPart?.(point);
+    const model = part && (bindings as Record<string, string>)[part.id + ':' + part.index];
+    if (model) return model;
+    if (mat === 'TeslaCoil') {
+      const shape = source.view.pointShape(point);
+      if (shape.kind === 'sphere' && shape.radius < 0.1) return null;
     }
+    const hint = this.level.hints.get(point);
+    return hint && models[mat + ':' + hint] ? mat + ':' + hint : mat;
   }
 
   update(source: Picture): void {

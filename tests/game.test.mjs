@@ -239,6 +239,7 @@ test('实体组件顺序、控制权、回放和锚点生命周期', () => {
     live.spawn(catalog.get('lamp').instantiate({ position: [2, 0, 0] }), { label: 'lamp' });
     live.step();
     const [lamp] = lamps.values();
+    assert.deepEqual(lamps.part(lamp.part('head')), { id: 'lamp', index: defs.part('Torch', 'head') });
     live.step();
     assert.deepEqual(log, []);
     live.step();
@@ -246,6 +247,7 @@ test('实体组件顺序、控制权、回放和锚点生命周期', () => {
     live.remove(lamp.objectOf('base'));
     live.step();
     assert.equal(lamps.size, 0);
+    assert.equal(lamps.part(lamp.part('head')), undefined);
     assert.deepEqual(log, ['watch', 'heat', 'removed', 'dispose', 'stop']);
     const recording = live.captureReplay(), trace = [];
     const copy = new Game(defs, { replay: recording.log });
@@ -284,6 +286,7 @@ test('实体随锚点跨刚体拆分，末尾只释放一次', () => {
     for (let i = 0; i < 600; i++) game.step();
     const [instance] = live.values();
     assert.notEqual(instance.objectOf('left'), instance.objectOf('right'));
+    assert.deepEqual(live.part(instance.part('left')), { id: 'deck', index: defs.part('Bridge', 'left') });
     assert.deepEqual(log, [[instance.objectOf('right'), instance.objectOf('right')]]);
   } finally { game.destroy(); }
   assert.equal(live.size, 0);

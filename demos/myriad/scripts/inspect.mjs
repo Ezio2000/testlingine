@@ -29,7 +29,8 @@ function inspect() {
     source = ref.definition.appearance;
   }
   include('parts', source.base);
-  for (const { material } of Object.values(info.prefab.points)) {
+  for (const [part, point] of Object.entries(info.prefab.points)) {
+    const material = source.models?.[part] ?? point.material;
     const model = display.models[material];
     if (!model) continue;
     include('models', material);

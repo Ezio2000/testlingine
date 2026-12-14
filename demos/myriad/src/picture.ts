@@ -19,6 +19,7 @@ export interface Picture extends Panel, PartSource {
   readonly preview: readonly StandIn[];
   changes(): PointUpdates;
   surface(point: number, data: Uint8Array, offset: number): void;
+  entityPart?(point: number): { id: string; index: number } | undefined;
   material(point: number): string | null;
   grass(point: number): boolean;
   deep(x: number, z: number): boolean;
