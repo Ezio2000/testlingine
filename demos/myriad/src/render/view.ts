@@ -4,7 +4,7 @@ import type { Defs } from '../core/defs';
 import type { GameEvent, Session } from '../game/session';
 import { waveRifts } from '../game/waves';
 import type { EnemyKind } from '../levels/types';
-import { THEMES, type Layer, type Theme } from '../levels/themes';
+import { THEMES, type Layer, type Theme } from './themes';
 import { GrassField, type GrassPatch } from '@ningine/presets/vegetation';
 import type { Stage } from '@ningine/presets/lighting';
 import type { AtlasUniforms } from '@ningine/presets/materials';
@@ -63,7 +63,7 @@ export class GameView {
     const byRift = L.rifts.map(() => new Map<EnemyKind, number>());
     for (const wave of L.spec.waves) {
       const nextRift = waveRifts(L.rifts);
-      for (const g of wave.groups) {
+      for (const g of wave) {
         for (let k = 0; k < g.count; k++) {
           const counts = byRift[nextRift(g)]!;
           counts.set(g.kind, (counts.get(g.kind) ?? 0) + 1);
@@ -93,7 +93,7 @@ export class GameView {
     this.session = session;
     session.driver.setInterpolation(true);
     const level = session.level;
-    this.theme = THEMES[level.spec.theme];
+    this.theme = THEMES[level.spec.id];
     const theme = this.theme;
     const layers: [string, Layer][] = Object.entries(theme.layers).filter((e): e is [string, Layer] => !!e[1]);
     layers.push(['Leaves', { recipe: 'leaves', colors: [darken(theme.foliage.a), theme.foliage.a, theme.foliage.b] }]);
@@ -127,7 +127,7 @@ export class GameView {
     this.overlay = new Overlay(scene, session);
     this.decor = new DecorView(scene, level, theme);
     this.rig = new CameraRig(stage.camera);
-    const cam = level.spec.camera ?? {};
+    const cam = theme.camera ?? {};
     this.rig.fit(level.width, level.depth, Math.min(minY, 0), maxY + 1.5, cam.yaw ?? -0.62, cam.pitch ?? 0.98, cam.zoom ?? 0.84);
     this.off = session.on(e => this.event(e));
   }
@@ -381,7 +381,7 @@ export class GameView {
     }
     // 熔岩
     const lava = this.session.level.liquids;
-    if (this.session.level.spec.theme === 'forge') {
+    if (this.session.level.spec.id === 'forge') {
       for (let i = 0; i < 3; i++) {
         const l = lava[Math.floor(Math.random() * lava.length)];
         if (!l || l.kind !== 'lava' || Math.random() > dt * 18) continue;

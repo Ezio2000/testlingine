@@ -1,6 +1,6 @@
 // 工具图标与章节卡片插画（内联 SVG）。
 import type { ToolId } from '../levels/types';
-import type { ThemeName } from '../levels/themes';
+import type { ThemeName } from '../render/themes';
 
 export const TOOL_ICONS: Record<ToolId, string> = {
   boulder: `<svg viewBox="0 0 32 32"><path d="M6 21c-1-6 3-12 10-13 6-1 11 3 11 9 0 6-5 10-11 10-5 0-9-2-10-6z" fill="#8d9096"/><path d="M8 14c2-4 6-6 10-6-4 2-7 5-8 9z" fill="#c4c7cc"/><path d="M15 26c5 0 10-3 11-9 0 6-5 10-11 10z" fill="#5d6066"/><path d="M17 13l-2 4 3 2" stroke="#5d6066" stroke-width="1.4" fill="none" stroke-linecap="round"/></svg>`,

@@ -3,7 +3,7 @@ import type { GameEvent, Session } from './session';
 import { GRAVITY_Y, PHYSICS_STEPS_PER_RULE_STEP, type Quat } from '@ningine/core';
 import type { ToolId } from '../levels/types';
 import type { Foe } from './enemies';
-import { BIG_KINDS, TOOLS } from './kinds';
+import { TOOLS } from '../catalog';
 
 const G = -GRAVITY_Y;
 
@@ -144,11 +144,11 @@ export class Devices {
       if (keg) {
         // 火药桶不计边界，巨物的贴近距离独立于计数半径。
         if (dist < radius) n++;
-        if (dist < 1.7 && BIG_KINDS.has(f.kind)) big = f;
+        if (dist < 1.7 && f.info.large) big = f;
       } else {
         if (dist > radius) continue;
         n++; cx += f.x; cz += f.z; vx += f.vx; vz += f.vz;
-        if (dist < 3 && BIG_KINDS.has(f.kind)) big = f;
+        if (dist < 3 && f.info.large) big = f;
       }
     }
     if (n < view.attribute(d.point, defs.attr.TriggerCount)! && !big) return;

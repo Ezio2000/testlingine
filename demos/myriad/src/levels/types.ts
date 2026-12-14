@@ -1,10 +1,7 @@
 import type { Blocker } from '@ningine/navigation';
 import type { ObjectDesc, SceneData } from '@ningine/core';
-import type { ThemeName } from './themes';
-
-export type ToolId = 'boulder' | 'ember' | 'frost' | 'tesla' | 'keg' | 'wall' | 'water' | 'bramble' | 'gust' | 'meteor'
-  | 'ballista' | 'mortar' | 'flamer' | 'pad' | 'well';
-export type EnemyKind = 'slime' | 'goblin' | 'ogre' | 'beetle' | 'bat' | 'imp' | 'wisp' | 'drummer' | 'golem' | 'wyvern' | 'titan';
+import type { ChapterId, EnemyKind, ToolId } from '../catalog';
+export type { ToolId, EnemyKind } from '../catalog';
 
 export interface WaveGroup {
   kind: EnemyKind;
@@ -16,7 +13,6 @@ export interface WaveGroup {
   /** 相对本波开始的延迟（秒） */
   delay?: number;
 }
-export interface Wave { groups: WaveGroup[] }
 
 export interface Climate { ambient: number; humidity: number }
 
@@ -29,12 +25,11 @@ export interface Hazard {
 }
 
 export interface LevelSpec {
-  id: string;
+  id: ChapterId;
   /** 章节名，如“翠谷” */
   name: string;
   /** 一句话提示（可选，片刻后淡出） */
   hint: string;
-  theme: ThemeName;
   /** 地图宽（x）与深（z），单位是格 */
   size: [number, number];
   seed: number;
@@ -42,7 +37,7 @@ export interface LevelSpec {
   /** 这一章能用的装置和数量（石垒按块计） */
   kit: Partial<Record<ToolId, number>>;
   hpScale: number;
-  waves: Wave[];
+  waves: WaveGroup[][];
   /** 两波之间的间歇（秒） */
   pause: number;
   /** 开战后第一波出现前的时间（秒），默认 3 */
@@ -50,8 +45,6 @@ export interface LevelSpec {
   /** 敌潮规模：每组的数量乘以它，出兵间隔相应缩短（默认 1） */
   swarm?: number;
   hazards?: Hazard[];
-  camera?: { yaw?: number; pitch?: number; zoom?: number };
-  build(b: import('./builder').LevelBuilder): void;
 }
 
 export type CapMaterial = 'Grass' | 'DryGrass' | 'Moss' | 'Sand' | 'Snow' | 'Cobble' | 'Ash' | null;

@@ -1,6 +1,6 @@
 // 极简 HUD。布置阶段：装置栏（剩余数量）、撤销、清空、开战；观战阶段：心核、波次、速度、暂停。
 import type { Session } from '../game/session';
-import { TOOL_ORDER, TOOLS } from '../game/kinds';
+import { TOOL_ORDER, TOOLS } from '../catalog';
 import type { LevelSpec, ToolId } from '../levels/types';
 import { TOOL_ICONS } from './icons';
 

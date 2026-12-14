@@ -4,7 +4,7 @@ import {
   type Scene, ShaderMaterial, UniformsLib, UniformsUtils, Vector3, ConeGeometry, Euler,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { Theme } from '../levels/themes';
+import type { Theme } from './themes';
 import type { BuiltLevel, Decor } from '../levels/types';
 import { NOISE } from '@ningine/renderer-three';
 import * as S from './shapes';

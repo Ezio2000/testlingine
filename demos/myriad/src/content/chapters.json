@@ -1,0 +1,196 @@
+{
+  "vale": {
+    "name": "翠谷",
+    "hint": "时间不限：选装置点地面摆放，点已摆的装置可以拿起。摆好就开战，之后只管看",
+    "size": [32, 22],
+    "seed": 11,
+    "climate": {"ambient": 20, "humidity": 0},
+    "kit": {"wall": 8, "ballista": 3, "keg": 3, "ember": 2, "boulder": 2},
+    "hpScale": 1,
+    "swarm": 1.6,
+    "pause": 9,
+    "waves": [
+      [{"kind": "slime", "count": 6, "every": 1.3}],
+      [{"kind": "goblin", "count": 8, "every": 1}],
+      [{"kind": "slime", "count": 6, "every": 1.1}, {"kind": "goblin", "count": 6, "every": 1.2, "delay": 3}],
+      [{"kind": "goblin", "count": 9, "every": 0.9}, {"kind": "ogre", "count": 2, "every": 4, "delay": 5}],
+      [{"kind": "slime", "count": 6, "every": 0.8}, {"kind": "goblin", "count": 10, "every": 0.8, "delay": 2}, {"kind": "ogre", "count": 2, "every": 3, "delay": 6}],
+      [{"kind": "goblin", "count": 14, "every": 0.6}, {"kind": "ogre", "count": 3, "every": 2.5, "delay": 3}]
+    ]
+  },
+  "canyon": {
+    "name": "赤岩峡谷",
+    "hint": "在石拱下埋火药，炸塌就能堵住整条峡谷",
+    "size": [34, 24],
+    "seed": 23,
+    "climate": {"ambient": 32, "humidity": 0},
+    "kit": {"ballista": 2, "mortar": 2, "keg": 4, "boulder": 3, "wall": 8, "pad": 1},
+    "hpScale": 1,
+    "swarm": 1.3,
+    "pause": 9,
+    "waves": [
+      [{"kind": "goblin", "count": 8, "every": 0.9}],
+      [{"kind": "goblin", "count": 8, "every": 0.8}, {"kind": "beetle", "count": 3, "every": 2.5, "delay": 4}],
+      [{"kind": "ogre", "count": 3, "every": 3}, {"kind": "goblin", "count": 10, "every": 0.7, "delay": 2}],
+      [{"kind": "drummer", "count": 2, "every": 6}, {"kind": "goblin", "count": 14, "every": 0.55, "delay": 1}, {"kind": "beetle", "count": 4, "every": 2, "delay": 6}],
+      [{"kind": "ogre", "count": 5, "every": 2.2}, {"kind": "beetle", "count": 5, "every": 1.8, "delay": 3}, {"kind": "goblin", "count": 12, "every": 0.5, "delay": 8}],
+      [{"kind": "drummer", "count": 3, "every": 4}, {"kind": "ogre", "count": 6, "every": 1.6, "delay": 2}, {"kind": "goblin", "count": 18, "every": 0.4, "delay": 4}, {"kind": "beetle", "count": 6, "every": 1.4, "delay": 9}]
+    ]
+  },
+  "frost": {
+    "name": "霜湖",
+    "hint": "冰在三度以上就会化开；冰面上的火能让敌人沉进湖底",
+    "size": [32, 26],
+    "seed": 37,
+    "climate": {"ambient": -6, "humidity": 0.25},
+    "kit": {"ballista": 2, "flamer": 2, "ember": 2, "keg": 2, "frost": 1, "wall": 6},
+    "hpScale": 1,
+    "swarm": 1.15,
+    "pause": 9,
+    "waves": [
+      [{"kind": "goblin", "count": 10, "every": 0.9}],
+      [{"kind": "goblin", "count": 8, "every": 0.7}, {"kind": "wisp", "count": 3, "every": 2, "delay": 3}],
+      [{"kind": "ogre", "count": 3, "every": 2.5}, {"kind": "bat", "count": 6, "every": 1, "delay": 2}],
+      [{"kind": "wisp", "count": 5, "every": 1.5}, {"kind": "goblin", "count": 14, "every": 0.5, "delay": 2}],
+      [{"kind": "ogre", "count": 5, "every": 2}, {"kind": "wisp", "count": 4, "every": 2, "delay": 1}, {"kind": "bat", "count": 8, "every": 0.8, "delay": 6}],
+      [{"kind": "goblin", "count": 20, "every": 0.4}, {"kind": "ogre", "count": 6, "every": 1.6, "delay": 4}, {"kind": "wisp", "count": 6, "every": 1.2, "delay": 8}]
+    ]
+  },
+  "swamp": {
+    "name": "雷泽",
+    "hint": "雨夜里火点不着；水、金属和湿透的敌人都会导电",
+    "size": [34, 24],
+    "seed": 41,
+    "climate": {"ambient": 17, "humidity": 0.85},
+    "kit": {"tesla": 3, "ballista": 3, "bramble": 3, "boulder": 2, "wall": 8},
+    "hpScale": 1.05,
+    "swarm": 1.95,
+    "pause": 9,
+    "hazards": [{"kind": "lightning", "every": 15, "start": 40}],
+    "waves": [
+      [{"kind": "slime", "count": 10, "every": 0.8}],
+      [{"kind": "goblin", "count": 10, "every": 0.7}, {"kind": "slime", "count": 6, "every": 0.8, "delay": 3}],
+      [{"kind": "beetle", "count": 5, "every": 1.8}, {"kind": "bat", "count": 6, "every": 1, "delay": 3}],
+      [{"kind": "imp", "count": 6, "every": 1.2}, {"kind": "slime", "count": 12, "every": 0.5, "delay": 2}],
+      [{"kind": "ogre", "count": 4, "every": 2.4}, {"kind": "beetle", "count": 6, "every": 1.5, "delay": 2}, {"kind": "goblin", "count": 12, "every": 0.5, "delay": 5}],
+      [{"kind": "slime", "count": 20, "every": 0.35}, {"kind": "beetle", "count": 8, "every": 1.2, "delay": 3}, {"kind": "bat", "count": 10, "every": 0.6, "delay": 7}]
+    ]
+  },
+  "sky": {
+    "name": "天空群岛",
+    "hint": "鼓风机能把敌人吹下浮岛；浮空石通电过载就会碎",
+    "size": [36, 28],
+    "seed": 53,
+    "climate": {"ambient": 14, "humidity": 0.1},
+    "kit": {"pad": 3, "gust": 2, "ballista": 3, "tesla": 1, "keg": 2, "wall": 4},
+    "hpScale": 1.05,
+    "swarm": 1.6,
+    "pause": 9,
+    "waves": [
+      [{"kind": "goblin", "count": 10, "every": 0.9}],
+      [{"kind": "bat", "count": 8, "every": 0.8}, {"kind": "goblin", "count": 8, "every": 0.8, "delay": 3}],
+      [{"kind": "ogre", "count": 3, "every": 2.5}, {"kind": "goblin", "count": 8, "every": 0.8, "delay": 3}],
+      [{"kind": "wyvern", "count": 2, "every": 5}, {"kind": "goblin", "count": 14, "every": 0.55, "delay": 1}],
+      [{"kind": "drummer", "count": 2, "every": 5}, {"kind": "goblin", "count": 16, "every": 0.5, "delay": 1}, {"kind": "bat", "count": 10, "every": 0.6, "delay": 5}],
+      [{"kind": "wyvern", "count": 4, "every": 3}, {"kind": "ogre", "count": 5, "every": 1.8, "delay": 2}, {"kind": "drummer", "count": 3, "every": 2, "delay": 4}, {"kind": "goblin", "count": 14, "every": 0.45, "delay": 6}]
+    ]
+  },
+  "forge": {
+    "name": "熔炉",
+    "hint": "把敌人吹进熔岩；霜晶会让熔岩凝成路——对敌人也是",
+    "size": [34, 24],
+    "seed": 67,
+    "climate": {"ambient": 42, "humidity": 0},
+    "kit": {"mortar": 2, "ballista": 2, "frost": 2, "gust": 2, "pad": 2, "tesla": 1, "wall": 6},
+    "hpScale": 1.25,
+    "swarm": 2,
+    "pause": 10,
+    "hazards": [{"kind": "lavabomb", "every": 15, "start": 40}],
+    "waves": [
+      [{"kind": "beetle", "count": 6, "every": 1.6}],
+      [{"kind": "imp", "count": 8, "every": 1}, {"kind": "goblin", "count": 8, "every": 0.7, "delay": 3}],
+      [{"kind": "golem", "count": 2, "every": 5}, {"kind": "beetle", "count": 6, "every": 1.4, "delay": 2}],
+      [{"kind": "ogre", "count": 4, "every": 2}, {"kind": "imp", "count": 10, "every": 0.7, "delay": 3}],
+      [{"kind": "golem", "count": 3, "every": 4}, {"kind": "beetle", "count": 8, "every": 1.1, "delay": 1}, {"kind": "goblin", "count": 12, "every": 0.5, "delay": 6}],
+      [{"kind": "golem", "count": 4, "every": 3}, {"kind": "ogre", "count": 6, "every": 1.5, "delay": 2}, {"kind": "imp", "count": 12, "every": 0.6, "delay": 5}, {"kind": "beetle", "count": 8, "every": 1, "delay": 9}]
+    ]
+  },
+  "citadel": {
+    "name": "千阶城",
+    "hint": "高架桥上下都是路；滚石会顺着台阶滚下去",
+    "size": [30, 30],
+    "seed": 71,
+    "climate": {"ambient": 24, "humidity": 0.05},
+    "kit": {"mortar": 2, "ballista": 3, "keg": 3, "boulder": 3, "ember": 2, "bramble": 2, "wall": 10},
+    "hpScale": 1.15,
+    "swarm": 1.7,
+    "pause": 10,
+    "waves": [
+      [{"kind": "goblin", "count": 12, "every": 0.8}],
+      [{"kind": "ogre", "count": 3, "every": 2.5}, {"kind": "goblin", "count": 10, "every": 0.6, "delay": 2}],
+      [{"kind": "drummer", "count": 2, "every": 5}, {"kind": "goblin", "count": 16, "every": 0.5, "delay": 1}],
+      [{"kind": "golem", "count": 2, "every": 4}, {"kind": "bat", "count": 8, "every": 0.8, "delay": 2}, {"kind": "ogre", "count": 3, "every": 2, "delay": 4}],
+      [{"kind": "golem", "count": 3, "every": 3}, {"kind": "drummer", "count": 3, "every": 3, "delay": 1}, {"kind": "goblin", "count": 18, "every": 0.4, "delay": 3}],
+      [{"kind": "ogre", "count": 5, "every": 1.6}, {"kind": "golem", "count": 3, "every": 2.8, "delay": 2}, {"kind": "goblin", "count": 16, "every": 0.4, "delay": 5}, {"kind": "bat", "count": 8, "every": 0.7, "delay": 9}]
+    ]
+  },
+  "caverns": {
+    "name": "晶洞",
+    "hint": "晶簇导电，孢子菇一点就炸；泉眼让敌人湿透，电流顺势蔓延",
+    "size": [32, 26],
+    "seed": 83,
+    "climate": {"ambient": 12, "humidity": 0.2},
+    "kit": {"ballista": 2, "flamer": 2, "tesla": 2, "water": 2, "keg": 2, "well": 1, "wall": 8},
+    "hpScale": 1.15,
+    "swarm": 1.4,
+    "pause": 10,
+    "waves": [
+      [{"kind": "slime", "count": 12, "every": 0.7}],
+      [{"kind": "beetle", "count": 6, "every": 1.4}, {"kind": "bat", "count": 6, "every": 0.9, "delay": 3}],
+      [{"kind": "golem", "count": 2, "every": 4}, {"kind": "slime", "count": 10, "every": 0.6, "delay": 2}],
+      [{"kind": "beetle", "count": 6, "every": 1.2}, {"kind": "imp", "count": 5, "every": 1.3, "delay": 3}],
+      [{"kind": "golem", "count": 4, "every": 2.5}, {"kind": "bat", "count": 12, "every": 0.6, "delay": 2}, {"kind": "slime", "count": 14, "every": 0.4, "delay": 6}],
+      [{"kind": "golem", "count": 5, "every": 2}, {"kind": "beetle", "count": 10, "every": 0.8, "delay": 2}, {"kind": "ogre", "count": 4, "every": 2, "delay": 6}, {"kind": "bat", "count": 10, "every": 0.5, "delay": 10}]
+    ]
+  },
+  "sakura": {
+    "name": "樱寺",
+    "hint": "吹倒石灯笼会点燃苔藓；火灵一沾水就受伤",
+    "size": [32, 26],
+    "seed": 97,
+    "climate": {"ambient": 19, "humidity": 0.1},
+    "kit": {"flamer": 2, "ballista": 2, "gust": 2, "ember": 2, "water": 1, "bramble": 3, "pad": 1, "wall": 6},
+    "hpScale": 1.1,
+    "swarm": 1.3,
+    "pause": 10,
+    "waves": [
+      [{"kind": "goblin", "count": 12, "every": 0.7}],
+      [{"kind": "imp", "count": 6, "every": 1.2}, {"kind": "goblin", "count": 10, "every": 0.6, "delay": 2}],
+      [{"kind": "ogre", "count": 3, "every": 2.4}, {"kind": "bat", "count": 6, "every": 0.9, "delay": 2}],
+      [{"kind": "drummer", "count": 2, "every": 3}, {"kind": "goblin", "count": 14, "every": 0.5, "delay": 1}, {"kind": "imp", "count": 5, "every": 1.1, "delay": 5}],
+      [{"kind": "ogre", "count": 6, "every": 1.6}, {"kind": "imp", "count": 10, "every": 0.7, "delay": 2}, {"kind": "bat", "count": 10, "every": 0.6, "delay": 6}],
+      [{"kind": "drummer", "count": 4, "every": 2.5}, {"kind": "ogre", "count": 8, "every": 1.3, "delay": 1}, {"kind": "goblin", "count": 24, "every": 0.3, "delay": 4}, {"kind": "imp", "count": 10, "every": 0.7, "delay": 9}]
+    ]
+  },
+  "summit": {
+    "name": "星陨之巅",
+    "hint": "一切手段都在你手里；泰坦吹不动，但星坠信标砸得碎它",
+    "size": [36, 30],
+    "seed": 113,
+    "climate": {"ambient": -2, "humidity": 0.1},
+    "kit": {"ballista": 3, "mortar": 2, "flamer": 1, "tesla": 2, "keg": 4, "frost": 1, "pad": 1, "well": 1, "gust": 1, "meteor": 2, "wall": 8},
+    "hpScale": 1.25,
+    "swarm": 1.35,
+    "pause": 10,
+    "hazards": [{"kind": "starfall", "every": 12, "start": 40}],
+    "waves": [
+      [{"kind": "goblin", "count": 14, "every": 0.6}, {"kind": "wisp", "count": 4, "every": 1.5, "delay": 3}],
+      [{"kind": "golem", "count": 3, "every": 3}, {"kind": "bat", "count": 10, "every": 0.6, "delay": 2}],
+      [{"kind": "wyvern", "count": 3, "every": 3.5}, {"kind": "imp", "count": 8, "every": 0.9, "delay": 2}, {"kind": "ogre", "count": 4, "every": 2, "delay": 5}],
+      [{"kind": "drummer", "count": 3, "every": 3}, {"kind": "goblin", "count": 22, "every": 0.35, "delay": 1}, {"kind": "beetle", "count": 8, "every": 1, "delay": 6}],
+      [{"kind": "golem", "count": 5, "every": 2}, {"kind": "wisp", "count": 8, "every": 0.9, "delay": 2}, {"kind": "wyvern", "count": 4, "every": 2.5, "delay": 6}],
+      [{"kind": "ogre", "count": 8, "every": 1.2}, {"kind": "imp", "count": 12, "every": 0.6, "delay": 2}, {"kind": "bat", "count": 14, "every": 0.45, "delay": 6}],
+      [{"kind": "titan", "count": 1, "every": 1}, {"kind": "golem", "count": 4, "every": 3, "delay": 4}, {"kind": "wyvern", "count": 4, "every": 3, "delay": 8}, {"kind": "goblin", "count": 20, "every": 0.4, "delay": 12}]
+    ]
+  }
+}

@@ -14,7 +14,7 @@ const { wasm, module: api } = await buildHeadless('session', {
     export { PointBatch } from '@ningine/renderer-three';
     export { StateTexture } from './render/state';
     export { Overlay } from './render/overlay';
-    export { TOOL_ORDER } from './game/kinds';
+    export { TOOL_ORDER } from './catalog';
     export { Terrain } from './render/terrain';
     export { initPhysics, PHYSICS_STEPS_PER_RULE_STEP } from '@ningine/core';
     export { Defs } from './core/defs';

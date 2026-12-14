@@ -38,7 +38,7 @@ export class Waves {
     const nextRift = waveRifts(rifts);
     const now = this.session.tick;
     const swarm = spec.swarm ?? 1;
-    for (const g of wave.groups) {
+    for (const g of wave) {
       const count = Math.max(1, Math.round(g.count * swarm)), every = g.every / Math.sqrt(swarm);
       for (let k = 0; k < count; k++) {
         this.pending.schedule(now + ticks((g.delay ?? 0) + k * every), { kind: g.kind, rift: nextRift(g) });

@@ -2,7 +2,7 @@ import type { Scene } from 'three';
 import { ColumnTerrain, type TerrainCell, type TerrainUniforms } from '@ningine/presets/terrain';
 import type { TextureSet } from '@ningine/renderer-three';
 import type { BuiltLevel } from '../levels/types';
-import type { Theme } from '../levels/themes';
+import type { Theme } from './themes';
 
 // 材料层、地表与河床归关卡定义，网格、倒角、遮蔽及分块重建由渲染器处理。
 export class Terrain extends ColumnTerrain {

@@ -1,7 +1,7 @@
 // 非地形部位点的实例化绘制。外观由材料（与关卡给出的提示）决定，状态从状态纹理读取。
 import type { BufferGeometry, Scene } from 'three';
 import type { Session } from '../game/session';
-import type { Theme } from '../levels/themes';
+import type { Theme } from './themes';
 import type { BuiltLevel } from '../levels/types';
 import { crown as treeCrown } from '@ningine/presets/geometry';
 import type { TextureSet } from '@ningine/renderer-three';

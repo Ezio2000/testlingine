@@ -1,7 +1,7 @@
 import type { SurfaceUniforms } from '@ningine/presets/materials';
 import type { Scene, Vector3 } from 'three';
 import { FluidLayers, type FluidCell } from '@ningine/presets/terrain';
-import type { Theme } from '../levels/themes';
+import type { Theme } from './themes';
 import type { BuiltLevel } from '../levels/types';
 
 export class Liquids extends FluidLayers {

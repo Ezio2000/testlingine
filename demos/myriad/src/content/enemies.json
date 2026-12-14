@@ -1,0 +1,78 @@
+{
+  "slime": {
+    "prefab": "Slime",
+    "gait": "hop",
+    "speed": 1.7,
+    "reward": 1.5
+  },
+  "goblin": {
+    "prefab": "Goblin",
+    "gait": "hop",
+    "speed": 2.1,
+    "reward": 2.25
+  },
+  "ogre": {
+    "prefab": "Ogre",
+    "gait": "hop",
+    "speed": 1.5,
+    "reward": 6,
+    "large": true
+  },
+  "beetle": {
+    "prefab": "Beetle",
+    "gait": "roll",
+    "speed": 1.9,
+    "reward": 4.5,
+    "large": true
+  },
+  "bat": {
+    "prefab": "Bat",
+    "gait": "fly",
+    "speed": 2.6,
+    "reward": 2.25,
+    "altitude": 3.2
+  },
+  "imp": {
+    "prefab": "Imp",
+    "gait": "hop",
+    "speed": 2.2,
+    "reward": 3
+  },
+  "wisp": {
+    "prefab": "Wisp",
+    "gait": "hop",
+    "speed": 1.9,
+    "reward": 3
+  },
+  "drummer": {
+    "prefab": "Drummer",
+    "gait": "hop",
+    "speed": 1.6,
+    "reward": 4.5,
+    "large": true
+  },
+  "golem": {
+    "prefab": "Golem",
+    "gait": "roll",
+    "speed": 1.5,
+    "reward": 9,
+    "radius": 0.75,
+    "large": true
+  },
+  "wyvern": {
+    "prefab": "Wyvern",
+    "gait": "fly",
+    "speed": 2.2,
+    "reward": 9,
+    "altitude": 3.8,
+    "radius": 0.5
+  },
+  "titan": {
+    "prefab": "Titan",
+    "gait": "roll",
+    "speed": 1.2,
+    "reward": 60,
+    "radius": 1.6,
+    "large": true
+  }
+}

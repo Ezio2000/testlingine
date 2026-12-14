@@ -20,7 +20,7 @@
     "build:game": "node scripts/build.mjs --game",
     "test:game": "npm run build:game && node --test tests/game.test.mjs && bun test tests/game.test.mjs && node scripts/simulate.mjs --scene Torches --steps 60 --observe HeatRadiation --expect-hash 54f00791",
     "test:bundles": "node scripts/check-bundles.mjs",
-    "test:myriad": "tsc -p demos/myriad && node demos/myriad/scripts/test.mjs && node demos/myriad/scripts/build.mjs",
+    "test:myriad": "node demos/myriad/scripts/typecheck.mjs && node demos/myriad/scripts/test.mjs && node demos/myriad/scripts/build.mjs",
     "simulate": "node scripts/build.mjs --game && node scripts/simulate.mjs",
     "example:three": "node scripts/build.mjs --custom-renderer --serve",
     "example": "node scripts/build.mjs --game && node examples/torches.mjs",

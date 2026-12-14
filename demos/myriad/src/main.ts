@@ -5,13 +5,13 @@ import { initPhysics, PHYSICS_HZ, RAPIER_WASM_FILE, type CompiledProject } from 
 import type { Recording } from '@ningine/game';
 import { Vector3 } from 'three';
 import { Defs } from './core/defs';
-import { TOOLS } from './game/kinds';
+import { TOOLS } from './catalog';
 import { type Placement, snapshotPlan } from './game/placement';
 import { Session, type GameEvent, type SessionOptions } from './game/session';
 import { buildLevel, LEVELS } from './levels';
 import { SOLUTIONS } from './levels/solutions';
 import type { ToolId } from './levels/types';
-import { THEMES } from './levels/themes';
+import { THEMES } from './render/themes';
 import { MapControls } from '@ningine/presets/controls';
 import { detectQuality, type Quality, Stage } from '@ningine/presets/lighting';
 import { P } from './render/fx';
@@ -268,7 +268,7 @@ class App {
     const session = new Session(this.defs, buildLevel(this.defs, spec), options);
     this.view = new GameView(this.stage, session, this.defs);
     this.view.onEvent = e => this.onEvent(e);
-    this.sound.music(THEMES[spec.theme]);
+    this.sound.music(THEMES[spec.id]);
     this.endShown = false;
   }
 
@@ -332,7 +332,7 @@ class App {
       const b = document.createElement('button');
       b.className = 'card';
       const tags = kitTools(l).map(t => TOOLS[t].name).join(' · ');
-      b.innerHTML = `${emblem(l.theme)}<span class="no">${chapterLabel(i)}</span><span class="name">${l.name}</span><span class="tag">${tags}</span>${this.saved.done.includes(l.id) ? '<span class="done">已守住</span>' : ''}`;
+      b.innerHTML = `${emblem(l.id)}<span class="no">${chapterLabel(i)}</span><span class="name">${l.name}</span><span class="tag">${tags}</span>${this.saved.done.includes(l.id) ? '<span class="done">已守住</span>' : ''}`;
       b.addEventListener('click', () => this.startLevel(i));
       cards.append(b);
     });

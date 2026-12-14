@@ -11,7 +11,7 @@ import type { Placement, Preview } from '../game/placement';
 import type { Session } from '../game/session';
 import type { ToolId } from '../levels/types';
 import { mainPart } from '../game/devices';
-import { TOOLS } from '../game/kinds';
+import { TOOLS } from '../catalog';
 import * as S from './shapes';
 
 /** 每种装置作用范围的颜色 */

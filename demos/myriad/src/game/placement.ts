@@ -2,7 +2,7 @@ import type { Session } from './session';
 import type { ObjectDesc } from '@ningine/core';
 import { quatY } from '@ningine/game';
 import type { ToolId } from '../levels/types';
-import { TOOLS } from './kinds';
+import { TOOLS } from '../catalog';
 
 /** 一件布置好的装置：放在哪、朝哪（鼓风机） */
 export interface Placement { tool: ToolId; x: number; y: number; z: number; yaw: number }
