@@ -244,36 +244,59 @@ try {
 
 ### 装配实体与调度行为
 
-[EntityCatalog](packages/game/entities.ts) 将实体名解析为预制体、锚点、初值覆盖和有序组件。可以为同一个 `Project` 编一次目录，再给每局分别调用 `attach`。下面沿用火炬示例中的 `data` 和物理初始化。
+[EntityCatalog](packages/game/entities.ts) 在载入项目时按声明顺序检查 `requires`、调用 `validate(plan)`，并为每种定义编好各阶段的共享函数列表。同一个 `Project` 的多局游戏可复用目录。每局的 `game.entities` 独立管理锚点、部位归属和组件数据。
+
+以下代码沿用火炬示例中的 `data` 和物理初始化。所有灯共享一份 `sync` 实现，每盏灯的灯头归属保存在自己的数据行。
 
 ```ts
-import { EntityCatalog, Game, Project, type EntityDefinition } from '@ningine/game';
+import { ComponentData, EntityCatalog, Game, Project, type EntityDefinition } from '@ningine/game';
 
 const project = new Project(data);
-const lamps = new EntityCatalog<undefined, EntityDefinition, { body: number | null }>(project, {
+const head = new ComponentData(() => ({ body: null as number | null }));
+const lamps = new EntityCatalog<undefined, EntityDefinition, number>(project, {
   lamp: { prefab: 'Torch', anchor: 'base', overrides: { 'head.Temperature': 500 }, components: ['watch'] },
 }, {
   components: {
     watch: {
-      mount(_context, { instance }, state) {
-        return { sync() { state.body = instance.objectOf('head'); } };
+      columns: [head],
+      sync(_context, entity) {
+        entity.get(head).body = entity.instance.objectOf('head');
       },
     },
   },
 });
 const game = new Game(project, { scene: 'Torches' });
 try {
-  const live = lamps.attach(game, undefined, { create: () => ({ body: null }) });
+  const live = lamps.attach(game, undefined, { create: (_, entity) => entity.point });
   game.spawn(lamps.get('lamp').instantiate({ position: [1.1, 0, 0] }), { label: 'lamp' });
   game.step();
-  for (const [base, state] of live) console.log(base, state.body);
+  const heads = game.entities.column(head);
+  for (const base of live.keys()) console.log(base, heads.get(base)?.body);
 } finally { game.destroy(); }
 ```
 
-- **载入**时按声明顺序解析 `components`。组件的 `requires` 必须排在前面。`validate(plan)` 可检查特有字段和部位。解析失败会报告实体名和失败环节。`plan.root` 是锚点描述，`plan.initialValue(attribute, part?)` 读取变体初值。实例化时依次应用实体 `overrides`、单次 `perPoint` 和单次 `overrides`。
-- **生成**时按回执的 `label` 找定义。多套目录可分别提供 `identify(event)`，返回 `undefined` 跳过无关回执。`create` 为每个实例建立一份状态，组件通过 `mount` 共享该状态。`attach` 返回以锚点编号为键的只读视图。其 `part(point)` 返回实体 ID 和预制体局部序号，点或锚点移除后返回 `undefined`。拆分后用 `instance.objectOf` 查询部位归属。锚点移除或销毁游戏时逆序释放行为。
-- **实战**每步先按序执行组件的 `update`。需要独立调度时，在定义中指定注册过的 `controller`。控制器通过 `mount(context, entity, state, run)` 获得组合行为，按需在自己的 `update` 中调用 `run()`。组件仍能收到 `split`、`removed` 和步末 `sync`。
-- **系统**通过 [game.use](packages/game/index.ts) 按注册顺序接入 `before → 模拟 → event → after`。回放用录制命令代替 `before`，跳过实体的常规更新，在 `after` 后调用可选的 `replay` 恢复表现。沙盘 `settle` 只分发系统事件。销毁时逆序调用 `dispose`。`GameSession` 统一管理每局的时钟、步进和游戏事件订阅。
+**身份和数据归属**
+
+- `plan.root` 是锚点描述，`plan.initialValue(attribute, part?)` 读取变体初值。实例化时依次应用实体 `overrides`、单次 `perPoint` 和单次 `overrides`。模拟属性、标签和物理变换以当前 `game.view` 为准。
+- `attach` 按生成回执的 `label` 查找定义。多个目录应分别用 `identify(event)` 筛选自己的回执，返回 `undefined` 跳过。每个点只能绑定一次。返回的只读 Map 以锚点为键，按生成顺序保存该目录的存活状态。用 `game.entities.part(point)` 跨目录查询实体 ID 和局部部位序号。拆分后仍用 `instance.objectOf` 查询实时刚体。
+- `ComponentData` 对象本身标识数据列。注册表的 `columns` 适用于整类实体，组件和控制器的 `columns` 只分配给装配了它们的实例。同一列声明多次只创建一行。工厂 `(entity, spawn) => value` 应为可变数据返回新对象。`entity.get(key)` 读取本实体的行，未分配时抛错。用 `game.entities.column(key)` 获取按锚点索引的只读 Map，支持按列遍历。Map 中的行由所属系统更新。
+
+**调度与生命周期**
+
+[Game.use](packages/game/index.ts) 注册时将系统加入对应阶段，按注册顺序执行。单个目录按实体生成顺序推进，每个实体内部按组件声明顺序执行。影响命令和随机数的操作保持原有顺序。
+
+| 阶段 | 行为 |
+| --- | --- |
+| 生成回执 | 分配列，调用绑定的 `create(context, entity, spawn)`，再依次调用组件和控制器的 `init(context, entity, state, spawn)`。全部成功后登记存活状态。失败时逆序释放已初始化的行为，删除本次分配的行，报告实体和失败环节。 |
+| 实战 `before` | `active(context)` 允许时执行 `update(context, entity, state, tick)`。若有控制器，先执行控制器，只有返回 `true` 才继续本步的组件组合。 |
+| 模拟及 `event` | 模拟内核负责物理和规律。按事件顺序分发 `split` 与 `removed`，末参数为事件。锚点移除时先撤销存活登记和部位关联，通知移除后逆序释放。 |
+| `after` | 调用 `sync(context, entity, state, tick, rule)` 刷新派生状态。 |
+| 回放 | 用录制命令代替 `before`，照常分发事件并同步。随后按需调用 `replay(context, entity, state, tick)` 还原表现或控制阶段。命令日志不保存自定义列。 |
+| 沙盘与销毁 | `settle` 只分发事件。销毁游戏时逆注册顺序清理系统，目录内逆生成顺序清理存活实例。`dispose(context, entity, state)` 仍可读取数据行，随后清除该行。 |
+
+**从旧版行为接口迁移**
+
+JSONC 的组件名称和控制器引用保持不变。TypeScript 或 JavaScript 扩展需要迁移。将旧 `mount` 返回对象上的方法直接写在组件定义上，把闭包内的可变状态移入 `ComponentData`。共享函数使用显式参数获取实例数据。配置通过 `entity.plan.data` 读取，生成事件仅传给数据工厂、`create` 和 `init`。控制器原先调用 `run()` 的分支改为返回 `true`，每步最多执行一次组合，需要观察执行结果时使用 `sync`。
 
 ### 可选导航和 Three.js 渲染
 

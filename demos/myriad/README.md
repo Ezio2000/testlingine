@@ -164,7 +164,38 @@ node demos/myriad/scripts/inspect.mjs gust origins
 
 2. **复用外观**。在 `data/entities/enemies/runner.jsonc` 中写入 `{"entity":{"extends":"goblin","behavior":{"speed":2.6},"body":{"overrides":{"body.Health":73}}}}`，再在章节的 `waves` 引用 `runner`。对象逐字段继承，数组整体替换。只借用同类实体的外观时可将 `appearance` 写成实体 ID。共享部件由 `appearance.base` 引用。
 3. **增加专属资源**。把新的预制体、材料或 `resources` 作为 `entity` 的同级分区写在同一文件。共享模型、组合造型和角色部件见[共享资源](data/shared/shapes.jsonc)。`appearance.models` 用部位名指定独立模型，例如 `{"horn":"Crystal"}`。`appearance.preview` 可以指定预览专用模型或用 `false` 显示碰撞轮廓。`feedback` 为装置指定 `place` 粒子或 `shot` 提示，为敌人指定 `spawn`、`kill`、`devoured` 提示。参见[事件反馈](src/content/cues.json)和[粒子组合](src/content/bursts.json)。
-4. **增加行为或控制器**。在[装置注册表](src/game/devices.ts)或[敌人注册表](src/game/enemies.ts)注册实现。将前置组件排在使用者之前。独立控制器通过 `behavior.controller` 指定，在 `mount` 的闭包中保存每个实例的阶段，按需在 `update` 中调用 `run()`。回放通过 `sync` 或 `replay` 恢复派生状态。详见[引擎接口](../../README.md#装配实体与调度行为)。
+4. **增加行为或控制器**。在[装置注册表](src/game/devices.ts)或[敌人注册表](src/game/enemies.ts)注册共享实现。将前置组件排在使用者之前。独立控制器通过 `behavior.controller` 指定。旧扩展的 `mount` 闭包迁入数据列，控制器在允许执行组合的阶段返回 `true`。详见[引擎接口](../../README.md#装配实体与调度行为)。
+
+下面的示例让一个控制器按出场后的时间切换阶段，只在中间阶段执行已有组件。把 `phases` 注册到敌人的 `controllers` 中即可使用。回放步末的 tick 比对应实战步开始时大一。
+
+```ts
+import { ComponentData } from '@ningine/game';
+import type { EnemyRegistry } from './game/enemies';
+
+const stage = new ComponentData(({ game }) => ({ start: game.view.tick, index: 0 }));
+const phase = (age: number) => age < 60 ? 0 : age < 180 ? 1 : 2;
+const controllers: EnemyRegistry['controllers'] = {
+  phases: {
+    columns: [stage],
+    update(_, entity, _state, tick) {
+      const row = entity.get(stage);
+      row.index = phase(tick - row.start);
+      return row.index === 1;
+    },
+    replay(_, entity, _state, tick) {
+      const row = entity.get(stage);
+      row.index = phase(tick - 1 - row.start);
+    },
+  },
+};
+```
+
+### 运行时状态
+
+- `session.foes` 和 `session.devices` 是按锚点索引的存活表，使用 `.values()` 按生成顺序遍历。装置消失后从表中删除，`session.placements` 仍保留开战布置，用于回放和结算。规划时调整布置只改变当前沙盘。
+- [运动预设](../../presets/behaviors/motion.ts)用 `motionData` 存储运动快照，`foe.pose` 引用同一行。每步末同步坐标、速度和刚体归属。移动与脱困共享 `progress`。生命值、速度倍率和心核血量由[事件系统](src/game/events.ts)在规律步末按变化更新，写入统一走游戏命令。
+- [动作预设](../../presets/behaviors/actions.ts)按需分配 `actionClock`。感知结果只在当步有效，`selected` 按锚点重新查询当前存活表，`centroid` 读取本步中心。自定义动作通过 `action(fn, options)` 注册，`fn(session, entity, device, tick)` 成功触发后调用 `commit(entity)` 开始冷却。
+- 画面通过 [Picture](src/picture.ts) 读取表现所需的数据。泉眼提示从存活装置及部位推导，渲染层独立持有插值和闪光状态。
 
 ### 编译和运行
 
