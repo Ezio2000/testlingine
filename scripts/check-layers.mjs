@@ -169,10 +169,14 @@ for (const file of files) {
     continue;
   }
   for (const { specifier, typeOnly, line } of findImports(strip(source, false))) {
-    if (specifier.startsWith('.')) {
+    const behavior = rel.startsWith('presets/behaviors/');
+    if (behavior && !specifier.startsWith('.') && specifier !== '@ningine/game') {
+      report(line, '行为预设只能引用游戏公共接口 ' + specifier);
+    } else if (specifier.startsWith('.')) {
       const base = layerRoot(layer);
       const target = posix(relative(base, resolve(dirname(file), specifier)));
       if (target === '..' || target.startsWith('../')) report(line, '禁止跨包相对路径 ' + specifier);
+      if (layer === 'presets' && behavior !== /^behaviors(\/|$)/.test(target)) report(line, '行为与表现预设不能互相引用 ' + specifier);
     } else if (specifier.startsWith('@dimforge/rapier3d-deterministic')) {
       if (rel !== 'core/physics.ts') report(line, '只允许物理适配器使用 Rapier');
     } else if (!allowed[layer]?.includes(specifier)) {
@@ -180,7 +184,7 @@ for (const file of files) {
     } else if (!typeOnly && (
       (layer === 'compiler' && specifier === '@ningine/core') ||
       (layer === 'renderer-webgl' && specifier !== 'ogl') ||
-      ((layer === 'renderer-three' || (layer === 'presets' && !rel.startsWith('presets/behaviors/'))) && specifier === '@ningine/game') ||
+      ((layer === 'renderer-three' || (layer === 'presets' && !behavior)) && specifier === '@ningine/game') ||
       rel === 'browser/platform.ts'
     )) {
       report(line, '依赖越界 ' + specifier);
