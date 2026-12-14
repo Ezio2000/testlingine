@@ -4,10 +4,8 @@
   "private": true,
   "type": "module",
   "exports": "./index.ts",
-  "dependencies": {
-    "@ningine/game": "0.2.0"
-  },
+  "sideEffects": false,
   "peerDependencies": { "three": "0.187.0" },
   "peerDependenciesMeta": { "three": { "optional": true } },
-  "devDependencies": { "@types/three": "0.187.0" }
+  "devDependencies": { "@ningine/game": "0.2.0", "@types/three": "0.187.0" }
 }

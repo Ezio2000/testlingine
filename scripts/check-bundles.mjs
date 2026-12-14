@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 
-async function check(entry, renderer, presets = []) {
+async function check(entry, { physics = false, renderer = false, presets = [] } = {}) {
   const { metafile } = await build({
     entryPoints: [entry], bundle: true, write: false, metafile: true, format: 'esm', target: 'es2022',
     external: ['three', '*.wasm'], define: { DEV: 'false' },
@@ -11,18 +11,25 @@ async function check(entry, renderer, presets = []) {
   const outputs = Object.values(metafile.outputs);
   const used = outputs.flatMap(o => Object.keys(o.inputs).filter(file => o.inputs[file].bytesInOutput > 0));
   const modules = files => new Set(files.filter(file => file.startsWith('presets/')).map(file => file.split('/')[1]));
+  const simulates = files => files.some(file => /^(packages\/(core|game)\/|node_modules\/@dimforge\/)/.test(file));
   const renders = files => files.some(file => file.startsWith('packages/renderer-'));
+  assert.equal(simulates(inputs), physics, entry + ' 物理依赖越界');
+  assert.equal(simulates(used), physics, entry + ' 物理产物不符');
   assert.equal(renders(inputs), renderer, entry + ' 渲染依赖越界');
   assert.equal(renders(used), renderer, entry + ' 渲染产物不符');
   if (!renderer) assert.ok(outputs.every(o => o.imports.every(i => !i.path.startsWith('three'))), entry);
   if (presets.length === 0) assert.deepEqual([...modules(inputs)], [], entry + ' 引入了预设');
   assert.deepEqual([...modules(used)].sort(), presets, entry + ' 预设产物不符');
-  console.log(entry, '渲染', renderer, '预设', [...modules(used)].sort().join(', ') || '无');
+  console.log(entry, '模拟', physics, '渲染', renderer, '预设', [...modules(used)].sort().join(', ') || '无');
 }
 
-await check('packages/game/index.ts', false);
-await check('demos/myriad/src/headless.ts', false);
-await check('examples/custom-renderer.ts', true);
-await check('presets/audio/index.ts', false, ['audio']);
-await check('demos/myriad/src/main.ts', true,
-  ['audio', 'controls', 'effects', 'geometry', 'lighting', 'materials', 'terrain', 'vegetation']);
+await check('packages/game/index.ts', { physics: true });
+await check('demos/myriad/src/headless.ts', { physics: true });
+await check('packages/renderer-three/index.ts', { renderer: true });
+await check('presets/materials/index.ts', { renderer: true, presets: ['materials'] });
+await check('presets/audio/index.ts', { presets: ['audio'] });
+await check('examples/custom-renderer.ts', { physics: true, renderer: true });
+await check('demos/myriad/src/main.ts', {
+  physics: true, renderer: true,
+  presets: ['audio', 'controls', 'effects', 'geometry', 'lighting', 'materials', 'terrain', 'vegetation'],
+});

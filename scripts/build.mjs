@@ -135,14 +135,14 @@ if (process.argv.includes('--test')) {
     ...common, plugins: [], splitting: true, platform: 'neutral',
     entryPoints: Object.fromEntries(Object.entries(exports).map(([key, path]) => [key.slice(2), join(dir, path)])),
     outdir: join(root, 'dist/presets'), outExtension: { '.js': '.mjs' },
-    external: ['three', '@ningine/game', '@ningine/renderer-three'],
+    external: ['three', '@ningine/renderer-three'],
   });
 } else if (process.argv.includes('--navigation') || process.argv.includes('--renderer-three')) {
   const pkg = process.argv.includes('--navigation') ? 'navigation' : 'renderer-three';
   await esbuild.build({
     ...common, plugins: [], entryPoints: [join(root, 'packages', pkg, 'index.ts')],
     outfile: join(root, 'dist', pkg, 'index.mjs'), platform: 'neutral',
-    external: ['three', '@ningine/game'],
+    external: ['three'],
   });
 } else if (process.argv.includes('--renderer-webgl')) {
   await esbuild.build({

@@ -522,7 +522,8 @@ export interface SimView extends Pick<RuleContext, 'nearby' | 'hasAttribute' | '
   objectCenterOfMass(object: number, out: { [index: number]: number }): void;
   /** 以任意世界坐标为中心，按点编号升序写入球内的存活点，包含边界。 */
   nearbyAt(x: number, y: number, z: number, radius: number, out: Int32Array): number;
-  /** 每个物体 TRANSFORM_STRIDE 个数：位置 xyz + 旋转四元数 xyzw */
+  /** 每个物体的变换占用的数值个数，位置 xyz 后接旋转四元数 xyzw。 */
+  readonly transformStride: number;
   readonly transforms: ReadonlyNumbers;
   /** 物体现在的点，按点编号升序。已移除的物体返回空数组。 */
   objectPoints(object: number): readonly number[];
@@ -573,6 +574,7 @@ export function viewOf(sim: Sim): SimView {
       ensureSpatialIndex(sim);
       return queryRadius(sim.spatial, x, y, z, radius, -1, out);
     },
+    transformStride: TRANSFORM_STRIDE,
     get transforms() { return sim.transforms; },
     objectPoints(object) {
       return sim.objectPoints[object] ?? [];

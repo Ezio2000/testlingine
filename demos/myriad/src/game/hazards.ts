@@ -1,5 +1,5 @@
 import type { Session } from './session';
-import { RULE_DT, TRANSFORM_STRIDE } from '@ningine/core';
+import { RULE_DT } from '@ningine/core';
 import type { LiquidTile } from '../levels/types';
 
 export class Hazards {
@@ -17,7 +17,7 @@ export class Hazards {
   sinkAndFall(): void {
     const v = this.session.view, t = v.transforms;
     for (const o of this.session.driver.dynamicObjects) {
-      const y = t[o * TRANSFORM_STRIDE + 1]!, x = t[o * TRANSFORM_STRIDE]!, z = t[o * TRANSFORM_STRIDE + 2]!;
+      const y = t[o * v.transformStride + 1]!, x = t[o * v.transformStride]!, z = t[o * v.transformStride + 2]!;
       if (y < this.session.level.killY) {
         this.session.driver.remove(o);
         continue;

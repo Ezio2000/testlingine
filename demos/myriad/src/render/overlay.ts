@@ -4,7 +4,6 @@ import {
   AdditiveBlending, BoxGeometry, Float32BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial,
   RingGeometry, type Scene, ShaderMaterial, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace, Vector3,
 } from 'three';
-import { TRANSFORM_STRIDE } from '@ningine/core';
 import { geometry } from '@ningine/renderer-three';
 import { TOOL_ICONS } from '../ui/icons';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -275,7 +274,7 @@ export class Overlay {
     } else {
       for (const d of s.devices) {
         if (d.tool === 'wall' || d.spent || !v.pointAlive[d.point]) continue;
-        const i = v.pointObject[d.point]! * TRANSFORM_STRIDE;
+        const i = v.pointObject[d.point]! * v.transformStride;
         put(d.tool, t[i]!, t[i + 1]!, t[i + 2]!, TOOLS[d.tool].size + 0.25);
       }
     }

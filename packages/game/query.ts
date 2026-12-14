@@ -1,4 +1,4 @@
-import { sceneBounds, TRANSFORM_STRIDE, type ObjectDesc, type SceneBounds, type Vec3 } from '@ningine/core';
+import { sceneBounds, type ObjectDesc, type SceneBounds, type Vec3 } from '@ningine/core';
 import type { Game } from './index';
 
 /** 点查询按形状中心判断。迭代期间不要推进模拟，嵌套查询各用一份候选缓存。 */
@@ -51,9 +51,9 @@ export class GameQuery {
   /** 按刚体原点筛选，拆分后的每个动态物体至多出现一次。 */
   *dynamicWithin(center: Vec3, radius: number) {
     if (!Number.isFinite(radius) || radius < 0 || !center.every(Number.isFinite)) throw new RangeError('无效动态物体查询');
-    const t = this.game.view.transforms;
+    const { transforms: t, transformStride } = this.game.view;
     for (const o of this.game.dynamicObjects) {
-      const i = o * TRANSFORM_STRIDE;
+      const i = o * transformStride;
       const dx = t[i]! - center[0], dy = t[i + 1]! - center[1], dz = t[i + 2]! - center[2];
       const distance = Math.hypot(dx, dy, dz);
       if (distance <= radius) yield { object: o, dx, dy, dz, distance };
@@ -67,8 +67,8 @@ export class GameQuery {
 
   /** 按当前归属计算世界包围盒，包含物体与部位的旋转。 */
   private bounds(o: number, points: readonly number[]): SceneBounds {
-    const v = this.game.view, t = v.transforms, i = o * TRANSFORM_STRIDE;
-    const local = new Float64Array(7);
+    const v = this.game.view, t = v.transforms, i = o * v.transformStride;
+    const local = new Float64Array(v.transformStride);
     const desc: ObjectDesc = {
       position: [t[i]!, t[i + 1]!, t[i + 2]!], rotation: [t[i + 3]!, t[i + 4]!, t[i + 5]!, t[i + 6]!],
       points: points.map(p => {

@@ -1,5 +1,5 @@
 import { type BufferGeometry, type Material, Matrix4, Quaternion, type Scene, Vector3 } from 'three';
-import { TRANSFORM_STRIDE, type Game } from '@ningine/game';
+import type { Game } from '@ningine/game';
 import { PointBatch } from './batch';
 import { interpolate } from './transform';
 
@@ -30,7 +30,7 @@ export class PartMeshes {
   private readonly v = new Vector3();
   private readonly scale = new Vector3();
   private readonly up = new Vector3(0, 1, 0);
-  private readonly scratch = new Float32Array(TRANSFORM_STRIDE);
+  private readonly scratch: number[] = [];
   private readonly position = [0, 0, 0];
 
   constructor(private scene: Scene, private model: (key: string) => PartModel) {}

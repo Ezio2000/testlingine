@@ -1,6 +1,6 @@
 import { intervalTicks, isDue } from '@ningine/game';
 import type { Session } from './session';
-import { GRAVITY_Y, PHYSICS_HZ, TRANSFORM_STRIDE } from '@ningine/core';
+import { GRAVITY_Y, PHYSICS_HZ } from '@ningine/core';
 import type { EnemyKind } from '../levels/types';
 import { KINDS, type KindInfo } from './kinds';
 
@@ -47,7 +47,7 @@ export class Enemies {
     const instance = this.session.driver.instance(points, info.prefab);
     const core = instance.part(parts.core === undefined ? 'body' : 'core');
     const hp = v.attribute(core, defs.attr.Health) ?? 1;
-    const o = object * TRANSFORM_STRIDE;
+    const o = object * v.transformStride;
     this.session.foes.set(core, {
       kind, info, object, core,
       wings: [parts.wingL, parts.wingR].flatMap(index => index === undefined ? [] : [points[index]!]),

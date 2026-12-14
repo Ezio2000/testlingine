@@ -1,4 +1,4 @@
-import { type Scene, type Mesh } from 'three';
+import type { Scene, Mesh } from 'three';
 
 /** 以格子为单位标脏，批量替换受影响的几何体。多个区块可共用材质。 */
 export class ChunkMeshes {

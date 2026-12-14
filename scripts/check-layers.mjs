@@ -145,6 +145,7 @@ for (const file of files) {
     } else if (!typeOnly && (
       (layer === 'compiler' && specifier === '@ningine/core') ||
       (layer === 'renderer-webgl' && specifier !== 'ogl') ||
+      ((layer === 'renderer-three' || layer === 'presets') && specifier === '@ningine/game') ||
       rel === 'browser/platform.ts'
     )) {
       report(line, '依赖越界 ' + specifier);

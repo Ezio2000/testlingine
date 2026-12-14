@@ -1,14 +1,15 @@
 import { Quaternion, type Vector3 } from 'three';
-import { type Game, TRANSFORM_STRIDE } from '@ningine/game';
+import type { Game } from '@ningine/game';
 
 const previous = new Quaternion();
 
 /** 动态物体和生物共用插值。刚生成的物体还没有上一帧的变换。 */
 export function interpolate(game: Game, alpha: number, object: number, position: Vector3, rotation?: Quaternion): void {
-  const t = game.view.transforms, prev = game.previousTransforms, i = object * TRANSFORM_STRIDE;
+  const { transforms: t, transformStride } = game.view;
+  const prev = game.previousTransforms, i = object * transformStride;
   position.set(t[i]!, t[i + 1]!, t[i + 2]!);
   rotation?.set(t[i + 3]!, t[i + 4]!, t[i + 5]!, t[i + 6]!);
-  if (!prev || i + TRANSFORM_STRIDE > prev.length || !(prev[i + 3] || prev[i + 4] || prev[i + 5] || prev[i + 6])) return;
+  if (!prev || i + transformStride > prev.length || !(prev[i + 3] || prev[i + 4] || prev[i + 5] || prev[i + 6])) return;
   position.set(
     prev[i]! + (position.x - prev[i]!) * alpha,
     prev[i + 1]! + (position.y - prev[i + 1]!) * alpha,

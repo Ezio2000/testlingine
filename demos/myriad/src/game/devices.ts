@@ -1,6 +1,6 @@
 import { intervalTicks, isDue } from '@ningine/game';
 import type { GameEvent, Session } from './session';
-import { GRAVITY_Y, PHYSICS_STEPS_PER_RULE_STEP, TRANSFORM_STRIDE, type Quat } from '@ningine/core';
+import { GRAVITY_Y, PHYSICS_STEPS_PER_RULE_STEP, type Quat } from '@ningine/core';
 import type { ToolId } from '../levels/types';
 import type { Foe } from './enemies';
 import { BIG_KINDS, TOOLS } from './kinds';
@@ -117,7 +117,7 @@ export class Devices {
     const self = v.pointObject[d.point];
     for (const o of this.session.driver.dynamicObjects) {
       if (o === self) continue;
-      const rx = t[o * TRANSFORM_STRIDE]! - ox, ry = t[o * TRANSFORM_STRIDE + 1]! - oy, rz = t[o * TRANSFORM_STRIDE + 2]! - oz;
+      const rx = t[o * v.transformStride]! - ox, ry = t[o * v.transformStride + 1]! - oy, rz = t[o * v.transformStride + 2]! - oz;
       const along = rx * dx + rz * dz;
       if (along < 0.1 || along > L || ry < -2.5 || ry > 3.5) continue;
       const side = Math.abs(rx * dz - rz * dx);
