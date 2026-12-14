@@ -45,10 +45,7 @@ export class LevelBuilder {
   cx(x: number): number { return x + 0.5; }
 
   height(x: number, z: number): number {
-    const c = this.column(x, z);
-    if (c) return c.top;
-    const l = this.liquids.find(t => t.x === x && t.z === z);
-    return l ? l.level : -Infinity;
+    return this.column(x, z)?.top ?? this.liquids.find(t => t.x === x && t.z === z)?.level ?? -Infinity;
   }
 
   noise(x: number, z: number, scale = 0.15, octaves = 4, seed = 0): number {
@@ -290,14 +287,13 @@ export class LevelBuilder {
   }
 
   heart(x: number, z: number): void {
-    const c = this.column(x, z);
-    const y = c ? c.top : 0;
+    const y = this.column(x, z)?.top ?? 0;
     this.heartDesc = this.prefab('Heart', this.cx(x), y, this.cx(z), { hint: 'heart', block: true });
   }
 
   rift(x: number, z: number, air = false, altitude = 4): void {
-    const c = this.column(x, z);
-    const y = (c ? c.top : this.height(x, z) === -Infinity ? 0 : this.height(x, z)) + (air ? altitude : 0.6);
+    const ground = this.height(x, z);
+    const y = (ground === -Infinity ? 0 : ground) + (air ? altitude : 0.6);
     this.rifts.push({ x: this.cx(x), y, z: this.cx(z), air });
   }
 
@@ -314,8 +310,7 @@ export class LevelBuilder {
     for (const c of this.cols) {
       if (!c) continue;
       const pts: PointDesc[] = [];
-      const capT = c.cap ? CAP : 0;
-      const baseH = c.top - capT - c.bottom;
+      const baseH = c.top - (c.cap ? CAP : 0) - c.bottom;
       if (baseH > 0.001) {
         pts.push(this.defs.point(c.base, { kind: 'box', hx: 0.5, hy: baseH / 2, hz: 0.5 }, [0, c.bottom + baseH / 2, 0], { climate }));
       }

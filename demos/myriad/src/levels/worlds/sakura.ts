@@ -1,6 +1,5 @@
 // 第九章 · 樱寺：三层台地的寺院花园。锦鲤池、竹林、石灯笼、两座木塔。
 // 狂风推倒石灯笼，火落进苔藓里；木塔的柱子烧断，整座塔一层层塌下来。
-import type { LevelBuilder } from '../builder';
 import type { LevelSpec } from '../types';
 
 const W = 32, D = 26;
@@ -26,7 +25,7 @@ export const sakura: LevelSpec = {
     { groups: [{ kind: 'drummer', count: 4, every: 2.5 }, { kind: 'ogre', count: 8, every: 1.3, delay: 1 }, { kind: 'goblin', count: 24, every: 0.3, delay: 4 }, { kind: 'imp', count: 10, every: 0.7, delay: 9 }] },
   ],
   camera: { yaw: 0.55, pitch: 0.96 },
-  build(b: LevelBuilder) {
+  build(b) {
     const level = (z: number) => (z < 9 ? 3 : z < 17 ? 1.75 : 0.5);
     for (let z = 0; z < D; z++) {
       for (let x = 0; x < W; x++) {

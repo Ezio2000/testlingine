@@ -1,6 +1,5 @@
 // 第四章 · 雷泽：雨夜的沼泽，一切都湿透了，火在这里没有用。
 // 浅水和古代金属废墟会导电；落雷随时劈下。把敌人引进水里，再让雷塔放电。
-import type { LevelBuilder } from '../builder';
 import type { LevelSpec } from '../types';
 
 const W = 34, D = 24;
@@ -26,7 +25,7 @@ export const swamp: LevelSpec = {
     { groups: [{ kind: 'ogre', count: 4, every: 2.4 }, { kind: 'beetle', count: 6, every: 1.5, delay: 2 }, { kind: 'goblin', count: 12, every: 0.5, delay: 5 }] },
     { groups: [{ kind: 'slime', count: 20, every: 0.35 }, { kind: 'beetle', count: 8, every: 1.2, delay: 3 }, { kind: 'bat', count: 10, every: 0.6, delay: 7 }] },
   ],
-  build(b: LevelBuilder) {
+  build(b) {
     for (let z = 0; z < D; z++) {
       for (let x = 0; x < W; x++) {
         const n = b.noise(x, z, 0.17, 4);

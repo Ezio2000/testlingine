@@ -1,6 +1,5 @@
 // 第六章 · 熔炉：两条熔岩河切开玄武岩台地，只有烧得发烫的铁桥能过。
 // 霜晶能把熔岩冻成硬壳——一条新路，敌人也会走。火山口不时喷出熔岩弹。
-import type { LevelBuilder } from '../builder';
 import type { LevelSpec } from '../types';
 
 const W = 34, D = 24;
@@ -26,7 +25,7 @@ export const forge: LevelSpec = {
     { groups: [{ kind: 'golem', count: 3, every: 4 }, { kind: 'beetle', count: 8, every: 1.1, delay: 1 }, { kind: 'goblin', count: 12, every: 0.5, delay: 6 }] },
     { groups: [{ kind: 'golem', count: 4, every: 3 }, { kind: 'ogre', count: 6, every: 1.5, delay: 2 }, { kind: 'imp', count: 12, every: 0.6, delay: 5 }, { kind: 'beetle', count: 8, every: 1, delay: 9 }] },
   ],
-  build(b: LevelBuilder) {
+  build(b) {
     const river = (x: number, z: number, c: number) => Math.abs(x + 0.5 - (c + Math.sin(z * 0.45) * 1.6)) < 1.25;
     for (let z = 0; z < D; z++) {
       for (let x = 0; x < W; x++) {

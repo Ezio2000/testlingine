@@ -7,7 +7,7 @@ import { Vector3 } from 'three';
 import { Defs } from './core/defs';
 import { TOOLS } from './game/kinds';
 import { type Placement, snapshotPlan } from './game/placement';
-import { Session, type SessionOptions } from './game/session';
+import { Session, type GameEvent, type SessionOptions } from './game/session';
 import { buildLevel, LEVELS } from './levels';
 import { SOLUTIONS } from './levels/solutions';
 import type { ToolId } from './levels/types';
@@ -47,7 +47,6 @@ class App {
   private paused = false;
   private time = 0;
   private last = performance.now();
-  private saved: Saved;
   private endShown = false;
   private record?: Recording & { plan: Placement[]; won: boolean };
   /** 撤销栈：每次改动前的整份布置 */
@@ -62,8 +61,7 @@ class App {
     return this.screen === 'game' && s?.planning ? s : undefined;
   }
 
-  constructor(private defs: Defs, quality: Quality, saved: Saved) {
-    this.saved = saved;
+  constructor(private defs: Defs, quality: Quality, private saved: Saved) {
     const canvas = $<HTMLCanvasElement>('view');
     this.stage = new Stage(canvas, saved.quality ?? quality);
     this.stage.adaptive = !new URLSearchParams(location.search).has('fixed');
@@ -163,12 +161,8 @@ class App {
     const plan = snapshotPlan(s.placements);
     this.saved.layouts[s.level.spec.id] = plan;
     this.save();
-    return plan;
-  }
-
-  private changed(s: Session): void {
-    this.savePlan(s);
     this.hud.counts(s);
+    return plan;
   }
 
   private puff(tool: ToolId, x: number, y: number, z: number): void {
@@ -189,7 +183,7 @@ class App {
     s.placeMany(placements);
     for (const p of placements) this.puff(tool, p.x, p.y, p.z);
     this.sound.play('place');
-    this.changed(s);
+    this.savePlan(s);
   }
 
   /** 点中已摆的装置：拿起来，顺手选中它，方便换个地方再放 */
@@ -204,7 +198,7 @@ class App {
     this.view?.fx.burst(P.Smoke, p.x, p.y + 0.3, p.z, 5, 1, 0.6, 0.25, 0xc8c0b0, 0xffffff, false, { alpha: 0.35 });
     this.sound.play('tool');
     if (this.input.tool !== p.tool) this.input.select(p.tool);
-    this.changed(s);
+    this.savePlan(s);
   }
 
   private undo(): void {
@@ -214,7 +208,7 @@ class App {
     if (!prev) { this.sound.play('ui'); return; }
     s.setPlan(prev);
     this.sound.play('tool');
-    this.changed(s);
+    this.savePlan(s);
   }
 
   private clear(): void {
@@ -223,7 +217,7 @@ class App {
     this.remember(s);
     s.setPlan([]);
     this.sound.play('tool');
-    this.changed(s);
+    this.savePlan(s);
   }
 
   // ---------------------------------------------------------------- 阶段切换
@@ -277,7 +271,7 @@ class App {
     this.endShown = false;
   }
 
-  private onEvent(e: Parameters<NonNullable<GameView['onEvent']>>[0]): void {
+  private onEvent(e: GameEvent): void {
     const s = this.sound;
     const watching = this.screen === 'game' && !this.session!.planning && !this.session!.replay;
     switch (e.type) {
@@ -291,20 +285,15 @@ class App {
       }
       case 'arc': s.play('zap'); break;
       case 'lightning': s.play('zap'); s.play('thunder'); break;
-      case 'kill': s.play('kill'); break;
+      case 'kill': case 'splash': case 'freeze': case 'ignite': case 'spawn': s.play(e.type); break;
       case 'heartHit': s.play('heart'); break;
-      case 'splash': s.play('splash'); break;
-      case 'freeze': s.play('freeze'); break;
-      case 'ignite': s.play('ignite'); break;
       case 'fuse': s.play('ignite', 1.3); break;
-      case 'roll': s.play('crack'); break;
+      case 'roll': case 'split': s.play('crack'); break;
       case 'gust': s.play('gust', 0.7); break;
       case 'shot': s.play(e.tool === 'mortar' ? 'boom' : e.tool === 'flamer' ? 'whoosh' : 'twang'); break;
       case 'launch': s.play('spring'); break;
       case 'pull': s.play('hum'); break;
       case 'beacon': s.play('meteor'); if (watching) this.hud.toast('meteor'); break;
-      case 'split': s.play('crack'); break;
-      case 'spawn': s.play('spawn'); break;
       case 'wave': if (watching) s.play('wave'); break;
       case 'discovery':
         if (e.key === '__thunder') { s.play('thunder'); break; }
@@ -322,9 +311,7 @@ class App {
     this.hud.hide();
     for (const id of ['select', 'end', 'menu']) $(id).classList.add('hidden');
     $('title').classList.remove('hidden');
-    const index = 0;
-    const plan = SOLUTIONS[LEVELS[index]!.id] ?? [];
-    this.load(index, { plan });
+    this.load(0, { plan: SOLUTIONS[LEVELS[0]!.id] ?? [] });
     this.input.enabled = false;
     this.view!.overlay.routeAlpha = 0;
     this.stage.tilt = 0.7;
@@ -433,8 +420,9 @@ class App {
     const dt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
     this.time += dt;
-    const s = this.session, v = this.view;
-    if (s && v) {
+    const v = this.view;
+    if (v) {
+      const s = v.session;
       const inGame = this.screen === 'game';
       if (!this.paused && !s.planning && this.screen !== 'select') {
         if (s.replay && this.record && s.tick >= this.record.tick) {

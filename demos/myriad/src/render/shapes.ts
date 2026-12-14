@@ -2,7 +2,7 @@
 // 盒形外观的几何体在 [-0.5, 0.5]³ 内（按盒子尺寸缩放），球形外观的半径为 1（按半径缩放）。
 import {
   BoxGeometry, BufferGeometry, ConeGeometry, CylinderGeometry, Float32BufferAttribute, IcosahedronGeometry, LatheGeometry,
-  SphereGeometry, TorusGeometry, Vector2, Vector3,
+  SphereGeometry, TorusGeometry, Quaternion, Vector2, Vector3,
 } from 'three';
 import { geometry } from '@ningine/renderer-three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -41,32 +41,16 @@ export function coil(): BufferGeometry {
 
 export function bramble(seed: number): BufferGeometry {
   const parts: BufferGeometry[] = [displace(new IcosahedronGeometry(0.85, 2), 0.35, 2.5, seed)];
+  const up = new Vector3(0, 1, 0), rotation = new Quaternion();
   for (let i = 0; i < 26; i++) {
     const v = new Vector3(shapeHash(seed + i) - 0.5, shapeHash(seed + i * 3) - 0.3, shapeHash(seed + i * 7) - 0.5).normalize();
     const g = new ConeGeometry(0.06, 0.45, 4, 1);
     g.translate(0, 0.22, 0);
-    rotateTo(g, v);
+    g.applyQuaternion(rotation.setFromUnitVectors(up, v));
     g.translate(v.x * 0.75, v.y * 0.75, v.z * 0.75);
     parts.push(g);
   }
   return joinShapes(parts);
-}
-
-function rotateTo(g: BufferGeometry, dir: Vector3): void {
-  const up = new Vector3(0, 1, 0);
-  const axis = new Vector3().crossVectors(up, dir);
-  const len = axis.length();
-  if (len < 1e-6) { if (dir.y < 0) g.rotateX(Math.PI); return; }
-  axis.divideScalar(len);
-  const angle = Math.acos(Math.min(1, Math.max(-1, up.dot(dir))));
-  const p = g.getAttribute('position');
-  const n = g.getAttribute('normal');
-  const v = new Vector3();
-  for (let i = 0; i < p.count; i++) {
-    v.fromBufferAttribute(p, i).applyAxisAngle(axis, angle);
-    p.setXYZ(i, v.x, v.y, v.z);
-    if (n) { v.fromBufferAttribute(n, i).applyAxisAngle(axis, angle); n.setXYZ(i, v.x, v.y, v.z); }
-  }
 }
 
 function lathe(points: [number, number][], sides: number): BufferGeometry {

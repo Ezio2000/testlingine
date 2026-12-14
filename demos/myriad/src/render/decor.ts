@@ -34,7 +34,7 @@ export class DecorView {
   readonly vents: Decor[] = [];
   private seaMat?: ShaderMaterial;
 
-  constructor(private scene: Scene, level: BuiltLevel, theme: Theme) {
+  constructor(scene: Scene, level: BuiltLevel, theme: Theme) {
     for (const d of level.decor) {
       if (d.kind === 'cloud') this.cloudItems.push(d);
       else if (d.kind === 'rock') this.rockItems.push(d);
@@ -122,6 +122,5 @@ export class DecorView {
       o.removeFromParent();
       o.geometry.dispose();
     }
-    void this.scene;
   }
 }

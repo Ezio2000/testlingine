@@ -102,7 +102,7 @@ export class Overlay {
   private footM = new Matrix4();
   private footC = new Color();
 
-  constructor(private scene: Scene, private session: Session) {
+  constructor(scene: Scene, private session: Session) {
     this.wedgeGeo = wedge(this.range('gust'));
     this.ring = new Mesh(new RingGeometry(0.93, 1, 72), new MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.75, depthWrite: false, side: DoubleSide }));
     this.ring.rotation.x = -Math.PI / 2;
@@ -352,6 +352,5 @@ export class Overlay {
     this.feet.removeFromParent();
     this.feet.geometry.dispose();
     (this.feet.material as MeshBasicMaterial).dispose();
-    void this.scene;
   }
 }

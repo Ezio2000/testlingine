@@ -1,7 +1,6 @@
 // 第七章 · 千阶城：四层台地叠成的古城，层与层之间只有几道石阶。
 // 一条石砌高架桥从二层街道的上方跨过——桥上、桥下都能走（多层导航）。
 // 木楼板搭在木柱上，烧掉柱子，楼板会砸到下面的街上；巨石顺着台阶滚下去。
-import type { LevelBuilder } from '../builder';
 import type { LevelSpec } from '../types';
 
 const W = 30, D = 30;
@@ -28,7 +27,7 @@ export const citadel: LevelSpec = {
     { groups: [{ kind: 'ogre', count: 5, every: 1.6 }, { kind: 'golem', count: 3, every: 2.8, delay: 2 }, { kind: 'goblin', count: 16, every: 0.4, delay: 5 }, { kind: 'bat', count: 8, every: 0.7, delay: 9 }] },
   ],
   camera: { yaw: -0.85, pitch: 0.92, zoom: 0.82 },
-  build(b: LevelBuilder) {
+  build(b) {
     const tier = (x: number, z: number) => (x >= 22 && z >= 22 ? 3 : x >= 15 && z >= 15 ? 2 : x >= 8 && z >= 8 ? 1 : 0);
     for (let z = 0; z < D; z++) {
       for (let x = 0; x < W; x++) {

@@ -1,6 +1,5 @@
 // 第十章 · 星陨之巅：六座浮岛盘旋而上，围着中央的心核尖塔。
 // 浮岛之间是悬空的石阶、木桥和压在浮空石上的平台。流星不时落下；最后一波里有泰坦。
-import type { LevelBuilder } from '../builder';
 import type { LevelSpec } from '../types';
 
 const W = 36, D = 30;
@@ -29,7 +28,7 @@ export const summit: LevelSpec = {
     { groups: [{ kind: 'titan', count: 1, every: 1 }, { kind: 'golem', count: 4, every: 3, delay: 4 }, { kind: 'wyvern', count: 4, every: 3, delay: 8 }, { kind: 'goblin', count: 20, every: 0.4, delay: 12 }] },
   ],
   camera: { pitch: 1.02, zoom: 0.88 },
-  build(b: LevelBuilder) {
+  build(b) {
     const disk = (cx: number, cz: number, r: number, top: number, cap: 'Snow' | 'Cobble' = 'Snow') => {
       for (let z = Math.floor(cz - r - 1); z <= Math.ceil(cz + r + 1); z++) for (let x = Math.floor(cx - r - 1); x <= Math.ceil(cx + r + 1); x++) {
         const d = Math.hypot(x + 0.5 - cx, z + 0.5 - cz);

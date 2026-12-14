@@ -34,7 +34,8 @@ const material = (shared: AtlasUniforms, spec: PartModel, effects: PartEffects) 
     uTexScale: { value: spec.texScale ?? 0.9 },
   };
   const m = new MeshStandardMaterial({ roughness: 1, metalness: spec.metal ?? 0, side: spec.double ? DoubleSide : FrontSide });
-  m.customProgramCacheKey = () => JSON.stringify([effects.vertex, effects.fragment]);
+  const key = JSON.stringify([effects.vertex, effects.fragment]);
+  m.customProgramCacheKey = () => key;
   m.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, u);
     shader.vertexShader = shader.vertexShader

@@ -1,6 +1,5 @@
 // 第一章 · 翠谷：河谷、两座木桥、一处浅滩、东岸的森林和山丘。
 // 烧掉木桥，敌人会改走浅滩；点燃西岸的干草，火会一路烧向森林。
-import type { LevelBuilder } from '../builder';
 import type { LevelSpec } from '../types';
 
 const W = 32, D = 22;
@@ -25,7 +24,7 @@ export const vale: LevelSpec = {
     { groups: [{ kind: 'slime', count: 6, every: 0.8 }, { kind: 'goblin', count: 10, every: 0.8, delay: 2 }, { kind: 'ogre', count: 2, every: 3, delay: 6 }] },
     { groups: [{ kind: 'goblin', count: 14, every: 0.6 }, { kind: 'ogre', count: 3, every: 2.5, delay: 3 }] },
   ],
-  build(b: LevelBuilder) {
+  build(b) {
     for (let z = 0; z < D; z++) {
       for (let x = 0; x < W; x++) {
         const n = b.noise(x, z, 0.13);

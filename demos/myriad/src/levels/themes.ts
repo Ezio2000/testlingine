@@ -3,13 +3,12 @@ import type { StageTheme, TextureLayer } from '@ningine/renderer-three';
 // 十个世界的视觉主题：天空、光照、雾、调色、天气、水色、贴图配方与配色。
 // 贴图由 GPU 按配方程序化生成（见 render/texgen.ts），同一配方在不同主题下换色。
 
-export type ThemeName = 'vale' | 'canyon' | 'frost' | 'swamp' | 'sky' | 'forge' | 'citadel' | 'caverns' | 'sakura' | 'summit';
+export type ThemeName = keyof typeof THEMES;
 export type Weather = 'leaves' | 'dust' | 'snow' | 'rain' | 'motes' | 'embers' | 'sunbeams' | 'spores' | 'petals' | 'stardust';
 /** 一个贴图层：配方 + 三个颜色参数（深、中、亮）+ 一个变化参数 */
 export type Layer = TextureLayer<Recipe>;
 
 export interface Theme extends StageTheme {
-  name: ThemeName;
   weather: Weather;
   aurora?: boolean;
   /** 云海在脚下（空岛、星巅） */
@@ -46,20 +45,22 @@ const common: Partial<Record<string, Layer>> = {
   Beacon: { recipe: 'crystal', colors: ['#5a3a0e', '#e0a040', '#fff0b0'] },
 };
 
-function theme(t: Theme): Theme {
-  return { ...t, layers: { ...common, ...t.layers } };
+// 大多数世界共用昼夜两种泛光强度，雪地单独提高阈值。
+function theme(t: Omit<Theme, 'bloom'> & { bloom?: Theme['bloom'] }): Theme {
+  const bloom = t.night
+    ? { strength: 0.55, radius: 0.45, threshold: 1.0 }
+    : { strength: 0.35, radius: 0.4, threshold: 2.2 };
+  return { bloom, ...t, layers: { ...common, ...t.layers } };
 }
 
-export const THEMES: Record<ThemeName, Theme> = {
+export const THEMES = {
   vale: theme({
-    name: 'vale',
     backdrop: ['#9fd0ec', '#d9e6c4'],
     sky: ['#3f8fdc', '#8cc4ee', '#e4f3f8'],
     fog: { color: '#cfe6ee', density: 0.0035 },
     sun: { color: '#fff0d4', intensity: 3.1, elevation: 50, azimuth: 140 },
     hemi: { sky: '#bfe0ff', ground: '#5d7d34', intensity: 1.05 },
     exposure: 1.0,
-    bloom: { strength: 0.35, radius: 0.4, threshold: 2.2 },
     grade: { saturation: 1.12, contrast: 1.06, vignette: 0.3, tint: '#fff6ea', lift: 0 },
     weather: 'leaves',
     water: { shallow: '#4fc0c8', deep: '#1d6f97', foam: '#f2fbff' },
@@ -77,14 +78,12 @@ export const THEMES: Record<ThemeName, Theme> = {
     music: { root: 196, mode: 'lydian', pace: 1 },
   }),
   canyon: theme({
-    name: 'canyon',
     backdrop: ['#f6d8b8', '#8a5238'],
     sky: ['#4f86c6', '#e8b383', '#ffe1b4'],
     fog: { color: '#f0d2b0', density: 0.0055 },
     sun: { color: '#fff0d8', intensity: 3.3, elevation: 40, azimuth: 225 },
     hemi: { sky: '#e8e0d8', ground: '#7a5a44', intensity: 0.95 },
     exposure: 1.02,
-    bloom: { strength: 0.35, radius: 0.4, threshold: 2.2 },
     grade: { saturation: 1.08, contrast: 1.1, vignette: 0.3, tint: '#fff4ea', lift: 0 },
     weather: 'dust',
     water: { shallow: '#5ab7b0', deep: '#2a7d8a', foam: '#fff4e0' },
@@ -101,7 +100,6 @@ export const THEMES: Record<ThemeName, Theme> = {
     music: { root: 174.6, mode: 'phrygian', pace: 0.9 },
   }),
   frost: theme({
-    name: 'frost',
     backdrop: ['#d8e6f4', '#8aa0bc'],
     sky: ['#4c74b8', '#a9c6e8', '#eef4fb'],
     fog: { color: '#dbe7f3', density: 0.005 },
@@ -126,14 +124,12 @@ export const THEMES: Record<ThemeName, Theme> = {
     music: { root: 164.8, mode: 'minor', pace: 0.75 },
   }),
   swamp: theme({
-    name: 'swamp',
     backdrop: ['#18323a', '#05090c'],
     sky: ['#05101a', '#0f2730', '#2a4a4a'],
     fog: { color: '#16303a', density: 0.011 },
     sun: { color: '#a8d4ec', intensity: 2.2, elevation: 52, azimuth: 300 },
     hemi: { sky: '#5a90a0', ground: '#24382c', intensity: 1.3 },
     exposure: 1.3,
-    bloom: { strength: 0.55, radius: 0.45, threshold: 1.0 },
     grade: { saturation: 1.05, contrast: 1.1, vignette: 0.42, tint: '#d8fff4', lift: 0 },
     weather: 'rain',
     night: true,
@@ -153,14 +149,12 @@ export const THEMES: Record<ThemeName, Theme> = {
     music: { root: 146.8, mode: 'dorian', pace: 0.7 },
   }),
   sky: theme({
-    name: 'sky',
     backdrop: ['#8cc8ff', '#fde8ee'],
     sky: ['#4aa2f0', '#a6d6ff', '#fff3e6'],
     fog: { color: '#f2ecf2', density: 0.004 },
     sun: { color: '#fff4dc', intensity: 3.3, elevation: 58, azimuth: 120 },
     hemi: { sky: '#cfe8ff', ground: '#f0d8e8', intensity: 1.2 },
     exposure: 1.02,
-    bloom: { strength: 0.35, radius: 0.4, threshold: 2.2 },
     grade: { saturation: 1.1, contrast: 1.02, vignette: 0.25, tint: '#fff8f4', lift: 0 },
     weather: 'motes',
     cloudSea: '#ffffff',
@@ -177,14 +171,12 @@ export const THEMES: Record<ThemeName, Theme> = {
     music: { root: 220, mode: 'major', pace: 1.1 },
   }),
   forge: theme({
-    name: 'forge',
     backdrop: ['#4a1a10', '#0a0404'],
     sky: ['#0b0606', '#3a120a', '#8a3214'],
     fog: { color: '#3a160e', density: 0.01 },
     sun: { color: '#ffa070', intensity: 2.4, elevation: 34, azimuth: 250 },
     hemi: { sky: '#ffa070', ground: '#3a2018', intensity: 1.2 },
     exposure: 1.25,
-    bloom: { strength: 0.55, radius: 0.45, threshold: 1.0 },
     grade: { saturation: 1.12, contrast: 1.1, vignette: 0.42, tint: '#ffe6d6', lift: 0 },
     weather: 'embers',
     night: true,
@@ -202,14 +194,12 @@ export const THEMES: Record<ThemeName, Theme> = {
     music: { root: 110, mode: 'phrygian', pace: 0.85 },
   }),
   citadel: theme({
-    name: 'citadel',
     backdrop: ['#f6c890', '#7a5a6a'],
     sky: ['#5f78b8', '#e8a87c', '#ffd9a4'],
     fog: { color: '#f2c9a0', density: 0.008 },
     sun: { color: '#ffc480', intensity: 3.2, elevation: 20, azimuth: 255 },
     hemi: { sky: '#ffd6b0', ground: '#7a5a3a', intensity: 0.95 },
     exposure: 1.0,
-    bloom: { strength: 0.35, radius: 0.4, threshold: 2.2 },
     grade: { saturation: 1.12, contrast: 1.08, vignette: 0.3, tint: '#ffeedd', lift: 0 },
     weather: 'sunbeams',
     water: { shallow: '#4ab0b8', deep: '#2a6e8a', foam: '#fff6e8' },
@@ -226,14 +216,12 @@ export const THEMES: Record<ThemeName, Theme> = {
     music: { root: 185, mode: 'major', pace: 0.95 },
   }),
   caverns: theme({
-    name: 'caverns',
     backdrop: ['#141a36', '#020205'],
     sky: ['#020208', '#080a1a', '#12162e'],
     fog: { color: '#0c1228', density: 0.012 },
     sun: { color: '#8ab4ff', intensity: 1.7, elevation: 66, azimuth: 160 },
     hemi: { sky: '#5a6ac0', ground: '#24183a', intensity: 1.3 },
     exposure: 1.3,
-    bloom: { strength: 0.55, radius: 0.45, threshold: 1.0 },
     grade: { saturation: 1.2, contrast: 1.1, vignette: 0.42, tint: '#e8f0ff', lift: 0 },
     weather: 'spores',
     night: true,
@@ -251,14 +239,12 @@ export const THEMES: Record<ThemeName, Theme> = {
     music: { root: 130.8, mode: 'dorian', pace: 0.65 },
   }),
   sakura: theme({
-    name: 'sakura',
     backdrop: ['#ffd6dc', '#c8a0b4'],
     sky: ['#7a9ad8', '#f4b8c8', '#ffe8d8'],
     fog: { color: '#f8dcd8', density: 0.008 },
     sun: { color: '#ffdcb8', intensity: 3.0, elevation: 32, azimuth: 235 },
     hemi: { sky: '#ffe0ea', ground: '#6a7a4a', intensity: 1.05 },
     exposure: 1.0,
-    bloom: { strength: 0.35, radius: 0.4, threshold: 2.2 },
     grade: { saturation: 1.1, contrast: 1.04, vignette: 0.3, tint: '#fff0f2', lift: 0 },
     weather: 'petals',
     water: { shallow: '#5ac8c0', deep: '#2a8a96', foam: '#fff8f8' },
@@ -275,14 +261,12 @@ export const THEMES: Record<ThemeName, Theme> = {
     music: { root: 220, mode: 'major', pace: 0.8 },
   }),
   summit: theme({
-    name: 'summit',
     backdrop: ['#2a1c66', '#04030c'],
     sky: ['#03020c', '#140c38', '#3a2a72'],
     fog: { color: '#1a1240', density: 0.006 },
     sun: { color: '#c4ceff', intensity: 2.2, elevation: 52, azimuth: 150 },
     hemi: { sky: '#8a7ae8', ground: '#2a1e4a', intensity: 1.25 },
     exposure: 1.25,
-    bloom: { strength: 0.55, radius: 0.45, threshold: 1.0 },
     grade: { saturation: 1.18, contrast: 1.1, vignette: 0.42, tint: '#eee8ff', lift: 0 },
     weather: 'stardust',
     night: true,

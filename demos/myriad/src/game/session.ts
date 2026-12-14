@@ -52,7 +52,7 @@ export class Session {
   private readonly enemyAI = new Enemies(this);
   private readonly deviceAI = new Devices(this);
   private readonly effects: GameEvents;
-  private readonly environment = new Hazards(this);
+  private readonly environment: Hazards;
   /** 按生成顺序保存布置，沙盘中可修改。 */
   readonly placements: Placement[] = [];
   /** 布置每变一次加一（叠加层据此重画范围圈） */
@@ -86,7 +86,7 @@ export class Session {
     let maxY = 0;
     for (const s of level.surfaces) maxY = Math.max(maxY, s.y);
     this.cruise = maxY + 2.2;
-    this.environment.init();
+    this.environment = new Hazards(this);
     const plan = opts.plan ?? [];
     if (this.planning) {
       this.planner.setPlan(plan);

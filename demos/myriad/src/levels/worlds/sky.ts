@@ -1,6 +1,5 @@
 // 第五章 · 天空群岛：浮岛之间只有木桥和压在浮空石上的平台。
 // 狂风能把敌人吹下天空；烧断木桥、炸碎浮空石，桥上和平台上的一切都会坠入云海。
-import type { LevelBuilder } from '../builder';
 import type { LevelSpec } from '../types';
 
 const W = 36, D = 28;
@@ -26,7 +25,7 @@ export const sky: LevelSpec = {
     { groups: [{ kind: 'wyvern', count: 4, every: 3 }, { kind: 'ogre', count: 5, every: 1.8, delay: 2 }, { kind: 'drummer', count: 3, every: 2, delay: 4 }, { kind: 'goblin', count: 14, every: 0.45, delay: 6 }] },
   ],
   camera: { pitch: 1.0, zoom: 0.86 },
-  build(b: LevelBuilder) {
+  build(b) {
     /** 矩形浮岛：四角被侵蚀，底部向内收成倒锥 */
     const isle = (x0: number, z0: number, x1: number, z1: number, top: number) => {
       for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {

@@ -1,14 +1,16 @@
 import type { Session } from './session';
 import { RULE_DT, TRANSFORM_STRIDE } from '@ningine/core';
-import type { BuiltLevel } from '../levels/types';
+import type { LiquidTile } from '../levels/types';
 
 export class Hazards {
-  constructor(private readonly session: Session) {}
+  private readonly sink = new Map<number, number>();
+  private readonly schedule;
+  private readonly liquidGrid = new Map<number, LiquidTile>();
 
-  private sink = new Map<number, number>();
-  private hazardAt: number[] = [];
-  init(): void {
-    for (const h of this.session.level.spec.hazards ?? []) this.hazardAt.push(h.start);
+  constructor(private readonly session: Session) {
+    const { spec, liquids, width } = session.level;
+    this.schedule = (spec.hazards ?? []).map(h => ({ ...h, next: h.start }));
+    for (const tile of liquids) this.liquidGrid.set(tile.z * width + tile.x, tile);
   }
 
   /** 掉出世界的东西移除；沉进深水、熔岩的杂物移除（敌人由溺水与灼烧规律处理） */
@@ -42,22 +44,17 @@ export class Hazards {
     }
   }
 
-  private liquidGrid?: Map<number, BuiltLevel['liquids'][number]>;
   liquidAt(x: number, z: number) {
-    if (!this.liquidGrid) {
-      this.liquidGrid = new Map();
-      for (const l of this.session.level.liquids) this.liquidGrid.set(l.z * this.session.level.width + l.x, l);
-    }
+    const { width, depth } = this.session.level;
     const fx = Math.floor(x), fz = Math.floor(z);
-    if (fx < 0 || fz < 0 || fx >= this.session.level.width || fz >= this.session.level.depth) return undefined;
-    return this.liquidGrid.get(fz * this.session.level.width + fx);
+    if (fx < 0 || fz < 0 || fx >= width || fz >= depth) return undefined;
+    return this.liquidGrid.get(fz * width + fx);
   }
 
   hazards(t: number): void {
-    const list = this.session.level.spec.hazards ?? [];
-    list.forEach((h, i) => {
-      if (t < this.hazardAt[i]!) return;
-      this.hazardAt[i] = t + h.every * this.session.rng.range(0.7, 1.3);
+    for (const h of this.schedule) {
+      if (t < h.next) continue;
+      h.next = t + h.every * this.session.rng.range(0.7, 1.3);
       const L = this.session.level;
       if (h.kind === 'lavabomb') {
         const vents = L.decor.filter(dc => dc.kind === 'vent');
@@ -81,6 +78,6 @@ export class Hazards {
         this.session.driver.spawn(this.session.prefab('Lightning', [x, gy + 0.4, z]));
         this.session.emit({ type: 'lightning', x, y: gy, z });
       }
-    });
+    }
   }
 }

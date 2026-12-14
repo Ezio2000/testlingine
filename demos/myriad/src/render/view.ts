@@ -377,7 +377,7 @@ export class GameView {
     }
     // 熔岩
     const lava = this.session.level.liquids;
-    if (this.theme.name === 'forge') {
+    if (this.session.level.spec.theme === 'forge') {
       for (let i = 0; i < 3; i++) {
         const l = lava[Math.floor(Math.random() * lava.length)];
         if (!l || l.kind !== 'lava' || Math.random() > dt * 18) continue;

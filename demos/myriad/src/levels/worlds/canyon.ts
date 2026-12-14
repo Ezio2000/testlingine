@@ -1,6 +1,5 @@
 // 第二章 · 赤岩峡谷：三条峡谷穿过台地。薄砂岩墙能被火药炸开（新的捷径——对敌我都是），
 // 横跨峡谷的石拱炸塌后，碎石会堵住峡谷；营地的火药桶和木哨塔一点就着。
-import type { LevelBuilder } from '../builder';
 import type { LevelSpec } from '../types';
 
 const W = 34, D = 24;
@@ -25,7 +24,7 @@ export const canyon: LevelSpec = {
     { groups: [{ kind: 'ogre', count: 5, every: 2.2 }, { kind: 'beetle', count: 5, every: 1.8, delay: 3 }, { kind: 'goblin', count: 12, every: 0.5, delay: 8 }] },
     { groups: [{ kind: 'drummer', count: 3, every: 4 }, { kind: 'ogre', count: 6, every: 1.6, delay: 2 }, { kind: 'goblin', count: 18, every: 0.4, delay: 4 }, { kind: 'beetle', count: 6, every: 1.4, delay: 9 }] },
   ],
-  build(b: LevelBuilder) {
+  build(b) {
     const mesa = (x: number, z: number) => {
       // 两道台地带把地图分成北、中、南三条峡谷，中间留几处横向通道
       const band1 = z >= 7 && z <= 9, band2 = z >= 14 && z <= 16;

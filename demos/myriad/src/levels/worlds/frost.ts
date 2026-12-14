@@ -1,6 +1,5 @@
 // 第三章 · 霜湖：敌人从北岸出发，最近的路是横穿冰封的湖面。
 // 冰在 3 度以上就会化——火种、火药都能在冰上开出窟窿，冰面上的一切随之坠入湖底。霜灵会让周围的冰更冷。
-import type { LevelBuilder } from '../builder';
 import type { LevelSpec } from '../types';
 
 const W = 32, D = 26;
@@ -25,7 +24,7 @@ export const frost: LevelSpec = {
     { groups: [{ kind: 'ogre', count: 5, every: 2 }, { kind: 'wisp', count: 4, every: 2, delay: 1 }, { kind: 'bat', count: 8, every: 0.8, delay: 6 }] },
     { groups: [{ kind: 'goblin', count: 20, every: 0.4 }, { kind: 'ogre', count: 6, every: 1.6, delay: 4 }, { kind: 'wisp', count: 6, every: 1.2, delay: 8 }] },
   ],
-  build(b: LevelBuilder) {
+  build(b) {
     const lake = (x: number, z: number) => {
       const dx = (x + 0.5 - 16) / 10.5, dz = (z + 0.5 - 12.5) / 7.2;
       return dx * dx + dz * dz + (b.noise(x, z, 0.35, 2, 3) - 0.5) * 0.35 < 1;

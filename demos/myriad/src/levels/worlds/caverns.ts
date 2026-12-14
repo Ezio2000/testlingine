@@ -1,6 +1,5 @@
 // 第八章 · 晶洞：地底的迷宫，只有晶簇、发光苔藓和孢子在暗处发亮。
 // 晶簇导电，带电时灼伤周围的敌人；孢子菇像火药桶一样一点就炸。地下河上只有两座桥。
-import type { LevelBuilder } from '../builder';
 import type { LevelSpec } from '../types';
 
 const W = 32, D = 26;
@@ -26,7 +25,7 @@ export const caverns: LevelSpec = {
     { groups: [{ kind: 'golem', count: 5, every: 2 }, { kind: 'beetle', count: 10, every: 0.8, delay: 2 }, { kind: 'ogre', count: 4, every: 2, delay: 6 }, { kind: 'bat', count: 10, every: 0.5, delay: 10 }] },
   ],
   camera: { pitch: 1.02 },
-  build(b: LevelBuilder) {
+  build(b) {
     // 隧道：几条折线，宽两三格
     const paths: [number, number][][] = [
       [[0, 4], [8, 5], [14, 4], [20, 6], [25, 9], [28, 13]],
