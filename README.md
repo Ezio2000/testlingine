@@ -2,6 +2,19 @@
 
 用 JSONC 定义部位点、材料、特性和行为的 3D 确定性模拟引擎。修改数据即可组合已有的选择器、条件和效果。添加新的底层操作需要扩展引擎。
 
+## 写游戏
+
+先读 [AI 开发指南](AGENTS.md) 和 [火炬示例](examples/torches.mjs)。执行 `npm ci` 后可以直接试运行。
+
+```bash
+npm run example
+npm run validate -- --project demos/elements
+npm run --silent simulate -- --scene Torches --steps 60 --observe HeatRadiation
+npm run test:game
+```
+
+`simulate` 默认执行项目首场景 600 个物理步。支持多次传入 `--observe 规律名`，也可用 `--expect-hash` 校验输出。输出包含场景、步数、哈希、存活物体数和事件计数。自定义游戏循环可用 `npm run build:game` 构建独立的 ESM 和 WASM。
+
 ## 运行
 
 使用 Node 22 或更高版本、npm。测试还需要 Bun。
@@ -138,6 +151,7 @@ npm run build:renderer-webgl
 | --- | --- |
 | @ningine/core | 无 DOM 的模拟内核、属性列、标签位集、命令、事件和回放。只有 physics.ts 接触 Rapier。 |
 | @ningine/compiler | Node 端通过 jsonc-parser 和 Ajv 校验并解析引用，生成可序列化的 CompiledProject。 |
+| @ningine/game | 按名称读取源定义和运行状态、生成预制体、逐步推进、消费事件和回放。依赖 core 和编译器的纯数据 runtime。 |
 | @ningine/player | 固定步长驱动、性能统计、呈现条件和点选响应。仅依赖 core，无 DOM 或图形依赖。 |
 | @ningine/renderer-webgl | 拥有画布、OGL 资源、相机、尺寸适配和点选。仅从 player 和 core 导入类型。 |
 | @ningine/browser | 浏览器入口、WASM 加载、帧调度、错误展示及渲染器装配。 |
@@ -191,6 +205,7 @@ app.destroy();         // 停止调度并释放当前渲染器和模拟
 | --- | --- |
 | npm test | 类型、包边界、模拟行为、回放、数据编译、演示与网页构建 |
 | npm run test:core | 独立构建核心，运行 41 项行为测试和 600 步 Node、Bun 确定性对照，无需演示、播放器或编译器 |
+| npm run test:game | 名称校验、命令、规律事件、标签通知和逐步回放 |
 | npm run test:player | Node 和 Bun 上独立验证无图形运行、帧调度、渲染器替换、点选及资源释放 |
 | npm run test:content | 数据错误、纯数据信号传播、冲突、动态生成、3 个演示的状态和事件 |
 | npm run test:content:determinism | Node 和 Bun 上的演示基准 |

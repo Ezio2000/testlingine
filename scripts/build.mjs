@@ -127,11 +127,11 @@ if (process.argv.includes('--test')) {
     ...common, plugins: [], entryPoints: [rendererEntry],
     outfile: join(root, 'dist/web/renderer-webgl.js'), platform: 'browser',
   });
-} else if (process.argv.includes('--core') || process.argv.includes('--player')) {
-  const player = process.argv.includes('--player');
-  const dir = player ? 'dist/player' : 'dist/core';
+} else if (['--core', '--player', '--game'].some(flag => process.argv.includes(flag))) {
+  const pkg = process.argv.includes('--player') ? 'player' : process.argv.includes('--game') ? 'game' : 'core';
+  const dir = 'dist/' + pkg;
   await bundle(dir, {
-    ...common, entryPoints: [join(root, player ? 'packages/player/run.ts' : 'packages/core/index.ts')],
+    ...common, entryPoints: [join(root, 'packages', pkg, pkg === 'player' ? 'run.ts' : 'index.ts')],
     outfile: join(root, dir, 'index.mjs'), platform: 'neutral', mainFields: ['module', 'main'],
   });
 } else {

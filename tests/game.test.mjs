@@ -1,0 +1,79 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
+import { compileProject, readProject } from '@ningine/compiler';
+import {
+  Game, Project, initPhysics, MODIFIER_APPLIED, OBJECT_SPAWNED, POINT_REMOVED, RAPIER_WASM_FILE,
+} from '../dist/game/index.mjs';
+
+const project = compileProject(readProject('demos/elements'));
+const defs = new Project(project);
+const wasm = readFileSync(new URL('../dist/game/' + RAPIER_WASM_FILE, import.meta.url));
+await initPhysics(async imports => (await WebAssembly.instantiate(wasm, imports)).instance.exports);
+
+test('项目按源名称查询，缺失值与无效名称分开处理', () => {
+  assert.equal(defs.scene().name, 'Torches');
+  assert.equal(defs.radius('HeatRadiation'), 0.9);
+  assert.equal(defs.initialValue('Torch', 'handle', 'IgnitionTemperature'), null);
+  assert.equal(defs.materialValue('Wood', 'IgnitionTemperature'), defs.initialValue('Torch', 'head', 'IgnitionTemperature'));
+  assert.equal(defs.materialName(defs.material('Wood')), 'Wood');
+  assert.equal(defs.defaultValue('Temperature'), 20);
+  assert.equal(defs.part('Torch', 'base'), 0);
+  for (const bad of ['Typo', 'constructor', '__proto__']) {
+    for (const query of [
+      () => defs.material(bad), () => defs.scene(bad), () => defs.parts(bad),
+      () => defs.part('Torch', bad), () => defs.attributeId(bad), () => defs.tagId(bad),
+      () => defs.radius(bad), () => defs.instantiate(bad),
+    ]) assert.throws(query, new RegExp(bad));
+  }
+  assert.throws(() => defs.radius('AmbientExchange'), /Nearby/);
+});
+
+test('生成、按名写入、标签通知、规律回执、移除与逐步回放', () => {
+  const observed = ['HeatRadiation'];
+  const changes = [];
+  const live = new Game(defs, {
+    scene: 'Torches', observeModifiers: observed,
+    onTagChange: (...args) => changes.push(args),
+    onAttributeChange: (...args) => changes.push(args),
+  });
+  try {
+    const events = [];
+    const step = () => { live.step(); events.push([...live.view.events]); };
+    live.spawn('Torch', { position: [1.1, 0, 0], requestId: 0, label: 'test' });
+    assert.equal(live.liveObjects.size, 2);
+    step();
+    const [spawn] = live.view.events;
+    assert.equal(spawn.kind, OBJECT_SPAWNED);
+    assert.equal(spawn.label, 'test');
+    assert.equal(live.liveObjects.size, 3);
+    assert.equal(live.dynamicObjects.size, 0);
+    const head = spawn.points[defs.part('Torch', 'head')];
+    assert.equal(live.attribute(head, 'Temperature'), 20);
+    assert.throws(() => live.setAttribute(head, 'Tempera', 5), /Tempera/);
+    live.setAttribute(head, 'Temperature', 500);
+    step();
+    assert.equal(live.view.events.length, 0);
+    assert.equal(live.attribute(head, 'Temperature'), 500);
+    while (live.view.tick < 60) step();
+    assert.equal(live.hasTag(head, 'Burning'), true);
+    assert.ok(changes.some(([p, name, value]) => p === head && name === 'Burning' && value));
+    assert.ok(changes.some(([p, name]) => p === head && name === 'Temperature'));
+    assert.ok(events.flat().some(e => e.kind === MODIFIER_APPLIED && e.point === head));
+    live.remove(spawn.object);
+    step();
+    assert.equal(live.liveObjects.has(spawn.object), false);
+    assert.ok(live.view.events.some(e => e.kind === POINT_REMOVED && e.point === head));
+    const log = JSON.parse(JSON.stringify(live.log));
+    assert.throws(() => new Game(project, { replay: { ...log, contentHash: 'wrong' } }), /模拟定义/);
+    const copy = new Game(project, { observeModifiers: observed, replay: log });
+    try {
+      copy.remove(0);
+      for (const batch of events) {
+        copy.step();
+        assert.deepEqual(copy.view.events, batch);
+      }
+      assert.equal(copy.hash(), live.hash());
+    } finally { copy.destroy(); }
+  } finally { live.destroy(); }
+});

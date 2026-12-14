@@ -7,6 +7,7 @@ const srcRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../packages');
 const allowed = {
   core: ['@dimforge/rapier3d-deterministic'],
   compiler: ['node:fs', 'node:path', 'node:url', 'ajv', 'jsonc-parser', '@ningine/core'],
+  game: ['@ningine/core', '@ningine/compiler/runtime'],
   player: ['@ningine/core'],
   'renderer-webgl': ['@ningine/core', '@ningine/player', 'ogl'],
   browser: ['@ningine/player', '@ningine/renderer-webgl'],
