@@ -5,7 +5,8 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Theme } from './themes';
-import type { BuiltLevel, Decor } from '../levels/types';
+import type { Decor } from '../contracts';
+import type { Scenery } from '../picture';
 import { NOISE } from '@ningine/renderer-three';
 import * as S from './shapes';
 
@@ -34,7 +35,7 @@ export class DecorView {
   readonly vents: Decor[] = [];
   private seaMat?: ShaderMaterial;
 
-  constructor(scene: Scene, level: BuiltLevel, theme: Theme) {
+  constructor(scene: Scene, level: Scenery, theme: Theme) {
     for (const d of level.decor) {
       if (d.kind === 'cloud') this.cloudItems.push(d);
       else if (d.kind === 'rock') this.rockItems.push(d);

@@ -7,7 +7,6 @@ export type EnemyKind = keyof typeof enemies;
 export type ToolId = keyof typeof tools;
 
 export interface ToolInfo {
-  name: string;
   /** 摆放方式：单点 / 拖动成墙 / 拖动定向 */
   mode: 'place' | 'line' | 'aim';
   /** 范围规律引用。纯视觉提示可单独指定半径，其他装置读取 TriggerRadius。 */
@@ -20,7 +19,6 @@ export interface ToolInfo {
   head?: string;
   halfWidth?: number;
   spread?: number;
-  hint: string;
 }
 
 export const TOOLS = tools as Record<ToolId, ToolInfo>;

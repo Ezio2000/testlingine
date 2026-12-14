@@ -1,14 +1,13 @@
 // 敌人的外观：模拟里它们只是球（会跳、会滚、会飞、会被点燃冻住电晕），这里画成有性格的小怪物。
 // 跳跃的拉伸挤压、翅膀拍打、受击闪白、着火发光、冻成冰坨，都由模拟状态驱动。
 import {
-  BufferAttribute, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DoubleSide, IcosahedronGeometry,
+  BufferAttribute, Color, ConeGeometry, CylinderGeometry, DoubleSide, IcosahedronGeometry,
   InstancedBufferAttribute, InstancedMesh, Matrix4, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, Quaternion,
-  type Scene, SphereGeometry, type Texture, TorusGeometry, Vector3, type BufferGeometry as BG,
+  type Scene, type Texture, TorusGeometry, Vector3, type BufferGeometry as BG,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { Foe, Session } from '../game/session';
-import { KINDS } from '../game/kinds';
-import type { EnemyKind } from '../levels/types';
+import type { Picture, StandIn } from '../picture';
+import type { EnemyKind } from '../catalog';
 import { SURFACE_STATE } from '@ningine/presets/materials';
 import { geometry, PointBatch, interpolate, NOISE } from '@ningine/renderer-three';
 
@@ -156,8 +155,7 @@ export class Creatures {
   private v = new Vector3();
   private s = new Vector3();
   private up = new Vector3(0, 1, 0);
-  private lastHp = new Map<number, number>();
-  private barTime = new Map<number, number>();
+  private barsShown = new Map<number, { hit: number; at: number }>();
 
   constructor(private scene: Scene, shared: { uState: { value: Texture }; uTime: { value: number } }) {
     const u = { ...shared };
@@ -254,43 +252,38 @@ export class Creatures {
     return h;
   }
 
-  update(session: Session, time: number, hit: Map<number, number>): void {
-    const view = session.view;
+  update(source: Picture, time: number, hit: Map<number, number>): void {
     let bars = 0;
-    for (const foe of session.foes.values()) {
-      if (!view.pointAlive[foe.core]) continue;
-      const h = this.herd(foe.kind);
-      if (h.count >= h.capacity) continue;
-      const roll = foe.info.gait === 'roll';
-      interpolate(session.driver, session.alpha, foe.object, this.v, roll ? this.q : undefined);
-      if (!roll) this.q.setFromAxisAngle(this.up, foe.yaw);
-      const shape = view.pointShape(foe.core);
-      const radius = shape.kind === 'sphere' ? shape.radius : session.foeRadius(foe.kind);
-      // 被淹的敌人沉下去一些
-      const liquid = session.liquidAt(this.v.x, this.v.z);
-      if (liquid && liquid.kind === 'deep' && !foe.info.altitude) this.v.y -= radius * 0.55;
-      this.s.set(radius, radius, radius);
+    source.actors((kind, point, object, gait, yaw, vy, phase, radius, damageTick, health) => {
+      const h = this.herd(kind);
+      if (h.count >= h.capacity) return;
+      const roll = gait === 'roll';
+      interpolate(source, source.alpha, object, this.v, roll ? this.q : undefined);
+      if (!roll) this.q.setFromAxisAngle(this.up, yaw);
+      if (gait !== 'fly' && source.deep(this.v.x, this.v.z)) this.v.y -= radius * 0.55;
+      this.s.setScalar(radius);
       this.m.compose(this.v, this.q, this.s);
-      const vy = foe.vy;
-      const sq = foe.info.gait === 'hop' ? Math.min(1.28, Math.max(0.74, 1 + vy * 0.07 + Math.sin(time * 7 + foe.phase) * 0.03)) : 1;
-      h.addFoe(this.m, foe.core, sq, (foe.phase % 12) / 12, foe.kind);
-      // 受击闪光
-      if (foe.hit === session.tick || foe.hit === session.tick - 1) hit.set(foe.core, 0.25);
-      // 血条：受伤后显示几秒
-      const prevHp = this.lastHp.get(foe.core) ?? foe.hpMax;
-      if (foe.hp < prevHp - 0.5) this.barTime.set(foe.core, time);
-      this.lastHp.set(foe.core, foe.hp);
-      const since = time - (this.barTime.get(foe.core) ?? -99);
-      if (since < 3 && bars < 256 && foe.hpMax > 0) {
+      const sq = gait === 'hop' ? Math.min(1.28, Math.max(0.74, 1 + vy * 0.07 + Math.sin(time * 7 + phase) * 0.03)) : 1;
+      h.addFoe(this.m, point, sq, (phase % 12) / 12, kind);
+      // 闪光和血条共享受击时刻，掉帧时仍能接住上一次受击。
+      if (damageTick < 0) return;
+      if (source.tick - damageTick <= 1) hit.set(point, 0.25);
+      let bar = this.barsShown.get(point);
+      if (bar?.hit !== damageTick) {
+        bar = { hit: damageTick, at: time };
+        this.barsShown.set(point, bar);
+      }
+      const since = time - bar.at;
+      if (since < 3 && bars < 256) {
         const fade = Math.min(1, (3 - since) * 2);
         const w = Math.max(0.45, radius * 1.8);
         this.m.compose(this.v.set(this.v.x, this.v.y + radius * 1.6 + 0.25, this.v.z), this.q.identity(), this.s.set(w, w, w));
         this.bars.setMatrixAt(bars, this.m);
-        (this.barData.array as Float32Array)[bars * 2] = Math.max(0, foe.hp / foe.hpMax);
+        (this.barData.array as Float32Array)[bars * 2] = Math.max(0, health);
         (this.barData.array as Float32Array)[bars * 2 + 1] = fade;
         bars++;
       }
-    }
+    });
     for (const h of this.herds.values()) h.finish();
     this.bars.count = bars;
     this.bars.instanceMatrix.needsUpdate = true;
@@ -301,13 +294,11 @@ export class Creatures {
    * 布置阶段的敌情预览：不在模拟里的、原地待命的敌人模型（裂隙旁边一字排开）。
    * neutral 是一个状态始终平常的点，用来读状态纹理。
    */
-  preview(session: Session, list: readonly { kind: EnemyKind; x: number; y: number; z: number; yaw: number; phase: number }[], time: number, neutral: number): void {
+  preview(list: readonly StandIn[], time: number, neutral: number): void {
     for (const c of list) {
       const h = this.herd(c.kind);
       if (h.count >= h.capacity) continue;
-      const info = KINDS[c.kind];
-      const r = session.foeRadius(c.kind);
-      const fly = info.gait === 'fly';
+      const { radius: r, fly } = c;
       const bob = fly ? Math.sin(time * 2.2 + c.phase) * 0.18 : Math.max(0, Math.sin(time * 4 + c.phase)) * 0.08;
       this.v.set(c.x, c.y + r + bob, c.z);
       this.q.setFromAxisAngle(this.up, c.yaw + Math.sin(time * 0.7 + c.phase) * 0.25);
@@ -322,8 +313,7 @@ export class Creatures {
 
   /** 换到另一局：血条记忆清空 */
   reset(): void {
-    this.lastHp.clear();
-    this.barTime.clear();
+    this.barsShown.clear();
   }
 
   dispose(): void {
@@ -335,5 +325,3 @@ export class Creatures {
     this.bars.dispose();
   }
 }
-
-export type { Foe, BufferGeometry, SphereGeometry };

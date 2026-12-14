@@ -1,10 +1,9 @@
+import type { Placement, Preview } from '../contracts';
+export type { Placement } from '../contracts';
 import type { Session } from './session';
 import { quatY } from '@ningine/game';
 import type { ToolId } from '../levels/types';
 import { TOOLS } from '../catalog';
-
-/** 一件布置好的装置：放在哪、朝哪（鼓风机） */
-export interface Placement { tool: ToolId; x: number; y: number; z: number; yaw: number }
 
 /** 存档、撤销、回放与无头搜索共用同一份布置精度。 */
 export function snapshotPlan(placements: readonly Placement[]): Placement[] {
@@ -16,8 +15,6 @@ export function snapshotPlan(placements: readonly Placement[]): Placement[] {
 
 type Location = Pick<Placement, 'x' | 'y' | 'z'>;
 export interface Gesture { tool: ToolId; at: Location; from?: Location | null; yaw?: number; rayY?: number }
-export interface Preview { placements: readonly Placement[]; blocked: readonly Placement[] }
-
 export class Planner {
   private last?: { key: string; result: Preview };
   constructor(private readonly session: Session) {}

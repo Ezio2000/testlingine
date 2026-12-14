@@ -1,8 +1,7 @@
 // 非地形部位点的实例化绘制。外观由材料（与关卡给出的提示）决定，状态从状态纹理读取。
 import type { BufferGeometry, Scene } from 'three';
-import type { Session } from '../game/session';
 import type { Theme } from './themes';
-import type { BuiltLevel } from '../levels/types';
+import type { Picture, Scenery } from '../picture';
 import { crown as treeCrown } from '@ningine/presets/geometry';
 import type { TextureSet } from '@ningine/renderer-three';
 import { SurfaceMeshes, type SurfaceModel, type AtlasUniforms } from '@ningine/presets/materials';
@@ -130,7 +129,7 @@ const effects = {
 export class Things extends SurfaceMeshes {
   private terrainPoints: Uint8Array;
 
-  constructor(scene: Scene, private level: BuiltLevel, theme: Theme, textures: TextureSet, shared: AtlasUniforms) {
+  constructor(scene: Scene, private level: Scenery, theme: Theme, textures: TextureSet, shared: AtlasUniforms) {
     const models = specs(theme);
     super(scene, shared, name => {
       const spec = Object.hasOwn(models, name) ? models[name]! : {
@@ -148,9 +147,8 @@ export class Things extends SurfaceMeshes {
     for (const l of level.liquids) this.terrainPoints[l.point] = 1;
   }
 
-  private kindName(session: Session, point: number): string | null {
-    if (session.isFoeCore(point)) return null;
-    const mat = session.materialAt(point);
+  private kindName(source: Picture, point: number): string | null {
+    const mat = source.material(point);
     const hint = point < this.level.pointCount ? this.level.hints.get(point) : undefined;
     switch (mat) {
       case 'Pedestal': case 'HeartStone': return null;
@@ -158,7 +156,7 @@ export class Things extends SurfaceMeshes {
       case 'FanBase': return 'Masonry';
       case 'SpringWater': return 'WaterOrb';
       case 'TeslaCoil': {
-        const shape = session.view.pointShape(point);
+        const shape = source.view.pointShape(point);
         return shape.kind === 'sphere' && shape.radius < 0.1 ? null : mat;
       }
       case 'Leaves': return hint === 'pine' ? 'Leaves:pine' : mat;
@@ -167,7 +165,7 @@ export class Things extends SurfaceMeshes {
     }
   }
 
-  update(session: Session): void {
-    this.sync(session.driver, session.alpha, p => this.kindName(session, p), p => !!this.terrainPoints[p]);
+  update(source: Picture): void {
+    this.sync(source, source.alpha, p => this.kindName(source, p), p => !!this.terrainPoints[p]);
   }
 }

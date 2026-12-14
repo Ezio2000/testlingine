@@ -3,7 +3,7 @@ import {
   AdditiveBlending, CircleGeometry, Color, CylinderGeometry, DoubleSide, Group, IcosahedronGeometry, Mesh,
   MeshStandardMaterial, OctahedronGeometry, type Scene, ShaderMaterial, TorusGeometry,
 } from 'three';
-import type { BuiltLevel } from '../levels/types';
+import type { Scenery } from '../picture';
 
 export class HeartView {
   readonly group = new Group();
@@ -13,7 +13,7 @@ export class HeartView {
   private hurt = 0;
   hp = 1;
 
-  constructor(scene: Scene, readonly level: BuiltLevel, color: string) {
+  constructor(scene: Scene, readonly level: Scenery, color: string) {
     const h = level.heart;
     this.group.position.set(h.x, h.y, h.z);
     const stone = new MeshStandardMaterial({ color: '#e8e2d6', roughness: 0.45, metalness: 0.05 });
@@ -85,7 +85,7 @@ export class RiftsView {
   private mats: ShaderMaterial[] = [];
   private stones: Mesh[] = [];
 
-  constructor(scene: Scene, level: BuiltLevel) {
+  constructor(scene: Scene, level: Scenery) {
     const rockMat = new MeshStandardMaterial({ color: '#2a2034', emissive: new Color('#7a2aff'), emissiveIntensity: 0.6, roughness: 0.5, flatShading: true });
     for (const r of level.rifts) {
       const m = new ShaderMaterial({

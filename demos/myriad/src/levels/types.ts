@@ -1,3 +1,5 @@
+import type { Landscape, LiquidTile } from '../contracts';
+export type { BaseMaterial, CapMaterial, Column, Decor, LiquidTile } from '../contracts';
 import type { Blocker } from '@ningine/navigation';
 import type { ObjectDesc, SceneData } from '@ningine/core';
 import type { ChapterId, EnemyKind, ToolId } from '../catalog';
@@ -47,31 +49,6 @@ export interface LevelSpec {
   hazards?: Hazard[];
 }
 
-export type CapMaterial = 'Grass' | 'DryGrass' | 'Moss' | 'Sand' | 'Snow' | 'Cobble' | 'Ash' | null;
-export type BaseMaterial = 'Bedrock' | 'Sandstone';
-
-export interface Column {
-  x: number; z: number;
-  bottom: number;
-  top: number;
-  cap: CapMaterial;
-  base: BaseMaterial;
-  /** 渲染风格提示（同一材料在不同主题下的变体），如 'cliff'、'path' */
-  style?: string;
-  capPoint: number;
-  basePoint: number;
-}
-
-export interface LiquidTile {
-  x: number; z: number;
-  /** 液面高度 */
-  level: number;
-  /** 水底/河床高度（仅用于绘制） */
-  bed: number;
-  kind: 'shallow' | 'deep' | 'lava' | 'ice';
-  point: number;
-}
-
 /** 可站立的表面：导航节点的来源。support 是托着它的点。 */
 export interface Surface {
   x: number; z: number; y: number;
@@ -85,34 +62,14 @@ export interface Surface {
 
 export type { Blocker };
 
-export interface BuiltLevel {
+export interface BuiltLevel extends Landscape {
   spec: LevelSpec;
   scene: SceneData;
-  minY: number; maxY: number;
-  width: number;
-  depth: number;
-  columns: (Column | null)[];
-  liquids: LiquidTile[];
   surfaces: Surface[];
   blockers: Blocker[];
-  /** 点编号 → 渲染外观提示 */
-  hints: Map<number, string>;
-  heart: { x: number; y: number; z: number; point: number; pedestal: number };
-  rifts: { x: number; y: number; z: number; air: boolean }[];
   killY: number;
-  /** 关卡出生的物体总数（之后的物体都由命令生成） */
+  /** 之后的物体都由命令生成。 */
   objectCount: number;
-  pointCount: number;
-  decor: Decor[];
-}
-
-/** 纯装饰（不进模拟）：远景岩柱、云、灯光等，由主题渲染。 */
-export interface Decor {
-  kind: string;
-  x: number; y: number; z: number;
-  scale?: number;
-  rot?: number;
-  color?: number;
 }
 
 export type { ObjectDesc };

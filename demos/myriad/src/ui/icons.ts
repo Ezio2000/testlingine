@@ -1,29 +1,10 @@
-// 工具图标与章节卡片插画（内联 SVG）。
-import type { ToolId } from '../levels/types';
-import type { ThemeName } from '../render/themes';
-
-export const TOOL_ICONS: Record<ToolId, string> = {
-  boulder: `<svg viewBox="0 0 32 32"><path d="M6 21c-1-6 3-12 10-13 6-1 11 3 11 9 0 6-5 10-11 10-5 0-9-2-10-6z" fill="#8d9096"/><path d="M8 14c2-4 6-6 10-6-4 2-7 5-8 9z" fill="#c4c7cc"/><path d="M15 26c5 0 10-3 11-9 0 6-5 10-11 10z" fill="#5d6066"/><path d="M17 13l-2 4 3 2" stroke="#5d6066" stroke-width="1.4" fill="none" stroke-linecap="round"/></svg>`,
-  ember: `<svg viewBox="0 0 32 32"><path d="M16 3c2 5 9 8 9 16a9 9 0 0 1-18 0c0-5 3-7 4-10 1 3 2 4 3 4 0-4 0-7 2-10z" fill="#ff6a24"/><path d="M16 14c1 3 5 5 5 9a5 5 0 0 1-10 0c0-3 2-4 3-6 0 2 1 3 2 3 0-2-1-4 0-6z" fill="#ffd25a"/></svg>`,
-  frost: `<svg viewBox="0 0 32 32"><path d="M16 2l5 7-2 15-3 6-3-6-2-15z" fill="#9ae8ff"/><path d="M16 2l5 7h-10z" fill="#e6fbff"/><path d="M8 10l4 4-1 9-3 2-2-6zM24 10l-4 4 1 9 3 2 2-6z" fill="#5fc8ec"/></svg>`,
-  tesla: `<svg viewBox="0 0 32 32"><rect x="10" y="24" width="12" height="5" rx="1.5" fill="#6a7a86"/><rect x="14.5" y="12" width="3" height="13" fill="#8a9aa6"/><circle cx="16" cy="9" r="5.5" fill="#e8a36a"/><ellipse cx="16" cy="9" rx="8" ry="2.2" fill="none" stroke="#7fd4ff" stroke-width="1.6"/><path d="M24 3l-3 5h3l-4 6" stroke="#c8f0ff" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-  keg: `<svg viewBox="0 0 32 32"><path d="M9 9c0-2 3-3 7-3s7 1 7 3v14c0 2-3 3-7 3s-7-1-7-3z" fill="#c04a2c"/><path d="M9 12c3 1.5 11 1.5 14 0M9 20c3 1.5 11 1.5 14 0" stroke="#3a2a24" stroke-width="2" fill="none"/><path d="M16 6c0-2 1-3 3-4" stroke="#d8c8a0" stroke-width="1.4" fill="none"/><circle cx="19.5" cy="2.5" r="2" fill="#ffd25a"/></svg>`,
-  wall: `<svg viewBox="0 0 32 32"><rect x="3" y="18" width="12" height="8" rx="1.5" fill="#a8a094"/><rect x="17" y="18" width="12" height="8" rx="1.5" fill="#8e877c"/><rect x="9" y="8" width="13" height="8" rx="1.5" fill="#c4bcae"/><rect x="3" y="8" width="4" height="8" rx="1.2" fill="#8e877c"/><rect x="24" y="8" width="5" height="8" rx="1.2" fill="#a8a094"/></svg>`,
-  water: `<svg viewBox="0 0 32 32"><path d="M16 3c4 6 9 11 9 17a9 9 0 0 1-18 0c0-6 5-11 9-17z" fill="#3fa8e8"/><path d="M12 20c0 3 2 5 5 5" stroke="#c8ecff" stroke-width="2" fill="none" stroke-linecap="round"/></svg>`,
-  bramble: `<svg viewBox="0 0 32 32"><path d="M4 24c6-2 8-8 12-12s10-4 12-2" stroke="#4d7a35" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M9 20l-3-4M14 15l-1-5M19 12l3-3M23 10l2 4M12 18l4 2" stroke="#7aa850" stroke-width="2" stroke-linecap="round"/><circle cx="24" cy="21" r="3" fill="#d84a6a"/></svg>`,
-  gust: `<svg viewBox="0 0 32 32" fill="none" stroke="#e8f6ff" stroke-width="2.4" stroke-linecap="round"><path d="M3 11h17a4 4 0 1 0-4-4"/><path d="M3 17h23a4 4 0 1 1-4 4"/><path d="M6 23h9"/></svg>`,
-  meteor: `<svg viewBox="0 0 32 32"><path d="M3 3l14 12M6 2l13 10M2 7l12 11" stroke="#ffb05a" stroke-width="2" stroke-linecap="round" opacity=".8"/><circle cx="21" cy="21" r="8" fill="#5a3a2a"/><path d="M16 18l4 3-2 4M23 15l2 5 4 1" stroke="#ff7a2a" stroke-width="1.6" fill="none"/><circle cx="21" cy="21" r="8" fill="none" stroke="#ffcf6a" stroke-width="1.5"/></svg>`,
-  ballista: `<svg viewBox="0 0 32 32"><path d="M5 13Q16 4 27 13" stroke="#c89a5a" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M5 13L16 16 27 13" stroke="#f0e8d8" stroke-width="1.2" fill="none"/><rect x="14.5" y="11" width="3" height="18" rx="1.2" fill="#8a5a32"/><rect x="15.2" y="5" width="1.6" height="12" fill="#e8d0a0"/><path d="M16 1.5l3.2 5.5h-6.4z" fill="#d8dde4"/></svg>`,
-  mortar: `<svg viewBox="0 0 32 32"><rect x="5" y="22" width="22" height="6" rx="2" fill="#8a8078"/><path d="M10 23l3-13h9l1 13z" fill="#4a4c54"/><rect x="11.5" y="7.5" width="12" height="4" rx="1.5" fill="#70727a"/><circle cx="24.5" cy="5" r="3.2" fill="#2a2a30"/><path d="M26.5 2.5l3-2" stroke="#ffb040" stroke-width="2" stroke-linecap="round"/></svg>`,
-  flamer: `<svg viewBox="0 0 32 32"><rect x="2.5" y="14" width="13" height="9.5" rx="4.7" fill="#d0642e"/><rect x="15" y="16.8" width="5" height="4" fill="#70727a"/><path d="M20 18.8C24 13 26 16 29.5 11.5 29.5 18 27.5 24 21 22z" fill="#ff7a24"/><path d="M21 19.5C24 16.5 25 18.5 27.5 16.5 26.5 20.5 24.5 21.5 21 21z" fill="#ffd25a"/><rect x="5.5" y="23.5" width="7" height="5" fill="#8a8078"/></svg>`,
-  pad: `<svg viewBox="0 0 32 32"><rect x="4" y="22" width="24" height="5" rx="2" fill="#f2b830"/><path d="M8 22l4-4 4 4 4-4 4 4" stroke="#9a9aa2" stroke-width="2" fill="none"/><path d="M16 2.5l7.5 8.5h-4.8v5h-5.4v-5H8.5z" fill="#ffe08a"/></svg>`,
-  well: `<svg viewBox="0 0 32 32"><path d="M13 7l3-3.5 3 3.5v20h-6z" fill="#6a4a9a"/><path d="M14.6 9.5l1.4-2 1.4 2V24h-2.8z" fill="#c08aff"/><path d="M2.5 16h6M6.5 12.5l3.5 3.5-3.5 3.5M29.5 16h-6M25.5 12.5L22 16l3.5 3.5" stroke="#dcc0ff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-};
+// 章节卡片插画（内联 SVG）。
+import type { ChapterId } from '../catalog';
 
 const L = (d: string, fill: string, op = 1) => `<path d="${d}" fill="${fill}" opacity="${op}"/>`;
 
 /** 章节卡片插画：竖版 260×420 */
-export function emblem(theme: ThemeName): string {
+export function emblem(theme: ChapterId): string {
   // 每张卡片的渐变要有独立的 id，否则同一页面里会互相覆盖
   const g = (id: string, a: string, b: string) => `<linearGradient id="${id}-${theme}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>`;
   const shade = `<linearGradient id="shade-${theme}" x1="0" y1="0" x2="0" y2="1"><stop offset="0.45" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></linearGradient>`;

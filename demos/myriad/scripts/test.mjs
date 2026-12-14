@@ -14,6 +14,7 @@ const { wasm, module: api } = await buildHeadless('session', {
     export { PointBatch } from '@ningine/renderer-three';
     export { StateTexture } from './render/state';
     export { Overlay } from './render/overlay';
+    export { present } from './present';
     export { TOOL_ORDER } from './catalog';
     export { Terrain } from './render/terrain';
     export { initPhysics, PHYSICS_STEPS_PER_RULE_STEP } from '@ningine/core';
@@ -61,11 +62,11 @@ const shock = join(here, 'data/modifiers/shock.jsonc');
 const tuned = new Defs(compileProject({ ...sources, [shock]: sources[shock]
   .replace('"radius": 3.2', '"radius": 2').replace('"value": 90', '"value": 45') }));
 const discharge = new Session(tuned, buildLevel(tuned, LEVELS[0]));
-const rings = new Overlay(new Scene(), discharge);
+const ranges = api.present(discharge);
 try {
-  for (const tool of TOOL_ORDER) assert.ok(rings.range(tool) > 0);
-  assert.equal(rings.range('tesla'), 2);
-  assert.equal(rings.range('pad'), 4.2);
+  for (const tool of TOOL_ORDER) assert.ok(ranges.range(tool) > 0);
+  assert.equal(ranges.range('tesla'), 2);
+  assert.equal(ranges.range('pad'), 4.2);
   const arcs = [];
   discharge.on(e => { if (e.type === 'arc') arcs.push(e); });
   const y = keg.y + 12;
@@ -83,7 +84,6 @@ try {
   assert.equal(discharge.driver.attribute(hit.other, 'Charge'), 45);
   assert.equal(discharge.driver.attribute([...discharge.foes.keys()].at(-1), 'Charge'), 75);
 } finally {
-  rings.dispose();
   discharge.destroy();
 }
 console.log('装置预览、放电来源和命中目标通过');
@@ -116,7 +116,7 @@ try {
 
 // 预览与提交共用落点。库存耗尽、沙盘变化和短拖动不得沿用之前的有效结果。
 const sandbox = new Session(defs, { ...level, spec: { ...level.spec, kit: { wall: 2, pad: 1, gust: 1, keg: 1 } } }, { planning: true });
-const overlay = new Overlay(new Scene(), sandbox);
+const overlay = new Overlay(new Scene(), api.present(sandbox));
 try {
   const from = { x: 5.5, z: 6.5, y: sandbox.groundAt(5.5, 6.5) };
   for (const [tool, dx, count, yaw] of [['keg', 0, 1, 0], ['wall', 3, 2, Math.PI / 2],
@@ -152,9 +152,10 @@ const plan = [keg];
 const live = new Session(defs, level, { plan });
 const state = new StateTexture(1);
 try {
-  state.bind(live.driver, defs);
+  const picture = api.present(live);
+  state.bind(picture);
   const version = state.texture.version;
-  state.update(live.view, defs, 0);
+  state.update(picture, 0);
   assert.equal(state.texture.version, version);
   for (const [dx, dz] of [[1, 0], [0, 1], [0, -1]]) {
     live.spawnEnemy('slime', [keg.x + dx, keg.y + 0.4, keg.z + dz]);
@@ -163,10 +164,10 @@ try {
   const point = live.devices[0].point;
   const object = live.view.pointObject[point];
   while (live.tick < ruleStep) live.step();
-  state.update(live.view, defs, 0);
+  state.update(picture, 0);
   assert.equal(state.texture.image.data[point * 8], 0);
   live.step();
-  state.update(live.view, defs, 0);
+  state.update(picture, 0);
   assert.equal(state.texture.image.data[point * 8], 204); // 700 度已写入，尚未执行 Ignite
   assert.equal(state.texture.image.data[point * 8 + 1], 0);
   while (live.tick < 2 * ruleStep) live.step();
@@ -177,26 +178,27 @@ try {
   assert.ok(live.burning.has(point));
   // 跳过多帧再刷新，游戏侧清空的变化仍应写入状态纹理。
   state.hit.set(point, 1);
-  state.update(live.view, defs, 0);
+  state.update(picture, 0);
   const bytes = state.texture.image.data;
   assert.equal(bytes[point * 8 + 1], 255);
   assert.equal(bytes[point * 8 + 6], 255);
-  state.update(live.view, defs, 0.3);
+  state.update(picture, 0.3);
   assert.equal(bytes[point * 8 + 6], 0);
   while (live.tick < 300) live.step();
   assert.equal(live.view.pointAlive[point], 0);
   assert.ok(live.stats.explosions > 0);
   checkObjects(live);
   assert.ok(!live.burning.has(point));
-  state.update(live.view, defs, 0);
+  state.update(picture, 0);
   assert.equal(state.texture.image.data[point * 8 + 7], 0);
   const copy = new Session(defs, level, { plan, replay: JSON.parse(JSON.stringify(live.driver.log)) });
   try {
-    state.bind(copy.driver, defs);
+    const replayPicture = api.present(copy);
+    state.bind(replayPicture);
     while (copy.tick < live.tick) copy.step();
-    state.update(copy.view, defs, 0);
+    state.update(replayPicture, 0);
     const full = new StateTexture(1);
-    full.bind(copy.driver, defs);
+    full.bind(replayPicture);
     const end = copy.view.pointCount * 8;
     assert.deepEqual(state.texture.image.data.subarray(0, end), full.texture.image.data.subarray(0, end));
     full.dispose();

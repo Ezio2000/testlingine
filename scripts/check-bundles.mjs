@@ -29,6 +29,11 @@ await check('packages/renderer-three/index.ts', { renderer: true });
 await check('presets/materials/index.ts', { renderer: true, presets: ['materials'] });
 await check('presets/audio/index.ts', { presets: ['audio'] });
 await check('examples/custom-renderer.ts', { physics: true, renderer: true });
+await check('demos/myriad/src/ui/hud.ts');
+await check('demos/myriad/src/ui/audio.ts', { presets: ['audio'] });
+await check('demos/myriad/src/render/view.ts', {
+  renderer: true, presets: ['controls', 'effects', 'geometry', 'materials', 'terrain', 'vegetation'],
+});
 await check('demos/myriad/src/main.ts', {
   physics: true, renderer: true,
   presets: ['audio', 'controls', 'effects', 'geometry', 'lighting', 'materials', 'terrain', 'vegetation'],

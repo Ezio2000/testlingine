@@ -1,8 +1,7 @@
 // 极简 HUD。布置阶段：装置栏（剩余数量）、撤销、清空、开战；观战阶段：心核、波次、速度、暂停。
-import type { Session } from '../game/session';
-import { TOOL_ORDER, TOOLS } from '../catalog';
-import type { LevelSpec, ToolId } from '../levels/types';
-import { TOOL_ICONS } from './icons';
+import type { Panel } from '../contracts';
+import type { ToolId } from '../catalog';
+import badges from '../content/badges.json';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 export function chapterLabel(index: number): string {
@@ -22,11 +21,6 @@ export const DISCOVERIES: Record<string, [string, string]> = {
   meteor: ['星坠', '信标召来了陨星'],
 };
 
-/** 这一章装置栏的顺序 */
-export function kitTools(spec: LevelSpec): ToolId[] {
-  return TOOL_ORDER.filter(t => (spec.kit[t] ?? 0) > 0);
-}
-
 export class Hud {
   readonly root = $('hud');
   private toolsEl = $('tools');
@@ -40,22 +34,22 @@ export class Hud {
 
   constructor(private onTool: (t: ToolId) => void) {}
 
-  setup(s: Session, index: number): void {
-    const { spec } = s.level;
+  setup(s: Panel, index: number): void {
+    const spec = s.chapter;
     this.root.classList.remove('hidden');
     this.toolsEl.innerHTML = '';
     this.buttons.clear();
-    kitTools(spec).forEach((t, i) => {
+    spec.tools.forEach((t, i) => {
       const b = document.createElement('button');
       b.className = 'tool';
-      b.setAttribute('aria-label', TOOLS[t].name);
-      b.title = TOOLS[t].name;
-      b.innerHTML = `${TOOL_ICONS[t]}<span class="key">${(i + 1) % 10}</span><span class="cost"></span>`;
+      b.setAttribute('aria-label', badges[t].name);
+      b.title = badges[t].name;
+      b.innerHTML = `${badges[t].icon}<span class="key">${(i + 1) % 10}</span><span class="cost"></span>`;
       b.addEventListener('click', () => this.onTool(t));
       this.toolsEl.append(b);
       this.buttons.set(t, b);
     });
-    this.wavesEl.innerHTML = spec.waves.map(() => '<b></b>').join('');
+    this.wavesEl.innerHTML = '<b></b>'.repeat(spec.waves);
     $('chapterNo').textContent = chapterLabel(index);
     $('chapterName').textContent = spec.name;
     $('chapterHint').textContent = s.replay ? '回放 · 同一份命令日志，逐位重现' : spec.hint;
@@ -64,7 +58,7 @@ export class Hud {
     this.setMode(s);
   }
 
-  setMode(s: Session): void {
+  setMode(s: Panel): void {
     const plan = s.planning;
     for (const id of ['bottom', 'go', 'planTools']) $(id).classList.toggle('hidden', !plan);
     $('speed').classList.toggle('hidden', plan);
@@ -79,7 +73,7 @@ export class Hud {
   select(tool: ToolId | null): void {
     for (const [t, b] of this.buttons) b.classList.toggle('sel', t === tool);
     if (tool) {
-      const info = TOOLS[tool];
+      const info = badges[tool];
       this.hint.innerHTML = `<b>${info.name}</b>${info.hint}`;
       this.hint.style.opacity = '1';
       this.hintTimer = 5;
@@ -87,7 +81,7 @@ export class Hud {
   }
 
   /** 布置阶段：每种装置还剩几件 */
-  counts(s: Session): void {
+  counts(s: Panel): void {
     for (const [t, b] of this.buttons) {
       const left = s.remaining(t);
       (b.querySelector('.cost') as HTMLElement).textContent = String(left);
@@ -105,8 +99,8 @@ export class Hud {
     setTimeout(() => el.remove(), 3800);
   }
 
-  update(s: Session, dt: number): void {
-    const hp = s.heartHp / s.heartMax;
+  update(s: Panel, dt: number): void {
+    const hp = s.health;
     (this.hpBar.firstElementChild as HTMLElement).style.width = `${Math.max(0, hp) * 100}%`;
     this.hpBar.classList.toggle('low', hp < 0.35);
     if (s.waveIndex !== this.lastWave) {

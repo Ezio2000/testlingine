@@ -1,9 +1,7 @@
 // 一局游戏的画面：把会话的只读状态交给各个绘制模块，把会话事件变成特效。
 import { Color, Vector3 } from 'three';
-import type { Defs } from '../core/defs';
-import type { GameEvent, Session } from '../game/session';
-import { spawns } from '../game/waves';
-import type { EnemyKind } from '../levels/types';
+import type { GameEvent } from '../contracts';
+import type { Picture } from '../picture';
 import { THEMES, type Layer, type Theme } from './themes';
 import { GrassField, type GrassPatch } from '@ningine/presets/vegetation';
 import type { Stage } from '@ningine/presets/lighting';
@@ -26,11 +24,8 @@ const KILL_COLOR: Record<string, number> = {
   drummer: 0xffb070, golem: 0xffc860, wyvern: 0x9aff8a, titan: 0xd0a0ff,
 };
 
-interface FoePreview { kind: EnemyKind; x: number; y: number; z: number; yaw: number; phase: number }
-
 export class GameView {
-  /** 当前绑定的那一局：规划沙盘、正式开战、回放之间切换时换成新的会话，画面资源沿用 */
-  session: Session;
+  source: Picture;
   readonly theme: Theme;
   readonly rig: CameraRig;
   readonly state = new StateTexture();
@@ -48,47 +43,18 @@ export class GameView {
   readonly shared: AtlasUniforms;
   private stateTimer = 0;
   private lastTick = -1;
-  private off: () => void;
   private pos = [0, 0, 0];
   private v = new Vector3();
   private v2 = new Vector3();
   private sunDir: Vector3;
   private weatherAcc = 0;
-  private previewList?: FoePreview[];
-
-  /** 布置阶段：每个裂隙旁边站着从那里出来的几种敌人（数量最多的排在前面） */
-  private foePreview() {
-    if (this.previewList) return this.previewList;
-    const s = this.session, L = s.level, h = L.heart;
-    const byRift = L.rifts.map(() => new Map<EnemyKind, number>());
-    for (const wave of L.spec.waves) for (const { rift, kind } of spawns(L.rifts, wave)) {
-      const counts = byRift[rift]!;
-      counts.set(kind, (counts.get(kind) ?? 0) + 1);
-    }
-    const out: FoePreview[] = [];
-    L.rifts.forEach((r, i) => {
-      const kinds = [...byRift[i]!.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4);
-      const toward = Math.atan2(h.x - r.x, h.z - r.z);
-      kinds.forEach(([kind], k) => {
-        const a = toward + (k - (kinds.length - 1) / 2) * 0.62;
-        const d = r.air ? 1.2 : 1.9;
-        const x = r.x + Math.sin(a) * d, z = r.z + Math.cos(a) * d;
-        const y = r.air ? r.y - 0.4 : (s.groundAt(x, z, r.y + 2) ?? r.y - 0.6);
-        out.push({ kind, x, y, z, yaw: toward, phase: i * 1.7 + k * 2.3 });
-      });
-    });
-    this.previewList = out;
-    return out;
-  }
   private thunder = 6;
-  /** 给音效、提示等外部模块的事件转发 */
-  onEvent?: (e: GameEvent) => void;
+  onThunder?: () => void;
 
-  constructor(readonly stage: Stage, session: Session, readonly defs: Defs) {
-    this.session = session;
-    session.driver.setInterpolation(true);
-    const level = session.level;
-    this.theme = THEMES[level.spec.id];
+  constructor(readonly stage: Stage, source: Picture) {
+    this.source = source;
+    const level = source.level;
+    this.theme = THEMES[source.chapter.id];
     const theme = this.theme;
     const layers: [string, Layer][] = Object.entries(theme.layers).filter((e): e is [string, Layer] => !!e[1]);
     layers.push(['Leaves', { recipe: 'leaves', colors: [darken(theme.foliage.a), theme.foliage.a, theme.foliage.b] }]);
@@ -98,7 +64,7 @@ export class GameView {
       uAlbedo: { value: albedo! }, uNormal: { value: normal! }, uState: { value: this.state.texture }, uTime: { value: 0 },
     };
     this.state.onResize = t => { this.shared.uState.value = t; };
-    this.state.bind(session.driver, defs);
+    this.state.bind(source);
     const { minY, maxY } = level;
     const center = new Vector3(level.width / 2, (minY + maxY) / 2, level.depth / 2);
     stage.setTheme(theme, center, Math.max(level.width, level.depth));
@@ -108,40 +74,35 @@ export class GameView {
       ...this.shared, uGlow: { value: new Color(theme.night ? '#7ad8ff' : '#ff7a2a') },
       uBed: { value: new Color(theme.water.deep).lerp(new Color('#ffffff'), 0.35) },
     });
-    this.terrain.bind(session.view);
+    this.terrain.bind(source);
     this.things = new Things(scene, level, theme, this.textures, this.shared);
     this.liquids = new Liquids(level, theme, scene, this.shared, this.sunDir);
     const density = stage.quality === 'low' ? 2 : stage.quality === 'medium' ? 4 : 6;
-    this.grass = new GrassField(scene, grassPatches(session, density), this.shared,
+    this.grass = new GrassField(scene, grassPatches(source, density), this.shared,
       [theme.foliage.a, theme.layers.Grass?.colors[2] ?? theme.foliage.b]);
     this.creatures = new Creatures(scene, this.shared);
     this.fx = new Fx(scene, stage.quality, stage.camera);
     this.heart = new HeartView(scene, level, theme.night ? '#7affe0' : '#5ff0d8');
     this.rifts = new RiftsView(scene, level);
-    this.overlay = new Overlay(scene, session);
+    this.overlay = new Overlay(scene, source);
     this.decor = new DecorView(scene, level, theme);
     this.rig = new CameraRig(stage.camera);
     const cam = theme.camera ?? {};
     this.rig.fit(level.width, level.depth, Math.min(minY, 0), maxY + 1.5, cam.yaw ?? -0.62, cam.pitch ?? 0.98, cam.zoom ?? 0.84);
-    this.off = session.on(e => this.event(e));
   }
 
   /** 换绑到同一关卡的另一局（贴图、地形网格、草丛都沿用） */
-  bind(session: Session): void {
-    this.off();
-    this.session.driver.setInterpolation(false);
-    this.session = session;
-    session.driver.setInterpolation(true);
+  bind(source: Picture): void {
+    this.source = source;
     this.things.rebind();
     this.creatures.reset();
-    this.overlay.bind(session);
-    this.state.bind(session.driver, this.defs);
-    this.terrain.bind(session.view);
+    this.overlay.bind(source);
+    this.state.bind(source);
+    this.terrain.bind(source);
     this.lastTick = -1;
-    this.off = session.on(e => this.event(e));
   }
 
-  private event(e: GameEvent): void {
+  event(e: GameEvent): void {
     const fx = this.fx;
     switch (e.type) {
       case 'explosion':
@@ -153,7 +114,7 @@ export class GameView {
         const c = KILL_COLOR[e.kind] ?? 0xffffff;
         fx.burst(P.Star, e.x, e.y, e.z, 10, 2.5, 0.8, 0.22, c, 0xffffff, true, { drag: 2 });
         fx.burst(P.Smoke, e.x, e.y, e.z, 5, 0.8, 1.4, 0.35, 0x5a5560, 0x8a8890, false, { up: 0.6, alpha: 0.5 });
-        const h = this.session.level.heart;
+        const h = this.source.level.heart;
         for (let i = 0; i < 4; i++) {
           const dx = h.x - e.x, dy = h.y + 1.4 - e.y, dz = h.z - e.z;
           const t = 1.1 + Math.random() * 0.4;
@@ -167,7 +128,7 @@ export class GameView {
       case 'heartHit': {
         this.heart.hit();
         this.rig.shake(0.45);
-        const h = this.session.level.heart;
+        const h = this.source.level.heart;
         fx.ring(h.x, h.y + 0.1, h.z, 2.4, 0.5, 0xff5060);
         fx.flash(h.x, h.y + 1.4, h.z, 0xff4050, 20, 7, 0.4);
         break;
@@ -272,7 +233,6 @@ export class GameView {
         break;
       default: break;
     }
-    this.onEvent?.(e);
   }
 
   private removed(e: Extract<GameEvent, { type: 'removed' }>): void {
@@ -335,18 +295,18 @@ export class GameView {
 
   /** 持续特效：燃烧点的火焰、带电点的电火花、霜晶的寒气、熔岩、心核与裂隙 */
   private emitters(dt: number, time: number): void {
-    const v = this.session.view, fx = this.fx;
-    const burning = this.session.burning;
+    const v = this.source.view, fx = this.fx;
+    const burning = this.source.burning;
     const step = Math.max(1, burning.size / 90);
     const cells = new Map<number, { x: number; y: number; z: number; n: number }>();
     let index = 0, sample = 0;
     for (const p of burning) {
       if (index++ < Math.floor(sample * step)) continue;
       sample++;
-      if (!v.pointAlive[p]) continue;
+      if (!this.source.pointAlive[p]) continue;
       v.pointPosition(p, this.pos);
       const shape = v.pointShape(p);
-      const mat = this.session.materialAt(p);
+      const mat = this.source.material(p);
       let x = this.pos[0]!, y = this.pos[1]!, z = this.pos[2]!;
       let scale = 1, spread = 0.4;
       if (shape.kind === 'box') { y += shape.hy; spread = Math.min(1.0, Math.max(shape.hx, shape.hz) * 1.6); scale = Math.min(1.6, 0.35 + (shape.hx + shape.hz) * 0.6); }
@@ -359,14 +319,14 @@ export class GameView {
     }
     // 每个格子一盏火光：放在火堆重心、最高火苗上方，避免贴着表面把木构照成白色
     for (const c of cells.values()) fx.light(c.x / c.n, c.y + 1.5, c.z / c.n, FIRE, Math.min(5, 1.4 + c.n * 0.6), 3.5 + Math.min(3, c.n * 0.5));
-    for (const p of this.session.charged) {
-      if (!v.pointAlive[p] || Math.random() > dt * 6) continue;
+    for (const p of this.source.charged) {
+      if (!this.source.pointAlive[p] || Math.random() > dt * 6) continue;
       v.pointPosition(p, this.pos);
       fx.burst(P.Spark, this.pos[0]!, this.pos[1]! + 0.1, this.pos[2]!, 2, 3, 0.18, 0.035, 0xffffff, 0x7ac8ff, true, { stretch: 0.05, drag: 4 });
     }
     // 泉眼：水珠从石盆里不停地涌出、落下
-    for (const p of this.session.springs) {
-      if (!v.pointAlive[p] || Math.random() > dt * 26) continue;
+    for (const p of this.source.springs) {
+      if (!this.source.pointAlive[p] || Math.random() > dt * 26) continue;
       v.pointPosition(p, this.pos);
       const a = Math.random() * 6.28, sp = 0.6 + Math.random() * 0.9;
       fx.spawn(P.Drop, this.pos[0]!, this.pos[1]! + 0.15, this.pos[2]!, Math.cos(a) * sp, 2.2 + Math.random() * 1.2, Math.sin(a) * sp,
@@ -374,8 +334,8 @@ export class GameView {
       if (Math.random() < 0.15) fx.ring(this.pos[0]!, this.pos[1]! - 0.28, this.pos[2]!, 2.3, 1.4, 0x7ac8ff);
     }
     // 熔岩
-    const lava = this.session.level.liquids;
-    if (this.session.level.spec.id === 'forge') {
+    const lava = this.source.level.liquids;
+    if (this.source.chapter.id === 'forge') {
       for (let i = 0; i < 3; i++) {
         const l = lava[Math.floor(Math.random() * lava.length)];
         if (!l || l.kind !== 'lava' || Math.random() > dt * 18) continue;
@@ -383,14 +343,14 @@ export class GameView {
       }
     }
     // 心核
-    const h = this.session.level.heart;
+    const h = this.source.level.heart;
     if (Math.random() < dt * 8) {
       const a = Math.random() * 6.28;
       fx.spawn(P.Glow, h.x + Math.cos(a) * 0.9, h.y + 0.6, h.z + Math.sin(a) * 0.9, -Math.cos(a) * 0.2, 0.7, -Math.sin(a) * 0.2, 1.6, 0.08, 0.02, 0x9affea, 0x40c0ff, 0.9, true, { drag: 0.2 });
     }
     fx.light(h.x, h.y + 1.6, h.z, HEART, 10 + Math.sin(time * 3) * 2, 7);
     // 裂隙
-    for (const r of this.session.level.rifts) {
+    for (const r of this.source.level.rifts) {
       if (Math.random() < dt * 14) {
         const a = Math.random() * 6.28, rad = 1.6 + Math.random();
         const px = r.x + Math.cos(a) * rad, pz = r.z + Math.sin(a) * rad;
@@ -407,7 +367,7 @@ export class GameView {
     // 雷雨夜的闪电
     if (this.theme.lightning) {
       this.thunder -= dt;
-      if (this.thunder <= 0) { this.thunder = 7 + Math.random() * 9; this.stage.flash = Math.max(this.stage.flash, 0.3); this.onEvent?.({ type: 'discovery', key: '__thunder' }); }
+      if (this.thunder <= 0) { this.thunder = 7 + Math.random() * 9; this.stage.flash = Math.max(this.stage.flash, 0.3); this.onThunder?.(); }
     }
     this.weather(dt);
   }
@@ -440,29 +400,39 @@ export class GameView {
     }
   }
 
+  /** 观战镜头跟随画面里靠近心核的敌群。 */
+  follow(dt: number): void {
+    const h = this.source.level.heart;
+    let wx = 0, wz = 0, w = 0;
+    this.source.actors((_, point) => {
+      this.source.view.pointPosition(point, this.pos);
+      const x = this.pos[0]!, z = this.pos[2]!;
+      const near = 1 / (1 + Math.hypot(x - h.x, z - h.z) * 0.08);
+      wx += x * near; wz += z * near; w += near;
+    });
+    this.rig.drift(dt, w ? wx / w : h.x, w ? wz / w : h.z, Math.min(1, w / 6));
+  }
+
   frame(dt: number, time: number): void {
-    const s = this.session;
+    const s = this.source;
     this.shared.uTime.value = time;
     this.stateTimer += dt;
     if (s.tick !== this.lastTick && this.stateTimer > 0.05) {
       this.stateTimer = 0;
       this.lastTick = s.tick;
-      this.state.update(s.view, this.defs, dt);
-      this.terrain.sync(s.view);
+      this.state.update(s, dt);
+      this.terrain.sync(s);
     }
     // 炮塔类部位平滑地转向目标
-    for (const d of s.devices) {
-      if (d.head === d.point || d.tool === 'gust') continue;
-      const cur = this.things.aim.get(d.head) ?? d.yaw;
-      let delta = d.aim - cur;
-      delta = Math.atan2(Math.sin(delta), Math.cos(delta));
-      const next = cur + delta * Math.min(1, dt * 9);
-      this.things.aim.set(d.head, next);
-    }
+    s.aims((head, yaw, target) => {
+      const cur = this.things.aim.get(head) ?? yaw;
+      const delta = target - cur;
+      this.things.aim.set(head, cur + Math.atan2(Math.sin(delta), Math.cos(delta)) * Math.min(1, dt * 9));
+    });
     this.things.update(s);
-    if (s.planning) this.creatures.preview(s, this.foePreview(), time, s.level.heart.pedestal);
+    if (s.planning) this.creatures.preview(s.preview, time, s.level.heart.pedestal);
     else this.creatures.update(s, time, this.state.hit);
-    this.heart.hp = s.heartHp / s.heartMax;
+    this.heart.hp = s.health;
     this.heart.update(time, dt);
     this.rifts.update(time);
     this.decor.update(time);
@@ -474,8 +444,6 @@ export class GameView {
   }
 
   dispose(): void {
-    this.off();
-    this.session.driver.setInterpolation(false);
     for (const d of [this.terrain, this.things, this.liquids, this.grass, this.creatures, this.fx, this.heart, this.rifts, this.overlay, this.decor]) d.dispose();
     this.textures.dispose();
     this.state.dispose();
@@ -490,9 +458,9 @@ function darken(hex: string): string {
   return '#' + new Color(hex).multiplyScalar(0.45).getHexString();
 }
 
-function* grassPatches(s: Session, density: number): Iterable<GrassPatch> {
+function* grassPatches(s: Picture, density: number): Iterable<GrassPatch> {
   for (const c of s.level.columns) {
-    if (!c?.cap || c.capPoint < 0 || !s.view.hasTag(c.capPoint, s.defs.tag.Grass)) continue;
+    if (!c?.cap || c.capPoint < 0 || !s.grass(c.capPoint)) continue;
     const style = c.cap === 'Moss' ? 'moss' : c.cap === 'DryGrass' ? 'dry' : undefined;
     yield { x: c.x, z: c.z, y: c.top, point: c.capPoint, style, density: style === 'moss' ? density * 0.6 : density };
   }

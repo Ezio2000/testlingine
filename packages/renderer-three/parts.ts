@@ -1,7 +1,12 @@
 import { type BufferGeometry, type Material, Matrix4, Quaternion, type Scene, Vector3 } from 'three';
-import type { Game } from '@ningine/game';
+import type { SimView } from '@ningine/game';
 import { PointBatch } from './batch';
-import { interpolate } from './transform';
+import { interpolate, type Poses } from './transform';
+
+export interface PartSource extends Poses {
+  readonly liveObjects: Iterable<number>;
+  readonly view: Poses['view'] & Pick<SimView, 'objectPoints' | 'pointShape' | 'pointPosition' | 'pointLocalTransform'>;
+}
 
 export interface PartModel {
   geometry: () => BufferGeometry;
@@ -35,7 +40,7 @@ export class PartMeshes {
 
   constructor(private scene: Scene, private model: (key: string) => PartModel) {}
 
-  private bindPart(game: Game, p: number, key: string | null) {
+  private bindPart(source: PartSource, p: number, key: string | null) {
     if (key === null) return null;
     let batch = this.batches.get(key);
     if (!batch) {
@@ -43,30 +48,30 @@ export class PartMeshes {
       batch = new Batch(this.scene, spec.geometry(), spec.material(), spec);
       this.batches.set(key, batch);
     }
-    const shape = game.view.pointShape(p);
+    const shape = source.view.pointShape(p);
     if (shape.kind === 'box') this.scale.set(shape.hx * 2, shape.hy * 2, shape.hz * 2);
     else this.scale.setScalar(shape.radius);
     if (batch.spec.extra) this.scale.multiply(this.v.fromArray(batch.spec.extra));
-    game.view.pointLocalTransform(p, this.scratch);
+    source.view.pointLocalTransform(p, this.scratch);
     const local = new Matrix4().compose(this.v.fromArray(this.scratch), this.q.fromArray(this.scratch, 3), this.scale);
     return { batch, local };
   }
 
   /** keyOf 对每个点调用一次。返回 null 跳过。换局或改变映射后调用 rebind。 */
-  sync(game: Game, alpha: number, keyOf: (point: number) => string | null, skipObject?: (firstPoint: number) => boolean): void {
-    for (const o of game.liveObjects) {
-      const points = game.view.objectPoints(o);
+  sync(source: PartSource, alpha: number, keyOf: (point: number) => string | null, skipObject?: (firstPoint: number) => boolean): void {
+    for (const o of source.liveObjects) {
+      const points = source.view.objectPoints(o);
       if (!points.length || skipObject?.(points[0]!)) continue;
-      interpolate(game, alpha, o, this.v, this.q);
+      interpolate(source, alpha, o, this.v, this.q);
       this.world.compose(this.v, this.q, this.scale.setScalar(1));
       for (const p of points) {
         let part = this.parts[p];
-        if (part === undefined) this.parts[p] = part = this.bindPart(game, p, keyOf(p));
+        if (part === undefined) this.parts[p] = part = this.bindPart(source, p, keyOf(p));
         if (!part) continue;
         const yaw = this.aim.get(p);
         if (yaw === undefined) this.matrix.multiplyMatrices(this.world, part.local);
         else {
-          game.view.pointPosition(p, this.position);
+          source.view.pointPosition(p, this.position);
           this.matrix.compose(this.v.fromArray(this.position), this.q.setFromAxisAngle(this.up, yaw), this.scale.setFromMatrixScale(part.local));
         }
         part.batch.add(this.matrix, p, (p * 0.6180339) % 1);

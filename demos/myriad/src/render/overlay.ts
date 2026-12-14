@@ -5,26 +5,12 @@ import {
   RingGeometry, type Scene, ShaderMaterial, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace, Vector3,
 } from 'three';
 import { geometry } from '@ningine/renderer-three';
-import { TOOL_ICONS } from '../ui/icons';
+import badges from '../content/badges.json';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { Placement, Preview } from '../game/placement';
-import type { Session } from '../game/session';
-import type { ToolId } from '../levels/types';
-import { gustWidth, TOOLS } from '../catalog';
+import type { Placement, Preview } from '../contracts';
+import type { Picture } from '../picture';
+import type { ToolId } from '../catalog';
 import * as S from './shapes';
-
-/** 每种装置作用范围的颜色 */
-const TINT: Record<ToolId, string> = {
-  wall: '#e8dcc8', keg: '#ff8a4a', ember: '#ffb04a', boulder: '#d8cbb8', frost: '#8ae8ff',
-  tesla: '#9ad8ff', water: '#5ac8ff', bramble: '#9ae07a', gust: '#f0f8ff', meteor: '#ffd27a',
-  ballista: '#ffe0a0', mortar: '#ff9a6a', flamer: '#ff7a3a', pad: '#ffd040', well: '#c08aff',
-};
-
-/** 装置顶上的图标徽章离地多高 */
-const BADGE_Y: Record<ToolId, number> = {
-  wall: 1.4, keg: 1.25, ember: 1.15, boulder: 1.6, frost: 1.65, tesla: 2.3, water: 1.3, bramble: 1.2, gust: 1.45, meteor: 2.05,
-  ballista: 2.0, mortar: 1.95, flamer: 2.05, pad: 0.75, well: 1.8,
-};
 
 /** 装置虚影的几何体（原点在地面） */
 function ghostGeometry(tool: ToolId): BufferGeometry {
@@ -59,7 +45,7 @@ function ghostGeometry(tool: ToolId): BufferGeometry {
 }
 
 /** 鼓风机的风区：从风口往前张开的扇形（局部 +z） */
-function wedge(length: number): BufferGeometry {
+function wedge(length: number, gustWidth: (z: number) => number): BufferGeometry {
   const pos: number[] = [];
   const n = 12;
   for (let i = 0; i < n; i++) {
@@ -89,15 +75,14 @@ export class Overlay {
   private geos = new Map<ToolId, BufferGeometry>();
   private wallGeo = new BoxGeometry(0.96, 0.96, 0.96);
   private wedgeGeo: BufferGeometry;
-  private range(tool: ToolId): number { return this.session.defs.tools[tool].range; }
   private ringGeo = new RingGeometry(0.94, 1, 64);
   /** 每件装置脚下的彩色底环：一眼分清哪些是你的装置、各是什么 */
   private feet: InstancedMesh;
   private footM = new Matrix4();
   private footC = new Color();
 
-  constructor(scene: Scene, private session: Session) {
-    this.wedgeGeo = wedge(this.range('gust'));
+  constructor(scene: Scene, private source: Picture) {
+    this.wedgeGeo = wedge(source.range('gust'), source.gustWidth);
     this.ring = new Mesh(new RingGeometry(0.93, 1, 72), new MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.75, depthWrite: false, side: DoubleSide }));
     this.ring.rotation.x = -Math.PI / 2;
     this.ring.renderOrder = 30;
@@ -138,8 +123,8 @@ export class Overlay {
     scene.add(this.routes);
   }
 
-  bind(session: Session): void {
-    this.session = session;
+  bind(source: Picture): void {
+    this.source = source;
     this.version = -1;
     this.marksVersion = -1;
   }
@@ -153,7 +138,7 @@ export class Overlay {
   private aimWedge(mesh: Mesh, p: Placement, lift: number): void {
     mesh.position.set(p.x, p.y + lift, p.z);
     mesh.rotation.y = p.yaw;
-    mesh.scale.set(p.tool === 'pad' ? 0.45 : 1, 1, this.range(p.tool) / this.range('gust'));
+    mesh.scale.set(p.tool === 'pad' ? 0.45 : 1, 1, this.source.range(p.tool) / this.source.range('gust'));
   }
 
   /** 只绘制已经求解的落点，库存不足或位置非法时显示红色。 */
@@ -180,16 +165,16 @@ export class Overlay {
     this.ghost.visible = true;
     this.ghost.position.set(x, y + 0.02, z);
     this.ghost.rotation.y = yaw;
-    if (TOOLS[tool].mode === 'aim') {
+    if (this.source.aimed(tool)) {
       this.fan.visible = true;
       this.fanMat.color.set(ok ? '#f0f8ff' : '#ff7a6a');
       this.aimWedge(this.fan, base, tool === 'pad' ? 0.1 : 0.08);
       return;
     }
-    const radius = Math.max(0.5, this.range(tool));
+    const radius = Math.max(0.5, this.source.range(tool));
     for (const ring of [this.ring, this.inner]) {
       ring.visible = true;
-      (ring.material as MeshBasicMaterial).color.set(ok ? TINT[tool] : '#ff7a6a');
+      (ring.material as MeshBasicMaterial).color.set(ok ? badges[tool].tint : '#ff7a6a');
       ring.position.set(x, y + 0.06, z);
       ring.scale.setScalar(radius);
     }
@@ -210,22 +195,22 @@ export class Overlay {
       g.clearRect(0, 0, 96, 96);
       g.beginPath(); g.arc(48, 48, 43, 0, Math.PI * 2);
       g.fillStyle = 'rgba(18, 16, 24, 0.82)'; g.fill();
-      g.lineWidth = 6; g.strokeStyle = TINT[tool]; g.stroke();
+      g.lineWidth = 6; g.strokeStyle = badges[tool].tint; g.stroke();
       if (img) g.drawImage(img, 18, 18, 60, 60);
       tex.needsUpdate = true;
     };
     draw();
     const img = new Image();
     img.onload = () => draw(img);
-    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(TOOL_ICONS[tool].replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" '));
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(badges[tool].icon.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" '));
     this.badges.set(tool, tex);
     return tex;
   }
 
   /** 已摆装置的范围圈：布置变化时重建 */
   private updateMarks(): void {
-    const s = this.session;
-    const version = s.planning ? s.nav.version : -2;
+    const s = this.source;
+    const version = s.planning ? s.version : -2;
     if (version === this.marksVersion) return;
     this.marksVersion = version;
     for (const c of this.marks.children) ((c as Mesh).material as MeshBasicMaterial | SpriteMaterial).dispose();
@@ -234,19 +219,19 @@ export class Overlay {
     for (const p of s.placements) {
       if (p.tool === 'wall') continue;
       const icon = new Sprite(new SpriteMaterial({ map: this.badge(p.tool), sizeAttenuation: false, depthTest: false, transparent: true }));
-      icon.position.set(p.x, p.y + BADGE_Y[p.tool], p.z);
+      icon.position.set(p.x, p.y + badges[p.tool].badge, p.z);
       icon.scale.setScalar(0.034);
       icon.renderOrder = 40;
       this.marks.add(icon);
-      const aimed = TOOLS[p.tool].mode === 'aim';
-      const mat = new MeshBasicMaterial({ color: TINT[p.tool], transparent: true, opacity: aimed ? 0.1 : 0.32, depthWrite: false, side: DoubleSide, blending: AdditiveBlending });
+      const aimed = this.source.aimed(p.tool);
+      const mat = new MeshBasicMaterial({ color: badges[p.tool].tint, transparent: true, opacity: aimed ? 0.1 : 0.32, depthWrite: false, side: DoubleSide, blending: AdditiveBlending });
       const m = new Mesh(aimed ? this.wedgeGeo : this.ringGeo, mat);
       if (aimed) {
         this.aimWedge(m, p, 0.07);
       } else {
         m.rotation.x = -Math.PI / 2;
         m.position.set(p.x, p.y + 0.05, p.z);
-        m.scale.setScalar(this.range(p.tool));
+        m.scale.setScalar(this.source.range(p.tool));
       }
       this.marks.add(m);
     }
@@ -254,25 +239,16 @@ export class Overlay {
 
   /** 底环：布置阶段按布置画，开战后跟着装置走（被炸飞、被砸毁的就不画了） */
   private updateFeet(time: number): void {
-    const s = this.session, v = s.view, t = v.transforms;
     let n = 0;
-    const put = (tool: ToolId, x: number, y: number, z: number, size: number) => {
+    this.source.feet((tool, x, y, z, footprint) => {
+      const size = footprint + 0.25;
       if (n >= 128) return;
       const pulse = 1 + Math.sin(time * 2.4 + n * 0.7) * 0.04;
       this.footM.makeScale(size * pulse, 1, size * pulse).setPosition(x, y + 0.04, z);
       this.feet.setMatrixAt(n, this.footM);
-      this.feet.setColorAt(n, this.footC.set(TINT[tool]));
+      this.feet.setColorAt(n, this.footC.set(badges[tool].tint));
       n++;
-    };
-    if (s.planning) {
-      for (const p of s.placements) if (p.tool !== 'wall') put(p.tool, p.x, p.y, p.z, TOOLS[p.tool].size + 0.25);
-    } else {
-      for (const d of s.devices) {
-        if (d.tool === 'wall' || d.spent || !v.pointAlive[d.point]) continue;
-        const i = v.pointObject[d.point]! * v.transformStride;
-        put(d.tool, t[i]!, t[i + 1]!, t[i + 2]!, TOOLS[d.tool].size + 0.25);
-      }
-    }
+    });
     this.feet.count = n;
     this.feet.instanceMatrix.needsUpdate = true;
     if (this.feet.instanceColor) this.feet.instanceColor.needsUpdate = true;
@@ -282,19 +258,16 @@ export class Overlay {
     this.routeMat.uniforms.uTime!.value = time;
     this.updateMarks();
     this.updateFeet(time);
-    const nav = this.session.nav;
-    if (nav.version === this.version) return;
-    this.version = nav.version;
+    if (this.source.version === this.version) return;
+    this.version = this.source.version;
     // 从每个地面裂隙沿流场画一条带状路线
     const pos: number[] = [], ts: number[] = [], ss: number[] = [];
-    for (const rift of this.session.level.rifts) {
-      if (rift.air) continue;
-      const route = nav.riftRoute(rift);
+    for (const route of this.source.routes()) {
       if (route.length < 2) continue;
       // 在台阶边缘升到较高表面，转弯处两段共用同一对边顶点。
       const pts: Vector3[] = [];
       for (const node of route) {
-        const p = new Vector3(node.x + 0.5, node.y + 0.08, node.z + 0.5);
+        const p = new Vector3(node.x, node.y + 0.08, node.z);
         const prev = pts.at(-1);
         if (prev && Math.abs(prev.y - p.y) > 0.08) {
           const edge = prev.clone().lerp(p, 0.5);

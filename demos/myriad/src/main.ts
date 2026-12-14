@@ -17,8 +17,10 @@ import { detectQuality, type Quality, Stage } from '@ningine/presets/lighting';
 import { P } from './render/fx';
 import { GameView } from './render/view';
 import { Sound } from './ui/audio';
-import { chapterLabel, Hud, kitTools } from './ui/hud';
+import { chapterLabel, Hud } from './ui/hud';
+import { chapter, present } from './present';
 import { emblem } from './ui/icons';
+import badges from './content/badges.json';
 
 declare const DEV: boolean;
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -56,7 +58,7 @@ class App {
   private slowmo = 0;
   private recentBooms: number[] = [];
 
-  private get session() { return this.view?.session; }
+  private session?: Session;
   private get planningSession() {
     const s = this.session;
     return this.screen === 'game' && s?.planning ? s : undefined;
@@ -127,7 +129,7 @@ class App {
         else if (k === 'Enter') this.go();
         else if (k === 'r' || k === 'R') this.view?.rig.reset();
         else if (/^[0-9]$/.test(k)) {
-          const t = kitTools(s.level.spec)[(Number(k) + 9) % 10];
+          const t = this.view!.source.chapter.tools[(Number(k) + 9) % 10];
           if (t) this.selectTool(t);
         }
         return;
@@ -162,7 +164,7 @@ class App {
     const plan = snapshotPlan(s.placements);
     this.saved.layouts[s.level.spec.id] = plan;
     this.save();
-    this.hud.counts(s);
+    this.hud.counts(this.view!.source);
     return plan;
   }
 
@@ -243,20 +245,30 @@ class App {
 
   private applyRouteAlpha(): void {
     if (!this.view) return;
-    this.view.overlay.routeAlpha = this.view.session.planning ? 0.85 : this.saved.routes ? 0.55 : 0;
+    this.view.overlay.routeAlpha = this.view.source.planning ? 0.85 : this.saved.routes ? 0.55 : 0;
+  }
+
+  private attach(s: Session): void {
+    this.session = s;
+    s.driver.setInterpolation(true);
+    const source = present(s);
+    if (this.view) this.view.bind(source);
+    else this.view = new GameView(this.stage, source);
+    this.view.onThunder = () => this.sound.play('thunder');
+    s.on(e => { this.view!.event(e); this.onEvent(e); });
   }
 
   /** 换绑到新的一局，旧的那局随即销毁 */
   private swap(options: SessionOptions): void {
     const old = this.session!;
-    this.view!.bind(new Session(this.defs, old.level, options));
+    this.attach(new Session(this.defs, old.level, options));
     old.destroy();
   }
 
   private teardown(): void {
     this.view?.dispose();
     this.session?.destroy();
-    this.view = undefined;
+    this.session = this.view = undefined;
     this.input.select(null);
   }
 
@@ -266,8 +278,7 @@ class App {
     this.levelIndex = index;
     const spec = LEVELS[index]!;
     const session = new Session(this.defs, buildLevel(this.defs, spec), options);
-    this.view = new GameView(this.stage, session, this.defs);
-    this.view.onEvent = e => this.onEvent(e);
+    this.attach(session);
     this.sound.music(THEMES[spec.id]);
     this.endShown = false;
   }
@@ -297,7 +308,6 @@ class App {
       case 'beacon': s.play('meteor'); if (watching) this.hud.toast('meteor'); break;
       case 'wave': if (watching) s.play('wave'); break;
       case 'discovery':
-        if (e.key === '__thunder') { s.play('thunder'); break; }
         if (watching) { this.hud.toast(e.key); s.play('discovery'); }
         break;
       case 'end':
@@ -331,7 +341,7 @@ class App {
     LEVELS.forEach((l, i) => {
       const b = document.createElement('button');
       b.className = 'card';
-      const tags = kitTools(l).map(t => TOOLS[t].name).join(' · ');
+      const tags = chapter(l).tools.map(t => badges[t].name).join(' · ');
       b.innerHTML = `${emblem(l.id)}<span class="no">${chapterLabel(i)}</span><span class="name">${l.name}</span><span class="tag">${tags}</span>${this.saved.done.includes(l.id) ? '<span class="done">已守住</span>' : ''}`;
       b.addEventListener('click', () => this.startLevel(i));
       cards.append(b);
@@ -361,8 +371,8 @@ class App {
     if (s.planning) this.paused = false;
     else this.endShown = false;
     this.applyRouteAlpha();
-    if (showChapter) this.hud.setup(s, this.levelIndex);
-    else this.hud.setMode(s);
+    if (showChapter) this.hud.setup(this.view!.source, this.levelIndex);
+    else this.hud.setMode(this.view!.source);
   }
 
   private go(): void {
@@ -423,7 +433,7 @@ class App {
     this.time += dt;
     const v = this.view;
     if (v) {
-      const s = v.session;
+      const s = this.session!;
       const inGame = this.screen === 'game';
       if (!this.paused && !s.planning && this.screen !== 'select') {
         if (s.replay && this.record && s.tick >= this.record.tick) {
@@ -441,8 +451,8 @@ class App {
       }
       if (this.screen === 'title') this.attract(dt);
       if (inGame) {
-        if (!s.planning) this.followAction(dt);
-        this.hud.update(s, dt);
+        if (!s.planning && performance.now() - this.input.lastCamera >= 8000) v.follow(dt);
+        this.hud.update(v.source, dt);
       }
       this.input.update(dt);
       const { tool, hover, from } = this.input;
@@ -450,23 +460,9 @@ class App {
       v.frame(dt, this.time);
       this.sound.tick(dt);
       const theme = v.theme;
-      this.sound.ambience(Math.min(1, s.burning.size / 40), theme.weather === 'rain' ? 1 : 0, theme.weather === 'snow' || theme.cloudSea ? 0.8 : 0.25);
+      this.sound.ambience(Math.min(1, v.source.burning.size / 40), theme.weather === 'rain' ? 1 : 0, theme.weather === 'snow' || theme.cloudSea ? 0.8 : 0.25);
     }
     requestAnimationFrame(() => this.frame());
-  }
-
-  /** 观战镜头：没人动镜头时，缓缓靠近敌群最密、离心核最近的地方 */
-  private followAction(dt: number): void {
-    const s = this.session!, v = this.view!;
-    if (performance.now() - this.input.lastCamera < 8000) return;
-    let wx = 0, wz = 0, w = 0;
-    const h = s.level.heart;
-    for (const f of s.foes.values()) {
-      const near = 1 / (1 + Math.hypot(f.x - h.x, f.z - h.z) * 0.08);
-      wx += f.x * near; wz += f.z * near; w += near;
-    }
-    if (w > 0) v.rig.drift(dt, wx / w, wz / w, Math.min(1, w / 6));
-    else v.rig.drift(dt, h.x, h.z, 0);
   }
 
   /** 标题画面：参考布置自己守一局，镜头缓慢环绕 */

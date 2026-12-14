@@ -2,10 +2,10 @@ import type { SurfaceUniforms } from '@ningine/presets/materials';
 import type { Scene, Vector3 } from 'three';
 import { FluidLayers, type FluidCell } from '@ningine/presets/terrain';
 import type { Theme } from './themes';
-import type { BuiltLevel } from '../levels/types';
+import type { Scenery } from '../picture';
 
 export class Liquids extends FluidLayers {
-  constructor(level: BuiltLevel, theme: Theme, scene: Scene, shared: SurfaceUniforms, sun: Vector3) {
+  constructor(level: Scenery, theme: Theme, scene: Scene, shared: SurfaceUniforms, sun: Vector3) {
     const { width, depth, columns } = level;
     super(scene, theme, shared, sun, (x, z) => x >= 0 && z >= 0 && x < width && z < depth && !!columns[z * width + x]);
     const water: FluidCell[] = [], lava: FluidCell[] = [], ice: FluidCell[] = [];

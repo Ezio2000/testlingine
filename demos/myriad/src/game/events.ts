@@ -1,30 +1,6 @@
 import type { Session } from './session';
 import { MODIFIER_APPLIED, PHYSICS_HZ } from '@ningine/core';
-import type { EnemyKind, ToolId } from '../levels/types';
-
-export type GameEvent =
-  | { type: 'explosion'; x: number; y: number; z: number; radius: number; big: boolean }
-  | { type: 'kill'; x: number; y: number; z: number; kind: EnemyKind; reward: number }
-  | { type: 'devoured'; x: number; y: number; z: number; kind: EnemyKind }
-  | { type: 'heartHit'; damage: number; hp: number }
-  | { type: 'removed'; point: number; material: string; x: number; y: number; z: number; burned: boolean }
-  | { type: 'split'; x: number; y: number; z: number }
-  | { type: 'splash'; x: number; y: number; z: number; lava: boolean }
-  | { type: 'spawn'; kind: EnemyKind; x: number; y: number; z: number }
-  | { type: 'fuse'; x: number; y: number; z: number }
-  | { type: 'roll'; x: number; y: number; z: number }
-  | { type: 'beacon'; x: number; y: number; z: number; tx: number; ty: number; tz: number }
-  | { type: 'arc'; x: number; y: number; z: number; targets: [number, number, number][] }
-  | { type: 'ignite'; x: number; y: number; z: number }
-  | { type: 'freeze'; x: number; y: number; z: number }
-  | { type: 'gust'; x: number; y: number; z: number; radius: number; dx: number; dz: number }
-  | { type: 'shot'; tool: ToolId; x: number; y: number; z: number; tx: number; ty: number; tz: number }
-  | { type: 'launch'; x: number; y: number; z: number; dx: number; dz: number }
-  | { type: 'pull'; x: number; y: number; z: number; radius: number }
-  | { type: 'lightning'; x: number; y: number; z: number }
-  | { type: 'wave'; index: number; total: number }
-  | { type: 'discovery'; key: string }
-  | { type: 'end'; won: boolean };
+export type { GameEvent } from '../contracts';
 
 export class GameEvents {
   constructor(private readonly session: Session) {}
