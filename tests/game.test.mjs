@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { compileProject, readProject } from '@ningine/compiler';
 import {
-  Game, Project, GameClock, TickQueue, PointSet, SceneBuilder, gridConnections, quatY, initPhysics, MODIFIER_APPLIED, OBJECT_SPAWNED, POINT_REMOVED, RAPIER_WASM_FILE,
+  Game, Project, GameClock, TickQueue, PointSet, SceneBuilder, gridConnections, quatY, runSteps,
+  initPhysics, MODIFIER_APPLIED, OBJECT_SPAWNED, POINT_REMOVED, RAPIER_WASM_FILE,
 } from '../dist/game/index.mjs';
 
 const project = compileProject(readProject('demos/elements'));
@@ -82,7 +83,7 @@ test('生成、按名写入、标签通知、规律回执、移除与逐步回�
 
 test('程序化场景中的部位编号与加载结果一致，自动边界包含旋转后的形状', () => {
   const scene = new SceneBuilder(defs);
-  scene.box('Stone', { position: [0, 0, 0], halfExtents: [1, 2, 3], rotation: quatY(Math.PI / 2) });
+  scene.box('Stone', { position: [0, 0, 0], halfExtents: [1, 2, 3], rotation: quatY(Math.PI / 2), attributes: { Temperature: 55 } });
   const torch = scene.prefab('Torch', { position: [4, 0, 0] });
   const data = scene.build('custom');
   scene.sphere('Wood', { position: [6, 0, 0], radius: 1 });
@@ -92,6 +93,7 @@ test('程序化场景中的部位编号与加载结果一致，自动边界包�
   assert.ok(Math.abs(data.bounds.max[2] - 1) < 1e-12);
   const game = new Game(defs, { scene: data });
   try {
+    assert.equal(game.attribute(0, 'Temperature'), 55);
     assert.equal(torch.part('head'), game.view.objectPoints(torch.object)[defs.part('Torch', 'head')]);
     assert.equal(game.view.pointCount, scene.pointCount - 1);
   } finally { game.destroy(); }
@@ -168,7 +170,14 @@ test('世界坐标查询按中心筛选，拆分后部位身份稳定且归属�
     assert.equal(g.query.nearest(pos, 1, p => p !== center), ids[0]);
     assert.equal(g.query.nearest(pos, 0), center);
     assert.equal(bridge.objectOf('left'), bridge.objectOf('right'));
-    while (g.view.tick < 600) g.step();
+    const counts = [];
+    const { steps } = runSteps(g, 700, {
+      until: game => game.view.tick === 600,
+      afterStep: game => counts.push(game.view.events.length),
+    });
+    assert.equal(steps, 600);
+    assert.equal(counts.length, steps);
+    assert.equal(counts.reduce((sum, n) => sum + n, 0), 2);
     assert.equal(bridge.objectOf('center'), null);
     assert.equal(g.query.pointBounds(center), null);
     assert.notEqual(bridge.objectOf('left'), bridge.objectOf('right'));

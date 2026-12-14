@@ -10,7 +10,8 @@ const project = compileProject(sources);
 assert.equal(readFileSync(join(here, 'src/core/names.generated.ts'), 'utf8'), generateTypes(project));
 const { wasm, module: api } = await buildHeadless('session', {
   stdin: { resolveDir: join(here, 'src'), contents: `
-    export { Scene } from 'three';
+    export { Scene, BoxGeometry, MeshBasicMaterial, Matrix4 } from 'three';
+    export { PointBatch } from '@ningine/renderer-three';
     export { StateTexture } from './render/state';
     export { Overlay } from './render/overlay';
     export { TOOL_ORDER } from './game/kinds';
@@ -26,6 +27,29 @@ const {
   Defs, Session, buildLevel, LEVELS,
 } = api;
 await initPhysics(async imports => (await WebAssembly.instantiate(readFileSync(wasm), imports)).instance.exports);
+// 动态扩容后仍保留矩阵、点编号和每实例数据，下一帧能清空。
+{
+  const scene = new Scene(), geometry = new api.BoxGeometry(), material = new api.MeshBasicMaterial();
+  const batch = new api.PointBatch(scene, geometry, material, { attribute: 'aSeed', size: 1, capacity: 1 });
+  try {
+    batch.add(new api.Matrix4().makeTranslation(3, 0, 0), 7, 0.5);
+    batch.add(new api.Matrix4(), 8, 0.25);
+    batch.finish();
+    assert.equal(scene.children.length, 1);
+    const [mesh] = scene.children;
+    assert.equal(mesh.count, 2);
+    assert.equal(mesh.instanceMatrix.array[12], 3);
+    assert.deepEqual([...mesh.geometry.attributes.aPoint.array], [7, 8]);
+    assert.deepEqual([...mesh.geometry.attributes.aSeed.array], [0.5, 0.25]);
+    batch.finish();
+    assert.equal(mesh.count, 0);
+  } finally {
+    batch.dispose();
+    geometry.dispose();
+    material.dispose();
+  }
+  assert.equal(scene.children.length, 0);
+}
 const defs = new Defs(project);
 const level = buildLevel(defs, LEVELS[0]);
 const rift = level.rifts.find(r => !r.air);

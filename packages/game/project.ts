@@ -1,5 +1,5 @@
 // 在加载项目时解析名称。模拟和渲染的高频循环仍可直接使用 attr、tag 的数字编号。
-import type { Binding, CompiledProject, ObjectDesc, PointDesc, SceneData } from '@ningine/core';
+import type { Binding, CompiledProject, ObjectDesc, PointDesc, Quat, SceneData, ShapeDesc, Vec3 } from '@ningine/core';
 import { instantiatePrefab, overrideBinding } from '@ningine/compiler/runtime';
 
 export type PrefabOptions = NonNullable<Parameters<typeof instantiatePrefab>[2]>;
@@ -52,6 +52,16 @@ export class Project<A extends string = string, T extends string = string> {
 
   override(base: Binding, attributes?: Record<string, number>, addTags?: readonly T[]) {
     return overrideBinding(this.definitions, base, attributes, addTags);
+  }
+
+  /** 材料与覆盖先按项目名称解析，生成可直接放入 ObjectDesc 的局部部位。 */
+  createPoint(material: string, shape: ShapeDesc, position: Vec3, options: {
+    rotation?: Quat; attributes?: Record<string, number>; addTags?: readonly T[];
+  } = {}): PointDesc {
+    const id = this.material(material);
+    const { rotation, attributes, addTags } = options;
+    const initial = attributes || addTags ? this.override(this.binding(id), attributes, addTags) : undefined;
+    return { shape, position, rotation, material: id, initial };
   }
 
   radius(name: string): number {

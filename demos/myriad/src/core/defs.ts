@@ -44,10 +44,8 @@ export class Defs extends Project<AttrName, TagName> {
   }
 
   point(material: string, shape: ShapeDesc, position: Vec3, over?: Overrides, rotation?: Quat): PointDesc {
-    const id = this.material(material);
-    const patch = over && this.overrides(id, over);
-    const initial = patch && this.override(this.binding(id), patch.attributes, patch.addTags);
-    return { shape, position, rotation, material: id, initial };
+    const patch = over && this.overrides(this.material(material), over);
+    return this.createPoint(material, shape, position, { rotation, ...patch });
   }
 
   /** 保留编译好的连接、形状和部位绑定，只覆盖关卡相关的值。 */

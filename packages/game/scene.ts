@@ -23,6 +23,8 @@ interface ShapeOptions {
   position: Vec3;
   rotation?: Quat;
   fixed?: boolean;
+  attributes?: Record<string, number>;
+  addTags?: readonly string[];
 }
 
 /** 按追加顺序生成 SceneData。返回的编号仅对应初始场景，运行中归属以 view 为准。 */
@@ -47,17 +49,20 @@ export class SceneBuilder {
   }
 
   private shape(material: string, shape: PointDesc['shape'], options: ShapeOptions) {
-    const point: PointDesc = { material: this.project.material(material), shape, position: [0, 0, 0] };
-    return this.add({ ...options, points: [point] });
+    const { attributes, addTags, ...body } = options;
+    const point = this.project.createPoint(material, shape, [0, 0, 0], { attributes, addTags });
+    return this.add({ ...body, points: [point] });
   }
 
   box(material: string, options: ShapeOptions & { halfExtents: Vec3 }) {
     const { halfExtents: [hx, hy, hz], ...body } = options;
+    if (![hx, hy, hz].every(x => Number.isFinite(x) && x > 0)) throw new RangeError('无效半边长');
     return this.shape(material, { kind: 'box', hx, hy, hz }, body);
   }
 
   sphere(material: string, options: ShapeOptions & { radius: number }) {
     const { radius, ...body } = options;
+    if (!Number.isFinite(radius) || radius <= 0) throw new RangeError('无效半径');
     return this.shape(material, { kind: 'sphere', radius }, body);
   }
 

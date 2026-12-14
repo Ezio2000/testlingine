@@ -8,6 +8,7 @@
 
 import * as RAPIER from '@dimforge/rapier3d-deterministic';
 import * as bg from '@dimforge/rapier3d-deterministic/rapier_wasm3d_bg.js';
+import type { ShapeDesc } from './sceneTypes';
 import { GRAVITY_Y, PHYSICS_DT } from './constants';
 import { hashFloat32, hashInt } from './hash';
 
@@ -34,10 +35,6 @@ export async function initPhysics(instantiate: WasmInstantiate): Promise<void> {
 export function physicsVersion(): string {
   return RAPIER.version();
 }
-
-export type ShapeGeometry =
-  | { readonly kind: 'box'; readonly hx: number; readonly hy: number; readonly hz: number }
-  | { readonly kind: 'sphere'; readonly radius: number };
 
 /** 射线查询结果，由调用方提供对象来接收，避免每次分配。 */
 export interface RayHit {
@@ -79,7 +76,7 @@ export interface Physics {
   addShape(
     body: number,
     shape: number,
-    geometry: ShapeGeometry,
+    geometry: ShapeDesc,
     position: readonly [number, number, number],
     rotation: readonly [number, number, number, number],
   ): void;
@@ -120,7 +117,7 @@ export interface Physics {
 interface ShapeRecord {
   collider: RAPIER.Collider;
   body: number;
-  geometry: ShapeGeometry;
+  geometry: ShapeDesc;
   position: readonly [number, number, number];
   rotation: readonly [number, number, number, number];
 }
