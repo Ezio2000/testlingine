@@ -40,33 +40,29 @@ type Travel = EntityDefinition & { speed: number; altitude?: number };
 type Step = Component<Pursuit, Travel, Mobile>;
 
 const motion: Step = {
-  mount({ driver: { view: v } }, _, foe) {
+  sync({ driver: { view: v } }, _, foe) {
     const pos = [0, 0, 0];
-    return { sync() {
-      foe.object = v.pointObject[foe.core]!;
-      v.pointPosition(foe.core, pos);
-      foe.x = pos[0]!; foe.y = pos[1]!; foe.z = pos[2]!;
-      v.objectVelocity(foe.object, pos);
-      foe.vx = pos[0]!; foe.vy = pos[1]!; foe.vz = pos[2]!;
-      const sp = Math.hypot(foe.vx, foe.vz);
-      if (sp > 0.25) {
-        const target = Math.atan2(foe.vx, foe.vz);
-        let d = target - foe.yaw;
-        d = Math.atan2(Math.sin(d), Math.cos(d));
-        foe.yaw += d * Math.min(1, sp * 0.08);
-      }
-    } };
+    foe.object = v.pointObject[foe.core]!;
+    v.pointPosition(foe.core, pos);
+    foe.x = pos[0]!; foe.y = pos[1]!; foe.z = pos[2]!;
+    v.objectVelocity(foe.object, pos);
+    foe.vx = pos[0]!; foe.vy = pos[1]!; foe.vz = pos[2]!;
+    const sp = Math.hypot(foe.vx, foe.vz);
+    if (sp > 0.25) {
+      const target = Math.atan2(foe.vx, foe.vz);
+      let d = target - foe.yaw;
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      foe.yaw += d * Math.min(1, sp * 0.08);
+    }
   },
 };
 
 const recover: Step = {
   requires: ['motion'],
-  mount(world, _, foe) {
-    return { update(tick) {
-      if (foe.speed <= 0.02) { foe.bestTick = tick; return; }
-      if (tick - foe.bestTick > 10 * PHYSICS_HZ && Math.abs(foe.vy) < 0.5 &&
-          tick - (foe.kickTick ?? -999) > 2 * PHYSICS_HZ) relocate(world, foe, tick);
-    } };
+  update(world, _, foe, tick) {
+    if (foe.speed <= 0.02) { foe.bestTick = tick; return; }
+    if (tick - foe.bestTick > 10 * PHYSICS_HZ && Math.abs(foe.vy) < 0.5 &&
+        tick - (foe.kickTick ?? -999) > 2 * PHYSICS_HZ) relocate(world, foe, tick);
   },
 };
 
@@ -97,17 +93,15 @@ function move(gait: Gait): Step {
         if (plan.initialValue(attr) == null) throw new Error('缺少属性 ' + attr);
       }
     },
-    mount(world, { data }, foe) {
+    update(world, { plan: { data } }, foe, tick) {
       const { driver } = world;
-      return { update(tick) {
-        if (foe.speed <= 0.02 || foe.kickTick === tick) return;
-        const period = intervalTicks(driver.attribute(foe.core, 'MoveInterval')!);
-        if (gait === 'fly') {
-          if (isDue(tick, period, foe.phase) && foe.wings.every(w => driver.view.pointAlive[w] === 1)) {
-            fly(world, foe, data, tick, period / PHYSICS_HZ);
-          }
-        } else if (tick - foe.lastHop >= period) ground(world, foe, data, gait, tick);
-      } };
+      if (foe.speed <= 0.02 || foe.kickTick === tick) return;
+      const period = intervalTicks(driver.attribute(foe.core, 'MoveInterval')!);
+      if (gait === 'fly') {
+        if (isDue(tick, period, foe.phase) && foe.wings.every(w => driver.view.pointAlive[w] === 1)) {
+          fly(world, foe, data, tick, period / PHYSICS_HZ);
+        }
+      } else if (tick - foe.lastHop >= period) ground(world, foe, data, gait, tick);
     },
   };
 }

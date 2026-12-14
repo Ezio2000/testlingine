@@ -22,33 +22,41 @@ export interface EntityPlan<D extends EntityDefinition> {
   instantiate(options?: PrefabOptions): ReturnType<Project['instantiate']>;
 }
 
-export interface Entity<D extends EntityDefinition> extends EntityPlan<D> {
+/** 每种数据只声明一次。行按局、按锚点隔离，同一实体的多个行为可声明同一列。 */
+export class ComponentData<T> {
+  constructor(readonly create: (entity: Entity<EntityDefinition>, spawn: SimEvent) => T) {}
+}
+
+export interface Entity<D extends EntityDefinition> {
   readonly game: Game;
-  readonly instance: PrefabInstance;
+  readonly plan: EntityPlan<D>;
   readonly point: number;
-  readonly spawn: SimEvent;
+  readonly instance: PrefabInstance;
+  get<T>(key: ComponentData<T>): T;
 }
 
-/** 每个实例独占一组回调。update 只在实战调用，sync 可从物理结果恢复派生状态。 */
-export interface Behavior {
-  update?(tick: number): void;
-  sync?(tick: number, rule: boolean): void;
-  replay?(tick: number): void;
-  split?(event: SimEvent): void;
-  removed?(event: SimEvent): void;
-  dispose?(): void;
-}
+type Step<C, D extends EntityDefinition, S> = (context: C, entity: Entity<D>, state: S, tick: number) => void;
 
-export interface Component<C, D extends EntityDefinition, S> {
-  /** 按声明顺序执行，依赖须在本组件之前出现。 */
+interface Lifecycle<C, D extends EntityDefinition, S> {
   requires?: readonly string[];
+  columns?: readonly ComponentData<unknown>[];
   validate?(plan: EntityPlan<D>): void;
-  mount(context: C, entity: Entity<D>, state: S): Behavior;
+  init?(context: C, entity: Entity<D>, state: S, spawn: SimEvent): void;
+  sync?(context: C, entity: Entity<D>, state: S, tick: number, rule: boolean): void;
+  replay?: Step<C, D, S>;
+  split?(context: C, entity: Entity<D>, state: S, event: SimEvent): void;
+  removed?(context: C, entity: Entity<D>, state: S, event: SimEvent): void;
+  dispose?(context: C, entity: Entity<D>, state: S): void;
 }
 
-export interface Controller<C, D extends EntityDefinition, S> extends Omit<Component<C, D, S>, 'mount'> {
-  /** 控制器接管常规更新，可在选定的阶段调用 run 执行组合行为。 */
-  mount(context: C, entity: Entity<D>, state: S, run: () => void): Behavior;
+/** 函数属于定义。实例只持有数据，长期状态应声明在 columns 中。 */
+export interface Component<C, D extends EntityDefinition, S> extends Lifecycle<C, D, S> {
+  update?: Step<C, D, S>;
+}
+
+export interface Controller<C, D extends EntityDefinition, S> extends Lifecycle<C, D, S> {
+  /** 返回 true 时继续执行本步的组件组合。其余阶段始终按声明顺序分发。 */
+  update(context: C, entity: Entity<D>, state: S, tick: number): boolean | void;
 }
 
 export interface Registry<C, D extends EntityDefinition, S> {
@@ -60,28 +68,35 @@ export interface Registry<C, D extends EntityDefinition, S> {
 export interface EntityBinding<C, D extends EntityDefinition, S> {
   /** 默认读取命令的 label。返回 undefined 忽略其他系统的物体。 */
   identify?(event: SimEvent): string | undefined;
-  create(context: C, entity: Entity<D>): S;
+  create(context: C, entity: Entity<D>, spawn: SimEvent): S;
   active?(context: C): boolean;
 }
 
+type Part = { id: string; index: number };
 export interface EntityInstances<S> extends ReadonlyMap<number, S> {
-  /** 用原始部位序号关联资源，刚体拆分不影响名称和序号。 */
-  part(point: number): { id: string; index: number } | undefined;
+  part(point: number): Part | undefined;
 }
 
-function release(hooks: Behavior[]): void {
-  const failures: unknown[] = [];
-  for (const hook of hooks.reverse()) {
-    try { hook.dispose?.(); } catch (error) { failures.push(error); }
-  }
-  if (failures.length) throw new AggregateError(failures, '释放实体行为失败');
+// 调度表在定义载入时生成。热路径只遍历当前阶段实际需要执行的函数。
+function compile<C, D extends EntityDefinition, S>(plan: EntityPlan<D>,
+  components: Component<C, D, S>[], controller?: Controller<C, D, S>) {
+  const systems = controller ? [...components, controller] : components;
+  const columns = [...new Set(systems.flatMap(s => s.columns ?? []))];
+  return {
+    plan, columns, systems, controller,
+    update: components.flatMap(c => c.update ?? []),
+    sync: systems.flatMap(c => c.sync ?? []),
+    replay: systems.flatMap(c => c.replay ?? []),
+    split: systems.flatMap(c => c.split ?? []),
+    removed: systems.flatMap(c => c.removed ?? []),
+  };
 }
+type Program<C, D extends EntityDefinition, S> = ReturnType<typeof compile<C, D, S>>;
+const attach = Symbol('attach');
 
 /** 载入时解析全部名称并校验，每局只为收到的生成回执分配实例。 */
 export class EntityCatalog<C, D extends EntityDefinition, S> {
-  private readonly plans = new Map<string, {
-    plan: EntityPlan<D>; components: Component<C, D, S>[]; controller?: Controller<C, D, S>;
-  }>();
+  private readonly plans = new Map<string, Program<C, D, S>>();
 
   constructor(private readonly project: Project, definitions: Readonly<Record<string, D>>,
     registry: Registry<C, D, S>, extra?: Partial<Registry<C, D, S>>) {
@@ -125,7 +140,7 @@ export class EntityCatalog<C, D extends EntityDefinition, S> {
           return item;
         });
         const controller = data.controller === undefined ? undefined : resolve(data.controller, controllers);
-        this.plans.set(id, { plan, components, controller });
+        this.plans.set(id, compile(plan, components, controller));
       } catch (cause) {
         throw new Error(`实体 ${id} / ${stage}：${String(cause)}`, { cause });
       }
@@ -141,85 +156,156 @@ export class EntityCatalog<C, D extends EntityDefinition, S> {
   /** 以锚点为键。拆分时各部位按实时归属查询，锚点死亡或销毁游戏时自动释放。 */
   attach(game: Game, context: C, binding: EntityBinding<C, D, S>): EntityInstances<S> {
     if (game.defs !== this.project) throw new Error('实体目录与游戏使用了不同项目');
+    return game.entities[attach](context, binding, this.plans);
+  }
+}
+
+class Row<C, D extends EntityDefinition, S> implements Entity<D> {
+  readonly instance: PrefabInstance;
+  readonly point: number;
+  readonly plan: EntityPlan<D>;
+
+  constructor(readonly game: Game, readonly owner: object, readonly program: Program<C, D, S>, event: SimEvent) {
+    this.plan = program.plan;
+    this.instance = game.instance(event, this.plan.data.prefab);
+    this.point = this.instance.part(this.plan.data.anchor);
+  }
+
+  get<T>(key: ComponentData<T>): T {
+    const column = this.game.entities.column(key);
+    if (!column.has(this.point)) throw new Error('实体未分配该组件数据 ' + this.plan.id);
+    return column.get(this.point)!;
+  }
+}
+
+/** 每局独占部位归属和类型列。各目录的状态表同时就是稳定的调度序列。 */
+export class EntityWorld {
+  private readonly parts = new Map<number, Entity<EntityDefinition> & { owner: object }>();
+  private readonly columns = new Map<ComponentData<unknown>, Map<number, unknown>>();
+
+  constructor(private readonly game: Game) {}
+
+  column<T>(key: ComponentData<T>): ReadonlyMap<number, T> { return this.storage(key); }
+
+  private storage<T>(key: ComponentData<T>): Map<number, T> {
+    let values = this.columns.get(key);
+    if (!values) this.columns.set(key, values = new Map());
+    return values as Map<number, T>;
+  }
+
+  part(point: number): Part | undefined {
+    const row = this.parts.get(point);
+    return row && { id: row.plan.id, index: row.instance.points.indexOf(point) };
+  }
+
+  [attach]<C, D extends EntityDefinition, S>(context: C, binding: EntityBinding<C, D, S>,
+    plans: ReadonlyMap<string, Program<C, D, S>>): EntityInstances<S> {
+    const world = this, { game, parts, columns } = world;
     const states = new Map<number, S>();
-    type Entry = { id: string; point: number; points: readonly number[]; hooks: Behavior[]; run(): void };
-    const byPart = new Map<number, Entry>(), live = new Set<Entry>();
-    const spawn = (event: SimEvent) => {
+    type Entry = Row<C, D, S>;
+    // owner 是目录本次挂载的唯一标识。多个目录消费同一事件流，只有归属方派发。
+    function find(point: number): Entry | undefined {
+      const row = parts.get(point);
+      return row?.owner === states ? row as Entry : undefined;
+    }
+    function detach(row: Entry) {
+      states.delete(row.point);
+      for (const p of row.instance.points) if (parts.get(p) === row) parts.delete(p);
+    }
+    function release(row: Entry, state: S, count: number, errors: unknown[]) {
+      const { point, program } = row;
+      for (let i = count - 1; i >= 0; i--) {
+        try { program.systems[i]!.dispose?.(context, row, state); } catch (error) { errors.push(error); }
+      }
+      for (const key of program.columns) columns.get(key)?.delete(point);
+    }
+    function spawn(event: SimEvent) {
       const id = binding.identify ? binding.identify(event) : event.label;
       if (id === undefined) return;
-      const config = this.plans.get(id);
-      if (!config) throw new Error('生成回执引用未知实体 ' + id);
-      const { plan } = config;
-      let stage = 'prefab';
-      const hooks: Behavior[] = [];
-      const run = () => {
-        for (let i = 0; i < config.components.length; i++) hooks[i]!.update?.(game.view.tick);
-      };
+      const program = plans.get(id);
+      if (!program) throw new Error('生成回执引用未知实体 ' + id);
+      const row = new Row(game, states, program, event);
+      const { point, instance } = row;
+      for (const p of instance.points) if (parts.has(p)) throw new Error('部位重复绑定 ' + p);
+      let stage = 'columns', count = 0, state!: S;
       try {
-        const instance = game.instance(event, plan.data.prefab);
-        const point = instance.part(plan.data.anchor);
-        const entity = { ...plan, game, instance, point, spawn: event };
-        const state = binding.create(context, entity);
-        for (const [index, component] of config.components.entries()) {
-          stage = plan.data.components![index]!;
-          hooks.push(component.mount(context, entity, state));
+        for (const key of program.columns) {
+          world.storage(key).set(point, key.create(row, event));
         }
-        stage = plan.data.controller ?? 'controller';
-        const controller = config.controller?.mount(context, entity, state, run);
-        if (controller) hooks.push(controller);
-        const entry = { id, point, points: event.points!, hooks, run: controller ? () => controller.update?.(game.view.tick) : run };
-        live.add(entry);
+        stage = 'create';
+        state = binding.create(context, row, event);
+        for (const system of program.systems) {
+          stage = program.plan.data.components?.[count] ?? program.plan.data.controller!;
+          system.init?.(context, row, state, event);
+          count++;
+        }
         states.set(point, state);
-        for (const p of entry.points) byPart.set(p, entry);
+        for (const p of instance.points) parts.set(p, row);
       } catch (cause) {
-        try { release(hooks); } catch (error) { cause = new AggregateError([cause, error], '回滚失败'); }
-        throw new Error(`装配实体 ${id} / ${stage} 失败：${String(cause)}`, { cause });
+        const errors = [cause];
+        release(row, state, count, errors);
+        throw new Error(`装配实体 ${id} / ${stage} 失败：${String(cause)}`, {
+          cause: errors.length > 1 ? new AggregateError(errors) : cause,
+        });
       }
-    };
+    }
     game.use({
-      before() {
-        if (!binding.active || binding.active(context)) for (const entry of live) entry.run();
+      before(tick) {
+        if (binding.active && !binding.active(context)) return;
+        for (const [point, state] of states) {
+          const row = find(point)!;
+          const { controller, update } = row.program;
+          if (controller && !controller.update(context, row, state, tick)) continue;
+          for (const run of update) run(context, row, state, tick);
+        }
       },
       event(e) {
         if (e.kind === OBJECT_SPAWNED) return spawn(e);
         if (e.kind !== POINT_REMOVED && e.kind !== OBJECT_SPLIT) return;
-        const entry = byPart.get(e.point);
-        if (!entry) return;
+        const row = find(e.point);
+        if (!row) return;
+        const { point, program } = row, state = states.get(point)!;
         if (e.kind === OBJECT_SPLIT) {
-          for (const hook of entry.hooks) hook.split?.(e);
+          for (const split of program.split) split(context, row, state, e);
           return;
         }
-        byPart.delete(e.point);
-        const ended = e.point === entry.point;
-        if (ended) {
-          live.delete(entry);
-          states.delete(e.point);
-          for (const p of entry.points) byPart.delete(p);
+        parts.delete(e.point);
+        if (e.point !== point) {
+          for (const removed of program.removed) removed(context, row, state, e);
+          return;
         }
-        try { for (const hook of entry.hooks) hook.removed?.(e); }
-        finally { if (ended) release(entry.hooks); }
+        const errors: unknown[] = [];
+        detach(row);
+        for (const removed of program.removed) {
+          try { removed(context, row, state, e); } catch (error) { errors.push(error); }
+        }
+        release(row, state, program.systems.length, errors);
+        if (errors.length) throw new AggregateError(errors, '移除实体失败');
       },
       after(tick, rule) {
-        for (const entry of live) for (const hook of entry.hooks) hook.sync?.(tick, rule);
+        for (const [point, state] of states) {
+          const row = find(point)!;
+          for (const sync of row.program.sync) sync(context, row, state, tick, rule);
+        }
       },
       replay(tick) {
-        if (!binding.active || binding.active(context)) {
-          for (const entry of live) for (const hook of entry.hooks) hook.replay?.(tick);
+        if (binding.active && !binding.active(context)) return;
+        for (const [point, state] of states) {
+          const row = find(point)!;
+          for (const replay of row.program.replay) replay(context, row, state, tick);
         }
       },
       dispose() {
-        const hooks = Array.from(live).flatMap(entry => entry.hooks);
-        live.clear();
-        states.clear();
-        byPart.clear();
-        release(hooks);
+        const errors: unknown[] = [];
+        for (const point of [...states.keys()].reverse()) {
+          const row = find(point)!;
+          const state = states.get(point)!;
+          detach(row);
+          release(row, state, row.program.systems.length, errors);
+        }
+        if (errors.length) throw new AggregateError(errors, '释放实体行为失败');
       },
     });
-    return Object.assign(states, {
-      part(point: number) {
-        const entry = byPart.get(point);
-        return entry && { id: entry.id, index: entry.points.indexOf(point) };
-      },
-    });
+    return Object.assign(states, { part: (point: number) => find(point) && this.part(point) });
   }
 }

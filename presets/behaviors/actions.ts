@@ -20,7 +20,7 @@ export interface Actuator {
   center?: { x: number; z: number } | null;
 }
 
-export function actuator<D extends ActionSpec>({ game, data, point, instance }: Entity<D>, yaw: number, phase: number): Actuator {
+export function actuator<D extends ActionSpec>({ game, plan: { data }, point, instance }: Entity<D>, yaw: number, phase: number): Actuator {
   const head = data.head ? instance.part(data.head) : point;
   const cooldown = intervalTicks(game.attribute(point, 'Cooldown') ?? 0);
   return { point, head, yaw, aim: yaw, phase: phase % cooldown, ready: 0, cooldown, spent: false };
@@ -31,7 +31,7 @@ export class Action<D extends ActionSpec, S extends Actuator> {
   private readonly pos = [0, 0, 0];
   constructor(readonly entity: Entity<D>, readonly state: S) {}
   get game() { return this.entity.game; }
-  get data() { return this.entity.data; }
+  get data() { return this.entity.plan.data; }
   get range() { return this.game.attribute(this.state.point, 'TriggerRadius')!; }
   commit(): void { this.state.ready = this.game.view.tick + this.state.cooldown; }
 
@@ -57,6 +57,13 @@ type Task<C, D extends ActionSpec, S extends Actuator> = (world: C, action: Acti
 export function action<C, D extends ActionSpec, S extends Actuator>(perform: Task<C, D, S>,
   requires: readonly string[] = [], attributes: readonly string[] = [],
   validate?: Component<C, D, S>['validate']): Component<C, D, S> {
+  function update(world: C, entity: Entity<D>, state: S, tick: number) {
+    const { cadence } = entity.plan.data;
+    if (state.spent || tick < state.ready) return;
+    if (cadence === 'rule' && tick % PHYSICS_STEPS_PER_RULE_STEP) return;
+    if (cadence === 'pulse' && !isDue(tick, state.cooldown, state.phase)) return;
+    perform(world, new Action(entity, state), tick);
+  }
   return {
     requires,
     validate(plan) {
@@ -67,16 +74,7 @@ export function action<C, D extends ActionSpec, S extends Actuator>(perform: Tas
       }
       validate?.(plan);
     },
-    mount(world, entity, state) {
-      const ctx = new Action(entity, state), cadence = entity.data.cadence;
-      function update(tick: number) {
-        if (state.spent || tick < state.ready) return;
-        if (cadence === 'rule' && tick % PHYSICS_STEPS_PER_RULE_STEP) return;
-        if (cadence === 'pulse' && !isDue(tick, state.cooldown, state.phase)) return;
-        perform(world, ctx, tick);
-      }
-      return { update, replay: update };
-    },
+    update, replay: update,
   };
 }
 

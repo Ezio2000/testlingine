@@ -35,7 +35,7 @@ export function bindEnemies(s: Session): EntityBinding<Session, KindInfo, Foe> {
         return p !== undefined && s.view.pointMaterial[p] === root.material;
       });
     },
-    create(_, { id, point: core, data: info, instance, spawn: { object } }) {
+    create(_, { point: core, plan: { id, data: info }, instance }, { object }) {
       const kind = id as EnemyKind, hp = s.driver.attribute(core, 'Health') ?? 1;
       const o = object * s.view.transformStride, t = s.view.transforms;
       const foe = {

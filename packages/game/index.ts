@@ -7,6 +7,7 @@ import {
 } from '@ningine/core';
 import { Project, type PrefabOptions } from './project';
 import { GameQuery } from './query';
+import { EntityWorld } from './entities';
 import { GameClock } from './clock';
 import { PrefabInstance } from './instance';
 import { PointChanges, type PointFilter } from './changes';
@@ -51,11 +52,15 @@ export interface GameSystem {
 }
 
 export class Game {
-  private readonly systems: GameSystem[] = [];
+  private readonly systems = new Set<GameSystem>();
+  private readonly phases: Record<keyof GameSystem, GameSystem[]> = {
+    before: [], event: [], after: [], replay: [], dispose: [],
+  };
   private closed = false;
   readonly defs: Project;
   readonly view: SimView;
   readonly query = new GameQuery(this);
+  readonly entities = new EntityWorld(this);
   private readonly sim: Sim;
   private readonly recording?: CommandLog;
   private readonly live = new Set<number>();
@@ -120,18 +125,22 @@ export class Game {
   get replaying() { return !!this.recording; }
 
   use(system: GameSystem): void {
-    if (this.closed || this.systems.includes(system)) throw new Error('系统已注册或游戏已销毁');
-    this.systems.push(system);
+    if (this.closed || this.systems.has(system)) throw new Error('系统已注册或游戏已销毁');
+    this.systems.add(system);
+    for (const phase of Object.keys(this.phases) as (keyof GameSystem)[]) {
+      if (system[phase]) this.phases[phase].push(system);
+    }
   }
 
   destroy(): void {
     if (this.closed) return;
     this.closed = true;
     const errors: unknown[] = [];
-    for (const system of this.systems.reverse()) {
-      try { system.dispose?.(); } catch (error) { errors.push(error); }
+    for (const system of this.phases.dispose.reverse()) {
+      try { system.dispose!(); } catch (error) { errors.push(error); }
     }
-    this.systems.length = 0;
+    this.systems.clear();
+    for (const list of Object.values(this.phases)) list.length = 0;
     for (const watch of this.watches) watch.dispose();
     this.previous = undefined;
     destroySim(this.sim);
@@ -218,14 +227,14 @@ export class Game {
   step(): boolean {
     clearEvents(this.sim);
     if (this.recording) enqueueReplayStep(this.sim, this.recording, this.log.commands.length);
-    else for (const system of this.systems) system.before?.(this.view.tick);
+    else for (const system of this.phases.before) system.before!(this.view.tick);
     this.snapshot();
     const start = this.log.commands.length;
     stepSim(this.sim);
     const rule = isRuleStepDue(this.sim);
     this.collect(start, rule);
-    for (const system of this.systems) system.after?.(this.view.tick, rule);
-    if (this.recording) for (const system of this.systems) system.replay?.(this.view.tick);
+    for (const system of this.phases.after) system.after!(this.view.tick, rule);
+    if (this.recording) for (const system of this.phases.replay) system.replay!(this.view.tick);
     return rule;
   }
 
@@ -254,7 +263,7 @@ export class Game {
         this.dynamic.delete(e.object);
       }
     }
-    for (const e of this.view.events) for (const system of this.systems) system.event?.(e);
+    for (const e of this.view.events) for (const system of this.phases.event) system.event!(e);
   }
 }
 

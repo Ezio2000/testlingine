@@ -129,10 +129,10 @@ export function mountDevices(s: Session) {
   const live = s.defs.tools.attach(s.driver, s, {
     active: world => world.active,
     identify: e => e.requestId === undefined ? undefined : s.placements[e.requestId]?.tool,
-    create(_, e) {
-      const i = e.spawn.requestId!, p = s.placements[i]!;
-      if (e.data.spring) s.springs.add(e.instance.part(e.data.spring));
-      if (s.planning) s.bindPlacement(i, e.spawn.object);
+    create(_, e, spawn) {
+      const i = spawn.requestId!, p = s.placements[i]!;
+      if (e.plan.data.spring) s.springs.add(e.instance.part(e.plan.data.spring));
+      if (s.planning) s.bindPlacement(i, spawn.object);
       const state = { tool: p.tool, ...actuator(e, p.yaw, i * 47) };
       if (!s.planning) result.push(state);
       return state;

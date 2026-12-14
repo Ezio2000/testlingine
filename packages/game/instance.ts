@@ -3,7 +3,7 @@ import type { Project } from './project';
 
 /** 名称绑定生成时的点快照。拆分后，仍从视图读取每个部位的当前物体。 */
 export class PrefabInstance {
-  private readonly points: readonly number[];
+  readonly points: readonly number[];
 
   constructor(private readonly defs: Project, private readonly view: SimView,
     readonly name: string, source: SimEvent | readonly number[]) {
