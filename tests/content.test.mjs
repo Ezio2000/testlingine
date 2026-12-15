@@ -28,17 +28,17 @@ function until(sim, tick) {
 
 test('演示只含数据，文件顺序不影响编译结果', () => {
   for (const file of readdirSync('demos/elements', { recursive: true, withFileTypes: true })) {
-    if (!file.isDirectory()) assert.ok(file.name === 'package.json' || file.name.endsWith('.jsonc'));
+    if (!file.isDirectory()) assert.ok(file.name === 'package.json' || file.name.endsWith('.ning'));
   }
   assert.deepEqual(compileProject(Object.fromEntries(Object.entries(files).reverse())), project);
 });
 
 test('实体按文件发现，继承字段可追踪，外观与模拟独立', () => {
-  const source = entity => JSON.stringify({ entity });
+  const source = entity => `entity ${JSON.stringify(entity)}`;
   const base = { kind: 'light', abstract: true, body: { prefab: 'Torch', anchor: 'base' },
     behavior: { components: ['flicker'], controller: 'night' }, appearance: { tint: 'red', size: 2 } };
   const lamp = { extends: 'base', behavior: { components: [], controller: null }, body: { overrides: { 'head.Temperature': 400 } } };
-  const compile = (entry, extra) => compileContent({ ...files, 'base.jsonc': source(base), 'lights/lamp.jsonc': source(entry), ...extra });
+  const compile = (entry, extra) => compileContent({ ...files, 'base.ning': source(base), 'lights/lamp.ning': source(entry), ...extra });
   const result = compile(lamp);
   assert.deepEqual(result.entities.map(e => e.id), ['lamp']);
   const [entity] = result.entities;
@@ -46,83 +46,82 @@ test('实体按文件发现，继承字段可追踪，外观与模拟独立', ()
   assert.deepEqual(entity.logic.components, []);
   assert.ok(!('controller' in entity.logic) && !('appearance' in entity.logic));
   const { origins, prefab } = result.inspect('lamp');
-  assert.match(origins['body.anchor'], /^base.jsonc:1:/);
-  assert.match(prefab.points.head.values.Temperature.from, /lamp.jsonc:1:/);
+  assert.match(origins['body.anchor'], /^base.ning:1:/);
+  assert.match(prefab.points.head.values.Temperature.from, /lamp.ning:1:/);
   assert.equal(prefab.points.head.values.Temperature.value, 400);
   const variant = compile({ ...lamp, appearance: { tint: 'blue' } });
   assert.deepEqual({ ...variant.entities[0].appearance }, { tint: 'blue', size: 2 });
   assert.deepEqual(variant.project, project);
-  assert.throws(() => compile({ extends: 'missing' }), /lamp.jsonc.*missing/);
-  assert.throws(() => compile(lamp, { 'base.jsonc': source({ extends: 'lamp' }) }), /循环引用/);
-  assert.throws(() => compile(lamp, { 'other/lamp.jsonc': source(lamp) }), /重复实体/);
+  assert.throws(() => compile({ extends: 'missing' }), /lamp.ning.*missing/);
+  assert.throws(() => compile(lamp, { 'base.ning': source({ extends: 'lamp' }) }), /循环引用/);
+  assert.throws(() => compile(lamp, { 'other/lamp.ning': source(lamp) }), /重复实体/);
   assert.throws(() => compile({ ...lamp, body: { anchor: 'absent' } }), /lamp.*absent/);
   assert.throws(() => compile({ ...lamp, body: { overrides: { 'head.Unknown': 1 } } }), /lamp.*Unknown/);
 });
 
 test('错误定位到文件和定义，拒绝歧义、无效引用、越界和非法连接', () => {
+  const check = source => compileProject({ ...files, 'z.ning': source });
   for (const fragment of [
-    '{"tags":[],"tags":[]}',
-    '{"materials":{"Wood":{}}}',
-    '{"materials":{"New":{"traits":{"Missing":{}}}}}',
-    '{"attributes":{"X":{"default":-1,"min":0}}}',
-    '{"modifiers":{"X":{"trigger":"OnTick","target":"Self","effects":[{"type":"Script"}]}}}',
-    '{"traits":{"X":{"traits":{"X":{}}}}}',
-    '{"prefabs":{"X":{"points":{"p":{"material":"Wood","position":[0,0,0],"shape":{"kind":"sphere","radius":1}}},"connections":[["p","p"]]}}}',
-  ]) assert.throws(() => compileProject({ ...files, 'z.jsonc': fragment }), /z.jsonc:1:\d+/);
+    'tags [] tags []',
+    'material Wood {}',
+    'material New {traits: {Missing: {}}}',
+    'attr X {default: -1, min: 0}',
+    'rule X { Script }',
+    'trait X {traits: {X: {}}}',
+    'prefab X { point p Wood sphere(1) at [0,0,0] connect p -> p }',
+  ]) assert.throws(() => check(fragment), /z\.ning:1:\d+/);
+  assert.throws(() => check('rule X {\n  when #Missing\n  remove\n}'), /z\.ning:2:8 .*Missing/);
+  assert.throws(() => check('rule X {\n  Fuel += self.Missing\n}'), /z\.ning:2:11 .*Missing/);
+  assert.throws(() => check('attr X {\n  min: 0, min: 2\n}'), /z\.ning:2:11 .*重复字段 min/);
 });
 
 test('预制体可以跨文件继承部位和连接，按最终名称解析前向引用', () => {
-  const point = { material: 'Wood', position: [0, 2, 0], shape: { kind: 'sphere', radius: 0.12 } };
-  const compile = prefabs => compileProject({ ...files, 'variant.jsonc': JSON.stringify({ prefabs }) });
-  const cap = { extends: 'Torch', points: { head: point } };
-  const lit = { extends: 'TorchCap', points: { decoration: point }, connections: [['decoration', 'head']] };
-  const { Torch, Decorated } = compile({ Decorated: lit, TorchCap: cap }).prefabs;
+  const point = 'Wood sphere(0.12) at [0, 2, 0]';
+  const compile = source => compileProject({ ...files, 'variant.ning': source });
+  const cap = `prefab TorchCap extends Torch { point head ${point} }`;
+  const lit = `prefab Decorated extends TorchCap { point decoration ${point} connect decoration -> head }`;
+  const { Torch, Decorated } = compile(lit + '\n' + cap).prefabs;
   assert.equal(Decorated.fixed, true);
   assert.equal(Decorated.points.length, Torch.points.length + 1);
-  assert.notEqual(Torch.points[Torch.parts.head].shape.radius, point.shape.radius);
-  assert.equal(Decorated.points[Decorated.parts.head].shape.radius, point.shape.radius);
+  assert.notEqual(Torch.points[Torch.parts.head].shape.radius, 0.12);
+  assert.equal(Decorated.points[Decorated.parts.head].shape.radius, 0.12);
   assert.deepEqual(Decorated.connections, [['head', 'handle'], ['handle', 'base'], ['decoration', 'head']]
     .map(edge => edge.map(name => Decorated.parts[name])));
-  assert.throws(() => compile({ Unknown: lit }), /variant.jsonc.*extends.*TorchCap/);
-  assert.throws(() => compile({ A: { ...cap, extends: 'B' }, B: { ...cap, extends: 'A' } }), /循环引用/);
+  assert.throws(() => compile(lit), /variant.ning.*extends.*TorchCap/);
+  assert.throws(() => compile(`prefab A extends B { point p ${point} } prefab B extends A { point p ${point} }`), /循环引用/);
 });
 
 // 与演示无关的信号传递。全部行为由数据描述，验证同一步条件与右值均读取旧状态。
-function circuit() {
-  const point = { material: 'Metal', shape: { kind: 'sphere', radius: 0.1 }, position: [0, 0, 0] };
-  return {
-    tags: [...Array.from({ length: 32 }, (_, i) => 'Flag' + i), 'Powered'],
-    attributes: { Power: { default: 0, max: 10 } },
-    modifiers: {
-      Send: {
-        trigger: 'OnTick', target: 'Connected',
-        requirements: [{ all: [{ tag: 'Powered', exists: true }] }],
-        targetRequirements: [{ any: [{ attribute: 'Power', op: '<', value: 'self.Power' }] }],
-        effects: [
-          { type: 'SetAttribute', attribute: 'Power', value: 'self.Power' },
-          { type: 'AddAttribute', attribute: 'Power', value: 'target.Power' },
-          { type: 'AddTag', tag: 'Powered' },
-        ],
-      },
-      Reset: {
-        trigger: 'OnTick', target: 'Self', requirements: [{ tag: 'Powered', exists: true }],
-        effects: [{ type: 'RemoveTag', tag: 'Powered' }],
-      },
-    },
-    traits: { Signal: { attributes: { Power: 1 } } },
-    materials: { Metal: { traits: { Signal: { Power: 2 } } } },
-    prefabs: { Circuit: { fixed: true, points: {
-      a: { ...point, tags: ['Powered'], attributes: { Power: 4 } },
-      b: { ...point, position: [1, 0, 0] },
-      c: { ...point, position: [2, 0, 0] },
-    }, connections: [['a', 'b'], ['b', 'c']] } },
-    scenes: { Test: { bounds: { min: [-2,-2,-2], max: [3,3,3] }, objects: [
-      { prefab: 'Circuit', position: [0,0,0], overrides: { 'a.Power': 6 } },
-    ] } },
-  };
-}
+const compile = source => compileProject({ 'example.ning': source });
+const send = (name, effects, target = 'Connected') => `
+  rule ${name} -> ${target} {
+    when all(#Powered, has Power)
+    where any(Power < min(self.Power, 10), all(!#Powered, !has Power))
+    ${effects}
+  }
+`;
+const transmit = 'Power = self.Power; Power += target.Power';
+const reset = 'rule Reset { when #Powered; drop #Powered }';
 
-const compile = input => compileProject({ 'example.jsonc': JSON.stringify(input) });
+function circuit(rules = send('Send', transmit + '; add #Powered') + reset) {
+  return `
+    tags [${Array.from({ length: 32 }, (_, i) => 'Flag' + i)}, Powered]
+    attr Power {default: 0, max: 10}
+    ${rules}
+    trait Signal {attributes: {Power: 1}}
+    material Metal {traits: {Signal: {Power: 2}}}
+    prefab Circuit fixed {
+      point a Metal sphere(0.1) at [0,0,0] {tags: [Powered], attributes: {Power: 4}}
+      point b Metal sphere(0.1) at [1,0,0]
+      point c Metal sphere(0.1) at [2,0,0]
+      connect a -> b -> c
+    }
+    scene Test {
+      bounds [-2,-2,-2] [3,3,3]
+      place Circuit at [0,0,0] {overrides: {"a.Power": 6}}
+    }
+  `;
+}
 
 test('预制体保留名称索引，场景与运行时共享覆盖校验且实例互不影响', () => {
   const data = compile(circuit());
@@ -155,33 +154,31 @@ test('新属性、跨字标签、连接选择、延迟提交、冲突覆盖与�
       replay(copy, log, 12);
       assert.equal(hashState(copy), hashState(sim));
     });
-    const changed = circuit();
-    changed.modifiers.Send.effects.pop();
+    const changed = circuit(send('Send', transmit) + reset);
     run(compile(changed), 'Test', other => {
       assert.throws(() => replay(other, log, 12), /模拟定义/);
       assert.equal(other.tick, 0);
     });
-    const recolored = circuit();
-    recolored.presentation = { materials: { Metal: '#ff0000' } };
+    const recolored = circuit() + 'presentation {materials {Metal: "#ff0000"}}';
     run(compile(recolored), 'Test', copy => replay(copy, log, 12));
   });
 });
 
 test('特性默认值冲突必须由使用者消解', () => {
-  const input = circuit();
-  input.traits.Second = { attributes: { Power: 9 } };
-  input.materials.Metal.traits.Second = {};
-  assert.throws(() => compile(input), /冲突/);
-  input.materials.Metal.attributes = { Power: 3 };
-  assert.equal(compile(input).definitions.materials[0].values[0], 3);
+  const input = attributes => `
+    attr Power {}
+    trait Signal {attributes: {Power: 1}}
+    trait Second {attributes: {Power: 9}}
+    material Metal {traits: {Signal: {Power: 2}, Second: {}}, attributes: ${attributes}}
+    scene Empty { bounds [-1,-1,-1] [1,1,1] }
+  `;
+  assert.throws(() => compile(input('{}')), /冲突/);
+  assert.equal(compile(input('{Power: 3}')).definitions.materials[0].values[0], 3);
 });
 
 test('附近选择不截断，等待中的源点能影响后来生成的点', () => {
-  const input = circuit();
-  input.modifiers.Send.target = { type: 'Nearby', radius: 500 };
-  delete input.modifiers.Reset;
-  input.prefabs.Single = { fixed: true, points: { p: input.prefabs.Circuit.points.b } };
-  const data = compile(input);
+  const data = compile(circuit(send('Send', transmit + '; add #Powered', 'Nearby(500)')) +
+    'prefab Single fixed { point p Metal sphere(0.1) at [1,0,0] }');
   run(data, 'Test', (sim, view) => {
     until(sim, 18);
     for (let i = 0; i < 300; i++) {
@@ -212,52 +209,47 @@ test('确定性：火炬先后引燃、烧尽，桥的连通性独立决定是�
   }
 });
 
-// 单点预制体场景，所有属性、规律及覆盖都走 JSONC 编译入口。
-function example(attributes, modifiers, instances) {
-  const prefabs = {}, objects = [];
+// 单点预制体场景，所有属性、规律及覆盖都走 .ning 编译入口。
+function example(attributes, rules, instances) {
+  const prefabs = [], objects = [];
   for (const [i, { x = i, fixed = true, values = {}, tags = [], overrides = {} }] of instances.entries()) {
-    const prefab = 'P' + i;
-    prefabs[prefab] = { fixed, points: { p: {
-      position: [0,0,0], material: 'Blank', shape: { kind: 'sphere', radius: 0.05 }, attributes: values, tags,
-    } } };
-    objects.push({ prefab, position: [x,0,0], overrides });
+    prefabs.push(`prefab P${i} ${fixed ? 'fixed' : 'dynamic'} {
+      point p Blank sphere(0.05) at [0,0,0] ${JSON.stringify({ attributes: values, tags })}
+    }`);
+    objects.push(`place P${i} at [${x},0,0] ${JSON.stringify({ overrides })}`);
   }
-  return {
-    attributes, tags: ['Tower', 'Wet', 'Frozen'], materials: { Blank: {} }, modifiers, prefabs,
-    scenes: { Test: { bounds: { min: [-5,-5,-5], max: [5,5,5] }, objects } },
-  };
+  return `
+    ${attributes}
+    tags [Tower, Wet, Frozen]
+    material Blank {}
+    ${rules}
+    ${prefabs.join('\n')}
+    scene Test { bounds [-5,-5,-5] [5,5,5] ${objects.join('\n')} }
+  `;
 }
 
-const modify = (operation, value, stacking = 'Once') =>
-  ({ type: 'ModifyAttribute', attribute: 'Friction', operation, value, stacking });
-const self = (...effects) => ({ trigger: 'OnTick', target: 'Self', effects });
-const aura = (...effects) => ({
-  ...self(...effects), target: { type: 'Nearby', radius: 2 },
-  requirements: [{ tag: 'Tower', exists: true }],
-});
-const friction = { Friction: { default: 0.5 } };
+const friction = 'attr Friction {default: 0.5}';
 const tower = { tags: ['Tower'] };
-const set = value => ({ type: 'SetAttribute', attribute: 'Friction', value });
 
 test('公式语法、保留字和来源约束在编译时检查', () => {
-  const input = example(friction, {}, [{}]);
+  const input = example(friction, '', [{}]);
   for (const value of ['self.Missing', 'target.', 'min(1)', 'Math.sin(1)', 'sin(2', '2 3', '1e999', '2 ** 3']) {
-    assert.throws(() => compile({ ...input, modifiers: { Bad: self(set(value)) } }), /example\.jsonc:\d+:\d+ modifiers\.Bad\.effects\.0\.value 公式/);
+    assert.throws(() => compile(input + `rule Bad { Friction = ${value} }`), /example\.ning:\d+:\d+ modifiers\.Bad\.effects\.0\.value 公式/);
   }
   for (const name of ['self', 'target', 'min', 'clamp', 'cos', 'pow']) {
-    assert.throws(() => compile({ ...input, attributes: { [name]: {} } }), /保留字/);
-    assert.throws(() => compile({ ...input, tags: [name] }), /保留字/);
+    assert.throws(() => compile(input + `attr ${name} {}`), /保留字/);
+    assert.throws(() => compile(`tags [${name}]`), /保留字/);
   }
-  assert.throws(() => compile({ ...input, attributes: { 'X-Y': {} } }));
-  assert.throws(() => compile({ ...input, materials: { Blank: { modifiers: [] } } }));
-  assert.throws(() => compile({ ...input, modifiers: { Bad: aura(modify('Multiply', 'min(1,self.Friction)')) } }), /Once/);
+  assert.throws(() => compile(input + 'attr X-Y {}'));
+  assert.throws(() => compile(input + 'material Bad {modifiers: []}'));
+  assert.throws(() => compile(input + 'rule Bad -> Nearby(2) { modify Once Friction Multiply min(1,self.Friction) }'), /Once/);
 });
 
 test('确定性：结构化公式、双精度中间结果、单精度比较与全局规律', () => {
-  const value = 'clamp(1e1 / 2 / 5 + 2 * (3 - -1), 0, 8) + min(+1, max(2,3))' +
+  const value = 'clamp(1e1 / 2 / 5 + 2 * (3 - -1), 0, 8) + min(+1, max(2, /* 上限 */ 3))' +
     '+ sin(0) + cos(0) + tan(0) + atan2(0,1) + exp(0) + log(1) + pow(2,3) + (16777216+1-16777216)';
-  const rule = { ...self(set(value)), requirements: [{ attribute: 'Friction', op: '==', value: '0.1' }] };
-  const data = compile(example({ Friction: { default: 0.1 } }, { Global: rule }, [{}]));
+  const rule = `rule Global { when Friction == 0.1, Friction > self.Friction-1e+2; Friction = ${value} }`;
+  const data = compile(example('attr Friction {default: 0.1}', rule, [{}]));
   assert.equal(typeof data.definitions.modifiers[0].effects[0].value, 'object');
   run(JSON.parse(JSON.stringify(data)), 'Test', (sim, view) => {
     until(sim, 18);
@@ -283,14 +275,14 @@ function expectStopped(sim, advance, phase, tick, location) {
 }
 
 test('物理步和规律步保留首次错误，任一入口再推进都不会重试', () => {
-  const data = compile(example(friction, {}, [{}]));
+  const data = compile(example(friction, '', [{}]));
   run(data, 'Test', sim => {
     enqueueCommand(sim, { type: 'spawn', desc: data.prefabs.P0 });
     expectStopped(sim, () => stepPhysics(sim), 'physics', 0, 'commands.0 spawn');
     assert.equal(sim.commandLog.commands.length, 1);
   }, { onPointsBound(object) { if (object === 1) throw new Error('绑定失败'); } });
   for (const value of ['1/0', 'log(-1)', 'clamp(0,2,1)', 'pow(-1,0.5)', 'exp(1000)', '1e100', 'min(1,1e308*2)']) {
-    run(compile(example(friction, { Bad: self(set(value)) }, [{}])), 'Test', sim => {
+    run(compile(example(friction, `rule Bad { Friction = ${value} }`, [{}])), 'Test', sim => {
       expectStopped(sim, () => until(sim, 6), 'rules', 6, 'Bad.effects.0 来源 0 目标 0');
     });
   }
@@ -321,8 +313,8 @@ test('缺省燃点区别于零，有燃料的高温铁不着火，铁柄在火�
 
 test('确定性：多来源聚合、移除最后一个来源、休眠恢复、生成与回放', () => {
   for (const [mode, expected] of [['Once', 0.5], ['Min', 0.5], ['Max', 0.8], ['PerSource', 0.4]]) {
-    const effect = modify('Multiply', mode === 'Once' ? 0.5 : 'self.Power', mode);
-    const data = compile(example({ ...friction, Power: {} }, { Aura: aura(effect) }, [
+    const effect = `modify ${mode} Friction Multiply ${mode === 'Once' ? 0.5 : 'self.Power'}`;
+    const data = compile(example(friction + ' attr Power {}', `rule Aura -> Nearby(2) { when #Tower; ${effect} }`, [
       { values: { Friction: 0.8 }, overrides: { 'p.Friction': 1 } },
       { ...tower, values: { Power: 0.5 } }, { ...tower, values: { Power: 0.8 } },
     ]));
@@ -349,10 +341,14 @@ test('确定性：多来源聚合、移除最后一个来源、休眠恢复、�
 });
 
 test('临时修正按固定运算顺序组合，离开范围后保留永久变化', () => {
-  const modifiers = {
-    Aura: aura(modify('AtMost', 0.5), modify('Multiply', 0.5), modify('Add', 0.25), modify('AtLeast', 0.3)),
-    Polish: { ...self(set(0.25)), requirements: [{ attribute: 'Friction', op: '==', value: 0.375 }] },
-  };
+  const aura = `rule Aura -> Nearby(2) {
+    when #Tower
+    modify Once Friction AtMost 0.5
+    modify Once Friction Multiply 0.5
+    modify Once Friction Add 0.25
+    modify Once Friction AtLeast 0.3
+  }`;
+  const modifiers = aura + 'rule Polish { when Friction == 0.375; Friction = 0.25 }';
   run(compile(example(friction, modifiers, [{ fixed: false }, tower])), 'Test', (sim, view) => {
     until(sim, 6);
     assert.equal(view.baseAttribute(0,0), 0.25);
@@ -360,8 +356,7 @@ test('临时修正按固定运算顺序组合，离开范围后保留永久变�
     until(sim, 60);
     assert.equal(view.attribute(0,0), 0.25);
   });
-  delete modifiers.Polish;
-  run(compile(example(friction, modifiers, [{ fixed: false }, tower])), 'Test', (sim, view) => {
+  run(compile(example(friction, aura, [{ fixed: false }, tower])), 'Test', (sim, view) => {
     until(sim, 6);
     assert.equal(view.attribute(0,0), 0.375);
     until(sim, 60);
@@ -370,27 +365,24 @@ test('临时修正按固定运算顺序组合，离开范围后保留永久变�
 });
 
 test('约束取最大下限和最小上限，冲突停止模拟', () => {
-  const caps = self(modify('AtMost', 0.02), modify('AtMost', 0.05));
-  const floors = self(modify('AtLeast', 0.7), modify('AtLeast', 0.6));
+  const caps = 'modify Once Friction AtMost 0.02; modify Once Friction AtMost 0.05';
+  const floors = 'modify Once Friction AtLeast 0.7; modify Once Friction AtLeast 0.6';
   for (const [rule, value] of [[caps, 0.02], [floors, 0.7]]) {
-    run(compile(example(friction, { Rule: rule }, [{}])), 'Test', (sim, view) => {
+    run(compile(example(friction, `rule Rule { ${rule} }`, [{}])), 'Test', (sim, view) => {
       until(sim, 18);
       assert.equal(view.attribute(0,0), Math.fround(value));
     });
   }
-  run(compile(example(friction, { Wet: caps, Grip: floors }, [{}])), 'Test', sim => {
+  run(compile(example(friction, `rule Wet { ${caps} } rule Grip { ${floors} }`, [{}])), 'Test', sim => {
     assert.throws(() => until(sim, 6), /Friction.*Grip.*Wet.*下限超过上限/);
   });
 });
 
-test('确定性：仅用 JSONC 双向换热，HeatMass 与比热决定热容量', () => {
-  const data = compile(example({ Temperature: {}, HeatMass: {}, SpecificHeat: {} }, {
-    Exchange: {
-      trigger: 'OnTick', target: { type: 'Nearby', radius: 2 },
-      effects: [{ type: 'AddAttribute', attribute: 'Temperature', perSecond: true,
-        value: '(self.Temperature - target.Temperature) / (target.HeatMass * target.SpecificHeat)' }],
-    },
-  }, [
+test('确定性：仅用 .ning 双向换热，HeatMass 与比热决定热容量', () => {
+  const data = compile(example('attr Temperature {} attr HeatMass {} attr SpecificHeat {}', `
+    rule Exchange -> Nearby(2) {
+      Temperature += (self.Temperature - target.Temperature) / (target.HeatMass * target.SpecificHeat) perSecond
+    }`, [
     { values: { Temperature: 100, HeatMass: 2, SpecificHeat: 1 } },
     { values: { Temperature: 20, HeatMass: 1, SpecificHeat: 4 } },
   ]));
@@ -404,18 +396,22 @@ test('确定性：仅用 JSONC 双向换热，HeatMass 与比热决定热容量'
 });
 
 test('连接来源烧尽后撤销，拆分出的碰撞体读取仍有效的自身修正', () => {
-  const input = example(friction, {
-    NearbyFloor: { ...aura(modify('AtLeast', 0.8)), target: 'Connected' },
-    Slippery: { ...self(modify('Multiply', 0.5)), requirements: [{ tag: 'Wet', exists: true }] },
-    BurnOut: { ...self({ type: 'RemovePoint' }), requirements: [{ tag: 'Frozen', exists: true }] },
-    Freeze: { ...self({ type: 'AddTag', tag: 'Frozen' }), requirements: [{ tag: 'Tower', exists: true }] },
-  }, [{}]);
-  const prefab = input.prefabs.P0;
-  const p = prefab.points.p;
-  prefab.points = {
-    a: p, b: { ...p, position: [1,0,0], ...tower }, c: { ...p, position: [2,0,0], tags: ['Wet'] },
-  };
-  prefab.connections = [['a','b'], ['b','c']];
+  const input = `
+    ${friction}
+    tags [Tower, Wet, Frozen]
+    material Blank {}
+    rule NearbyFloor -> Connected { when #Tower; modify Once Friction AtLeast 0.8 }
+    rule Slippery { when #Wet; modify Once Friction Multiply 0.5 }
+    rule BurnOut { when #Frozen; remove }
+    rule Freeze { when #Tower; add #Frozen }
+    prefab P0 fixed {
+      point a Blank sphere(0.05) at [0,0,0]
+      point b Blank sphere(0.05) at [1,0,0] {tags: [Tower]}
+      point c Blank sphere(0.05) at [2,0,0] {tags: [Wet]}
+      connect a -> b -> c
+    }
+    scene Test { bounds [-5,-5,-5] [5,5,5] place P0 at [0,0,0] }
+  `;
   const ready = [], changed = [];
   run(compile(input), 'Test', (sim, view) => {
     until(sim, 6);
@@ -434,11 +430,10 @@ test('连接来源烧尽后撤销，拆分出的碰撞体读取仍有效的自�
 });
 
 test('永久写入被上限遮住时不重复同步，实例基础值仍持续改变', () => {
-  const data = compile(example(friction, {
-    Cap: aura(modify('AtMost', 0.25)),
-    Increase: { ...self({ type: 'AddAttribute', attribute: 'Friction', value: 0.125 }),
-      requirements: [{ tag: 'Tower', exists: false }] },
-  }, [{ overrides: { 'p.Friction': 1 } }, tower]));
+  const data = compile(example(friction, `
+    rule Cap -> Nearby(2) { when #Tower; modify Once Friction AtMost 0.25 }
+    rule Increase { when !#Tower; Friction += 0.125 }
+  `, [{ overrides: { 'p.Friction': 1 } }, tower]));
   const log = [];
   run(data, 'Test', (sim, view) => {
     until(sim, 30);
@@ -473,33 +468,87 @@ test('按名订阅永久效果，按来源与目标去重，回放与未订阅�
 });
 
 test('被覆盖、未改变、缺失、同批移除的写入不发事件，移除来源先于移除回执', () => {
-  const input = circuit();
-  input.attributes.Optional = {};
-  const set = value => ({ type: 'SetAttribute', attribute: 'Power', value });
-  const { Send } = input.modifiers;
-  const send = (...effects) => ({ ...Send, effects });
-  input.modifiers = {
-    A: send(set(9), { type: 'AddTag', tag: 'Powered' }),
-    B: send(set(2), { type: 'RemoveTag', tag: 'Powered' }),
-    C: send({ ...set(1), attribute: 'Optional' }),
-    D: send({ type: 'ModifyAttribute', attribute: 'Power', operation: 'Add', value: 1, stacking: 'Once' }),
-  };
-  const data = compile(input);
+  const input = (power, extra = '') => circuit(
+    'attr Optional {}' +
+    send('A', 'Power = 9; add #Powered') +
+    send('B', `Power = ${power}; drop #Powered`) +
+    send('C', 'Optional = 1') +
+    send('D', 'modify Once Power Add 1') + extra
+  );
+  const data = compile(input(2));
   assert.throws(() => createSim(data.definitions, { observeModifiers: ['D'] }), /永久效果/);
   const options = { observeModifiers: ['A', 'B', 'C'] };
   run(data, 'Test', (sim, v) => {
     until(sim, 6);
     assert.deepEqual(v.events, []);
   }, options);
-  input.modifiers.B.effects[0] = set(8);
-  run(compile(input), 'Test', (sim, v) => {
+  run(compile(input(8)), 'Test', (sim, v) => {
     until(sim, 6);
     assert.deepEqual(v.events.map(e => e.modifier), ['B']);
   }, options);
-  input.modifiers.E = send({ type: 'RemovePoint' }, { type: 'RemovePoint' });
-  run(compile(input), 'Test', (sim, v) => {
+  run(compile(input(8, send('E', 'remove; remove'))), 'Test', (sim, v) => {
     until(sim, 6);
     assert.deepEqual(v.events.filter(e => e.kind === MODIFIER_APPLIED).map(e => [e.modifier, e.point, e.other]), [['E', 0, 1]]);
     assert.equal(v.events[1].kind, POINT_REMOVED);
   }, { observeModifiers: [...options.observeModifiers, 'E'] });
+});
+
+test('确定性：14 种 .ning 触发器按边沿计数，休眠、拆分、重复生成和回放', () => {
+  const data = JSON.parse(JSON.stringify(compileProject(readProject('examples/triggers'))));
+  run(data, 'Test', (sim, view) => {
+    const hashes = [];
+    function advance(tick) {
+      while (sim.tick < tick) {
+        stepSim(sim);
+        hashes.push(hashState(sim));
+      }
+    }
+    function check(point, expected) {
+      for (const [type, n] of Object.entries(expected)) {
+        const id = data.definitions.attributes.findIndex(a => a.name === 'On' + type);
+        assert.equal(view.attribute(point, id), n, 'tick ' + sim.tick + ' point ' + point + ' On' + type);
+      }
+    }
+    advance(6);
+    check(0, { Tick: 1, Spawn: 1, Timer: 0, CollisionEnter: 1, CollisionExit: 0, EnterRadius: 1, ExitRadius: 0 });
+    check(1, { Tick: 0, CollisionEnter: 0, EnterRadius: 0 });
+    check(4, { Split: 0, Remove: 0, TagAdded: 0 });
+    advance(12);
+    check(0, { Tick: 2, Spawn: 1, Timer: 1, TagAdded: 0, AttributeChanged: 0, AttributeCrossed: 0,
+      ModifierApplied: 0, CollisionEnter: 1, EnterRadius: 1 });
+    assert.equal(view.events.some(e => e.kind === MODIFIER_APPLIED), false);
+    enqueueCommand(sim, { type: 'remove', object: 1 });
+    advance(18);
+    check(0, { Timer: 1, TagAdded: 1, TagRemoved: 0, AttributeChanged: 1, AttributeCrossed: 1,
+      ModifierApplied: 1, CollisionExit: 1, ExitRadius: 1 });
+    check(2, { Remove: 1, Split: 0 });
+    check(4, { Remove: 1, Split: 1, Spawn: 1 });
+    advance(24);
+    check(0, { Tick: 2, TagRemoved: 1, AttributeChanged: 2, AttributeCrossed: 1, ModifierApplied: 1 });
+    enqueueCommand(sim, { type: 'spawn', desc: { ...data.prefabs.Ball, position: [0,0.098,0] } });
+    enqueueCommand(sim, { type: 'spawn', desc: { ...data.prefabs.Bridge, position: [2,2,0] } });
+    advance(36);
+    check(0, { CollisionEnter: 2, CollisionExit: 1, EnterRadius: 2, ExitRadius: 1, Timer: 2 });
+    check(5, { Spawn: 1, Timer: 0 });
+    enqueueCommand(sim, { type: 'impulse', object: view.pointObject[5], ix: 0, iy: 0.002, iz: 0, px: 0, py: 0.1, pz: 0 });
+    advance(48);
+    check(0, { Spawn: 1, Tick: 2, Timer: 2, TagAdded: 2, TagRemoved: 2, AttributeChanged: 4, AttributeCrossed: 2,
+      ModifierApplied: 2, CollisionEnter: 2, CollisionExit: 2, EnterRadius: 2, ExitRadius: 2 });
+    check(4, { Remove: 1, Split: 1 });
+    check(8, { Remove: 1, Split: 1, Spawn: 1 });
+    const log = JSON.parse(JSON.stringify(sim.commandLog));
+    for (let i = 0; i < 100; i++) run(data, 'Test', copy => {
+      replay(copy, log, hashes.length, step => assert.equal(hashState(step), hashes[step.tick - 1]));
+    }, i % 2 ? { observeModifiers: ['OnTimer'], onShapeReady() {}, onAttributeChange() {}, onTagChange() {} } : {});
+  });
+});
+
+test('触发器拒绝未知引用、无效参数和没有对应点的目标', () => {
+  const input = example(friction, '', [{}]);
+  for (const trigger of [
+    'OnTagAdded(Missing)', 'OnAttributeChanged(Unknown)', 'OnModifierApplied(Missing)', 'OnTimer(0)',
+    'OnEnterRadius(-1)', 'OnAttributeCrossed(Friction, 1, Invalid)', 'OnRemove',
+  ]) assert.throws(() => compile(input + `rule Bad on ${trigger} { Friction = 1 }`), /example.ning.*Bad/);
+  assert.throws(() => compile(input + 'rule Bad on OnAttributeCrossed(Friction, 1) { Friction = 1 }'), /example\.ning:\d+:\d+/);
+  assert.throws(() => compile(input + 'rule Bad -> Other { Friction = 1 }'), /Other/);
 });

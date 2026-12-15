@@ -1,0 +1,119 @@
+// 同名属性记录每种触发器的执行次数。
+attr Level {default: 1}
+attr OnTick {default: 0}
+attr OnSpawn {default: 0}
+attr OnSplit {default: 0}
+attr OnRemove {default: 0}
+attr OnTimer {default: 0}
+attr OnTagAdded {default: 0}
+attr OnTagRemoved {default: 0}
+attr OnAttributeChanged {default: 0}
+attr OnAttributeCrossed {default: 0}
+attr OnModifierApplied {default: 0}
+attr OnCollisionEnter {default: 0}
+attr OnCollisionExit {default: 0}
+attr OnEnterRadius {default: 0}
+attr OnExitRadius {default: 0}
+
+tags [Tower, Wet, Ball, Joint]
+
+material Blank {}
+
+rule OnTick {
+  when #Tower, OnTick < 2
+  OnTick += 1
+}
+
+rule OnSpawn on OnSpawn {
+  OnSpawn += 1
+}
+
+rule OnSplit on OnSplit {
+  OnSplit += 1
+}
+
+rule OnRemove on OnRemove -> Connected {
+  OnRemove += 1
+}
+
+rule OnTimer on OnTimer(2, 4) {
+  when #Tower
+  OnTimer += 1
+  add #Wet
+  Level = 0
+}
+
+rule OnTagAdded on OnTagAdded(Wet) {
+  OnTagAdded += 1
+  drop #Wet
+  Level = 1
+}
+
+rule OnTagRemoved on OnTagRemoved(Wet) {
+  OnTagRemoved += 1
+}
+
+rule OnAttributeChanged on OnAttributeChanged(Level) {
+  OnAttributeChanged += 1
+}
+
+rule OnAttributeCrossed on OnAttributeCrossed(Level, 0, Down) {
+  OnAttributeCrossed += 1
+}
+
+rule OnModifierApplied on OnModifierApplied(OnTimer) {
+  OnModifierApplied += 1
+}
+
+rule OnCollisionEnter on OnCollisionEnter -> Other {
+  when #Ball
+  OnCollisionEnter += 1
+}
+
+rule OnCollisionExit on OnCollisionExit {
+  when #Tower
+  OnCollisionExit += 1
+}
+
+rule OnEnterRadius on OnEnterRadius(0.25) {
+  when #Tower
+  OnEnterRadius += 1
+}
+
+rule OnExitRadius on OnExitRadius(0.25) {
+  when #Tower
+  OnExitRadius += 1
+}
+
+// 第 2 个规律步移除桥中点，第 5 步移除球，产生拆分和退出事件。
+rule Cut on OnTimer(2) {
+  when #Joint
+  remove
+}
+
+rule Release on OnTimer(5) {
+  when #Ball
+  remove
+}
+
+prefab Tower fixed {
+  point p Blank sphere(0.05) at [0, 0, 0] {tags: [Tower]}
+}
+
+prefab Ball dynamic {
+  point p Blank sphere(0.05) at [0, 0, 0] {tags: [Ball]}
+}
+
+prefab Bridge fixed {
+  point a Blank sphere(0.05) at [0, 0, 0]
+  point b Blank sphere(0.05) at [1, 0, 0] {tags: [Joint]}
+  point c Blank sphere(0.05) at [2, 0, 0]
+  connect a -> b -> c
+}
+
+scene Test {
+  bounds [-5, -5, -5] [5, 5, 5]
+  place Tower at [0, 0, 0]
+  place Ball at [0, 0.098, 0]
+  place Bridge at [2, 0, 0]
+}

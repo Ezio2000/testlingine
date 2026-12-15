@@ -1,4 +1,4 @@
-// 用独立包运行 JSONC 项目的场景。标准输出只写一行 JSON，便于脚本比较。
+// 用独立包运行 .ning 项目的场景。标准输出只写一行 JSON，便于脚本比较。
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { compileProject, readProject } from '@ningine/compiler';

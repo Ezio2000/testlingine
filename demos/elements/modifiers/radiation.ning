@@ -1,0 +1,10 @@
+rule HeatRadiation -> Nearby(0.9) {
+  when #Burning, Fuel > 0
+  where Temperature < self.Temperature
+  Temperature += 0.6 * (self.Temperature - target.Temperature) perSecond
+}
+
+rule AmbientExchange {
+  when !#Burning
+  Temperature += 0.2 * (20 - self.Temperature) perSecond
+}

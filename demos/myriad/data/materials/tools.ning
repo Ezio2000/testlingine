@@ -1,0 +1,14 @@
+// 地形、灾害和多种装置共用。
+material Granite {attributes: {Hardness: 8, Life: 22}, tags: [Heavy]}
+material Ember {
+  attributes: {Temperature: 900, Ignition: 100, Fuel: 5, BurnRate: 1, Hardness: 1},
+  tags: [Burning, Consumable, FireProof]
+}
+material TeslaCoil {traits: {Construct: {Health: 90, Hardness: 7}}, tags: [Coil, Conductive, Insulated]}
+material Masonry {traits: {Construct: {Health: 110, Hardness: 6}}}
+material WaterOrb {attributes: {Life: 1.4, Hardness: 1}, tags: [Splash]}
+material TowerStone {traits: {Construct: {Health: 140, Hardness: 6}}}
+material MeteorRock {
+  attributes: {Temperature: 1400, Ignition: 100, Fuel: 2, BurnRate: 1, Hardness: 99},
+  tags: [Cataclysm, Burning, Heavy, FireProof, Consumable]
+}

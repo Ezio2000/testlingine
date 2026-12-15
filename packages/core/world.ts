@@ -15,6 +15,7 @@
 import { transformPoint } from './geometry';
 import type { Definitions } from './definitions';
 import { executeStep, type SimulationError, type StepContext } from './errors';
+import { Triggers } from './triggers';
 import { stepModifiers } from './modifiers';
 import { STRICT_MATH_VERSION } from './strictMath';
 import type { ObjectDesc, SceneData, ShapeDesc } from './sceneTypes';
@@ -54,13 +55,14 @@ export interface SimOptions {
 }
 
 export interface Sim {
+  readonly triggers?: Triggers;
   readonly observedModifiers?: ReadonlySet<string>;
   definitions: Definitions;
   onPointsBound?: SimOptions['onPointsBound'];
   onShapeReady?: SimOptions['onShapeReady'];
   modified: Set<number>;
-  tagChanges?: { before: Map<number, boolean>; notify: NonNullable<SimOptions['onTagChange']> };
-  changes?: { before: Map<number, number | null>; notify: NonNullable<SimOptions['onAttributeChange']> };
+  tagChanges?: { before: Map<number, boolean>; notify: SimOptions['onTagChange'] };
+  changes?: { before: Map<number, number | null>; notify: SimOptions['onAttributeChange'] };
   failure?: SimulationError;
   /** 已经走过的物理步数 */
   tick: number;
@@ -113,14 +115,16 @@ export function createSim(definitions: Definitions, options: SimOptions = {}): S
   const content = JSON.stringify([2, STRICT_MATH_VERSION, definitions]);
   let fingerprint = HASH_SEED;
   for (let i = 0; i < content.length; i++) fingerprint = hashInt(fingerprint, content.charCodeAt(i));
+  const triggers = definitions.modifiers.some(r => r.trigger) ? new Triggers(definitions.modifiers, observedModifiers) : undefined;
   const sim: Sim = {
+    triggers,
     observedModifiers,
     definitions,
     onPointsBound: options.onPointsBound,
     onShapeReady: options.onShapeReady,
     modified: new Set(),
-    tagChanges: options.onTagChange && { before: new Map(), notify: options.onTagChange },
-    changes: options.onAttributeChange && { before: new Map(), notify: options.onAttributeChange },
+    tagChanges: options.onTagChange || triggers?.tags ? { before: new Map(), notify: options.onTagChange } : undefined,
+    changes: options.onAttributeChange || triggers?.attributes ? { before: new Map(), notify: options.onAttributeChange } : undefined,
     tick: 0,
     physics: createPhysics(),
     objectCount: 0,
@@ -234,6 +238,7 @@ function spawnObject(sim: Sim, desc: ObjectDesc): number {
   for (const [a, b] of desc.connections ?? []) addConnection(sim.connections, first + a, first + b);
 
   sim.physics.writeTransform(id, sim.transforms);
+  sim.triggers?.bound(own, 'OnSpawn');
   sim.onPointsBound?.(id, own);
   // 点多了，空间索引过期
   sim.spatialTick = -1;
@@ -364,6 +369,7 @@ function runPhysics(sim: Sim, context: StepContext): void {
   sim.physics.step();
   sim.physics.readTransforms(sim.transforms);
   sim.tick++;
+  sim.triggers?.physics(sim);
 }
 
 /** 刚走完的这个物理步之后，是否该跑规律阶段。 */
@@ -386,7 +392,7 @@ function runRules(sim: Sim, context: StepContext): void {
   if (sim.definitions.modifiers.length) {
     // 原生规律的写入可能使休眠点首次满足临时效果条件。
     normalize(sim.active);
-    if (sim.active.count || sim.modified.size) stepModifiers(sim, context);
+    if (sim.active.count || sim.modified.size || sim.triggers) stepModifiers(sim, context);
   }
   const requests = sim.removalRequests;
   if (requests.length > 0) {
@@ -400,7 +406,10 @@ function runRules(sim: Sim, context: StepContext): void {
     for (const [key, old] of sim.tagChanges.before) {
       const point = Math.floor(key / width), id = key % width;
       const value = sim.ruleContext.hasTag(point, id);
-      if (sim.points.alive[point] && old !== value) sim.tagChanges.notify(point, id, value);
+      if (sim.points.alive[point] && old !== value) {
+        sim.triggers?.tag(point, id, value);
+        sim.tagChanges.notify?.(point, id, value);
+      }
     }
     sim.tagChanges.before.clear();
   }
@@ -410,7 +419,10 @@ function runRules(sim: Sim, context: StepContext): void {
     for (const [key, old] of sim.changes.before) {
       const point = Math.floor(key / width), id = key % width;
       const value = sim.ruleContext.attribute(point, id);
-      if (sim.points.alive[point] && old !== value) sim.changes.notify(point, id, value);
+      if (sim.points.alive[point] && old !== value) {
+        sim.triggers?.attribute(point, id, old, value);
+        sim.changes.notify?.(point, id, value);
+      }
     }
     sim.changes.before.clear();
   }
@@ -429,7 +441,8 @@ export function hashState(sim: Sim): number {
   h = sim.physics.hashState(h, sim.transforms);
   h = hashPoints(h, sim.points);
   h = hashActive(h, sim.active, sim.points.count);
-  return hashConnections(h, sim.connections);
+  h = hashConnections(h, sim.connections);
+  return sim.triggers ? sim.triggers.hash(h, sim) : h;
 }
 
 /** 点的世界坐标 = 物体位置 + 物体旋转作用在局部偏移上。只用加减乘，逐位确定。 */

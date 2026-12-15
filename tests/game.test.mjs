@@ -192,13 +192,12 @@ test('世界坐标查询按中心筛选，拆分后部位身份稳定且归属�
 });
 
 test('中途挂载的显示订阅能收到同轮回退，规划沙盘不可误存为战斗日志', () => {
-  const data = compileProject({ 'demo.jsonc': JSON.stringify({
-    attributes: { X: { default: 0 } },
-    materials: { Dot: {} },
-    scenes: { Empty: { bounds: { min: [-1,-1,-1], max: [1,1,1] }, objects: [] } },
-    modifiers: { Reset: { trigger: 'OnTick', target: 'Self',
-      effects: [{ type: 'SetAttribute', attribute: 'X', value: 0 }] } },
-  }) });
+  const data = compileProject({ 'demo.ning': `
+    attr X {default: 0}
+    material Dot {}
+    scene Empty { bounds [-1,-1,-1] [1,1,1] }
+    rule Reset { X = 0 }
+  ` });
   const project = new Project(data);
   const scene = new SceneBuilder(project);
   scene.sphere('Dot', { position: [0, 0, 0], radius: 1, fixed: true });

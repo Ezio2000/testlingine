@@ -1,9 +1,0 @@
-{
-  "$schema": "../../../packages/compiler/schemas/project.json",
-  "attributes": {
-    "Temperature": { "default": 20, "max": 500 },
-    "Fuel": { "default": 0, "min": 0 },
-    "BurnRate": { "default": 0, "min": 0 },
-    "IgnitionTemperature": {}
-  }
-}

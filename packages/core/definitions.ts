@@ -37,9 +37,20 @@ export type Effect =
   | { type: 'AddTag' | 'RemoveTag'; tag: number }
   | { type: 'SetAttribute' | 'AddAttribute' | 'SubtractAttribute'; attribute: number; value: Operand; perSecond: boolean };
 
+export type Trigger =
+  | { type: 'OnSpawn' | 'OnRemove' | 'OnSplit' | 'OnCollisionEnter' | 'OnCollisionExit' }
+  | { type: 'OnTagAdded' | 'OnTagRemoved'; tag: number }
+  | { type: 'OnAttributeChanged'; attribute: number }
+  | { type: 'OnAttributeCrossed'; attribute: number; threshold: number; direction: 'Up' | 'Down' }
+  | { type: 'OnModifierApplied'; modifier: string }
+  | { type: 'OnEnterRadius' | 'OnExitRadius'; radius: number }
+  | { type: 'OnTimer'; delaySteps: number; repeatSteps?: number };
+
 export interface Modifier {
+  /** 缺省为 OnTick。 */
+  trigger?: Trigger;
   name: string;
-  target: 'Self' | 'Connected' | { radius: number };
+  target: 'Self' | 'Other' | 'Connected' | { radius: number };
   requirements: Condition[];
   targetRequirements: Condition[];
   effects: Effect[];

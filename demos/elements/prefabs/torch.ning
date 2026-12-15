@@ -1,0 +1,6 @@
+prefab Torch fixed {
+  point head Wood sphere(0.24) at [0, 1.5, 0]
+  point handle Iron box(0.065, 0.66, 0.065) at [0, 0.66, 0]
+  point base Stone box(0.26, 0.09, 0.26) at [0, 0.09, 0]
+  connect head -> handle -> base
+}

@@ -1,0 +1,4 @@
+attr Temperature {default: 20, max: 500}
+attr Fuel {default: 0, min: 0}
+attr BurnRate {default: 0, min: 0}
+attr IgnitionTemperature {}

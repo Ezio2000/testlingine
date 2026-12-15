@@ -1,0 +1,62 @@
+// 霜灵会在水面上铺冰。
+entity {
+  order: 7,
+  extends: hop,
+  body: {prefab: Wisp},
+  behavior: {speed: 1.9},
+  gameplay: {reward: 3},
+  appearance: {
+    glow: "#bff4ff",
+    parts: [
+      {shape: ico, args: [0.95, 3], position: [0, 0, 0], scale: [1, 1.1, 1], color: "#bdf4ff", finish: gel},
+      {shape: ico, args: [0.45, 2], position: [0, 0.05, 0], scale: [1, 1, 1], color: "#ffffff", finish: fire},
+      {
+        shape: cone,
+        args: [0.14, 0.7, 5],
+        rotation: [-0.3, 0, 0],
+        position: [0, 0.95, 0.09999999999999998],
+        color: "#e4fbff",
+        finish: gel
+      },
+      {
+        shape: cone,
+        args: [0.14, 0.7, 5],
+        rotation: [-0.3, 0, 0.4817790927085965],
+        position: [0.43360118343773685, 0.95, -0.11975035141262381],
+        color: "#e4fbff",
+        finish: gel
+      },
+      {
+        shape: cone,
+        args: [0.14, 0.7, 5],
+        rotation: [-0.3, 0, 0.2577506859107321],
+        position: [0.23197561731965888, 0.95, -0.4570666260106842],
+        color: "#e4fbff",
+        finish: gel
+      },
+      {
+        shape: cone,
+        args: [0.14, 0.7, 5],
+        rotation: [-0.3, 0, -0.34388307959198705],
+        position: [-0.3094947716327884, 0.95, -0.417779691260042],
+        color: "#e4fbff",
+        finish: gel
+      },
+      {
+        shape: cone,
+        args: [0.14, 0.7, 5],
+        rotation: [-0.3, 0, -0.44172732786007657],
+        position: [-0.39755459507406893, 0.95, -0.05944499860988689],
+        color: "#e4fbff",
+        finish: gel
+      },
+      {shape: ico, args: [0.12, 2], position: [0.26, 0.2, 0.82], scale: [1, 1, 0.7], color: "#1a5aa0", pair: true}
+    ]
+  }
+}
+
+prefab Wisp {
+  point body WispFrost sphere(0.26) at [0, 0, 0] {attributes: {JumpHeight: 0.25, MoveInterval: 0.36}}
+}
+
+material WispFrost {traits: {Creature: {Health: 40, Speed: 1, Power: 6}}, attributes: {Temperature: -60}, tags: [Wisp, ColdProof]}

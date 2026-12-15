@@ -1,0 +1,4 @@
+rule BurnOut {
+  when #Burning, Fuel <= 0
+  remove
+}

@@ -1,0 +1,4 @@
+rule Combustible {
+  when #Burning, Fuel > 0
+  Fuel -= self.BurnRate perSecond
+}

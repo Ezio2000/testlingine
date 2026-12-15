@@ -1,0 +1,4 @@
+rule Ignitable {
+  when has IgnitionTemperature, Temperature >= self.IgnitionTemperature, Fuel > 0, !#Burning
+  add #Burning
+}

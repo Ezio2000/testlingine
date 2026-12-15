@@ -1,0 +1,37 @@
+// 热学。Ambient 是每个点所处的气候温度，由关卡在生成时写入。
+attr Temperature {default: 20, min: -80, max: 1500}
+attr Ambient {default: 20, min: -80, max: 300}
+attr Ignition {}
+attr Fuel {min: 0}
+attr BurnRate {min: 0}
+
+// 水与电。Humidity 是点会被慢慢润湿到的程度（雨夜的沼泽接近 1）。
+attr Wet {default: 0, min: 0, max: 1}
+attr Humidity {default: 0, min: 0, max: 1}
+attr Charge {default: 0, min: 0, max: 200}
+
+// 生命与行动。Speed 只给会行动的单位，光环用临时修正改变它的生效值。
+attr Health {min: 0}
+attr Speed {min: 0}
+attr Power {min: 0}
+attr Stun {default: 0, min: 0, max: 10}
+attr Bond {min: 0, max: 1}
+
+// 结构与寿命。Hardness 决定爆炸能否震碎这个点，Life 倒计时到零就消失。
+attr Hardness {}
+attr Life {}
+
+// 导航代价、装置范围（米）、冷却与行动间隔（秒）
+attr Avoidance {default: 3, min: 0}
+attr TriggerRadius {min: 0}
+attr TriggerCount {min: 1}
+attr Cooldown {min: 0}
+attr JumpHeight {min: 0}
+attr MoveInterval {min: 0}
+attr DeepCost {default: 16, min: 0}
+attr LavaCost {default: 80, min: 0}
+attr ShallowCost {default: 1.2, min: 0}
+attr BurnCost {default: 7, min: 0}
+attr ChargeCost {default: 6, min: 0}
+attr HeatCost {default: 4, min: 0}
+attr WallCost {default: 45, min: 0}

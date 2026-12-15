@@ -1,0 +1,115 @@
+resources {
+  models: {
+    Granite: {form: boulder, args: [3], texScale: 0.9, extra: [1.04, 1.04, 1.04]},
+    MeteorRock: {form: boulder, args: [5, 3, 0.5], layer: Lava, glow: "#ff6a1a", texScale: 0.7, finish: heated},
+    Ember: {form: boulder, args: [7, 2, 0.4], layer: Lava, glow: "#ff8a2a", texScale: 1.6, finish: heated},
+    Flame: {form: sphere, args: [2], layer: Lava, glow: "#ffb04a", shadow: false, finish: heated},
+    Levistone: {
+      form: crystals,
+      args: [8, 4],
+      layer: ThinIce,
+      glow: "#5fd8ff",
+      tint: "#a8e8ff",
+      extra: [1.4, 1.1, 1.4],
+      finish: crystal
+    },
+    Crystal: {form: crystals, args: [12, 5], glow: "#d68cff", tint: "#e8c4ff", extra: [1.5, 1.05, 1.5], finish: crystal},
+    TeslaCoil: {form: coil, layer: Metal, metal: 0.9, glow: "#7fd4ff", tint: "#e8a36a", finish: coil},
+    Barrel: {form: barrel, layer: Plank, tint: "#9a6a44", finish: barrel},
+    SporePod: {
+      form: mushroom,
+      args: [5],
+      layer: Leaves,
+      glow: "#ff6ad8",
+      tint: "#ff8ae0",
+      extra: [1.1, 1, 1.1],
+      finish: foliage,
+      motion: sway
+    },
+    Crate: {form: roundedBox, args: [0.08], texScale: 1},
+    Masonry: {form: roundedBox, args: [0.06], texScale: 0.9},
+    WaterOrb: {form: sphere, args: [3], layer: ThinIce, tint: "#5ec8ff", shadow: false, finish: water},
+    "Leaves:pine": {form: pine, args: [1], layer: Leaves, extra: [1.05, 1.3, 1.05], finish: foliage, motion: sway},
+    Trunk: {form: trunk, texScale: 1.4, extra: [0.85, 1, 0.85]},
+    Root: {form: trunk, extra: [0.55, 1.6, 0.55]},
+    Bamboo: {form: cylinder, args: [8], texScale: 1.6},
+    "Stone:lantern": {form: lantern, layer: Stone, extra: [1.6, 1, 1.6]},
+    Plank: {form: roundedBox, args: [0.03, 1], texScale: 1},
+    Beam: {form: roundedBox, args: [0.03, 1], texScale: 1},
+    TowerStone: {form: roundedBox, args: [0.08], layer: Masonry, key: tower, tint: "#7a8494", texScale: 0.8}
+  },
+  forms: {
+    cloud: [
+      {shape: ico, args: [0.5, 2], position: [-1.26, 0, 0.25]},
+      {shape: ico, args: [0.6799999999999999, 2], position: [-0.84, 0.11899977725429622, -0.16656900531995603]},
+      {shape: ico, args: [0.86, 2], position: [-0.42, -0.030664932243219745, -0.028038131733763717]},
+      {shape: ico, args: [0.5, 2], position: [0, 0.08890223812067212, 0.20393127503133934]},
+      {shape: ico, args: [0.6799999999999999, 2], position: [0.42, 0.05929360213663298, -0.2437109053510409]},
+      {shape: ico, args: [0.86, 2], position: [0.84, 0.09581845351481882, 0.12082618968825147]},
+      {shape: ico, args: [0.5, 2], position: [1.26, -0.08398496251122507, 0.08270371948726216]}
+    ],
+    barrel: [
+      {
+        shape: lathe,
+        profile: [
+          [0.43, -0.5],
+          [0.44811733315717645, -0.4166666666666667],
+          [0.46499999999999997, -0.33333333333333337],
+          [0.4794974746830583, -0.25],
+          [0.4906217782649107, -0.16666666666666669],
+          [0.49761480784023476, -0.08333333333333331],
+          [0.5, 0],
+          [0.49761480784023476, 0.08333333333333337],
+          [0.4906217782649107, 0.16666666666666663],
+          [0.4794974746830583, 0.25],
+          [0.46499999999999997, 0.33333333333333337],
+          [0.44811733315717645, 0.41666666666666663],
+          [0.43, 0.5]
+        ],
+        sides: 18
+      },
+      {shape: cylinder, args: [0.43, 0.43, 0.02, 18], position: [0, 0.5, 0], copy: [0, -1, 0]}
+    ],
+    coil: [
+      {shape: ico, args: [0.78, 3]},
+      {shape: torus, args: [0.95, 0.08, 8, 28], rotation: [1.5707963267948966, 0, 0]},
+      {
+        shape: torus,
+        args: [0.82, 0.07, 8, 28],
+        position: [0, -0.42, 0],
+        copy: [0, 0.84, 0],
+        rotation: [1.5707963267948966, 0, 0]
+      }
+    ],
+    lantern: [
+      {
+        shape: lathe,
+        profile: [[0, -0.5], [0.46, -0.5], [0.46, -0.42], [0.3, -0.38], [0.22, -0.1], [0.22, 0.3], [0.4, 0.34], [0.42, 0.42], [0, 0.5]],
+        sides: 8
+      }
+    ]
+  },
+  parts: {
+    goblinBody: [
+      {shape: ico, args: [0.82, 3], position: [0, -0.1, 0], scale: [1, 1.05, 0.92], color: skin},
+      {shape: ico, args: [0.62, 3], position: [0, 0.62, 0.12], scale: [1.05, 0.95, 1], color: skin},
+      {shape: cone, args: [0.18, 0.75, 8], position: [0.72, 0.85, 0], rotation: [0, 0, -1.25], color: skin, pair: true},
+      {
+        shape: cone,
+        args: [0.1, 0.3, 8],
+        position: [0, 0.55, 0.78],
+        rotation: [1.5707963267948966, 0, 0],
+        color: "#4e7a28"
+      },
+      {shape: eyes, position: [0.25, 0.78, 0.6], radius: 0.15, color: iris},
+      {
+        shape: torus,
+        args: [0.72, 0.14, 6, 16],
+        rotation: [1.5707963267948966, 0, 0],
+        position: [0, -0.45, 0],
+        color: belt
+      },
+      {shape: ico, args: [0.22, 2], position: [0.38, -0.82, 0.1], scale: [1, 0.6, 1.3], color: "#3d2a18", pair: true}
+    ]
+  }
+}

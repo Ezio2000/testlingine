@@ -50,6 +50,7 @@ export function removePoints(sim: Sim, requests: readonly number[]): void {
     if (Number.isInteger(point) && point >= 0 && point < points.count && points.alive[point] === 1) doomed.push(point);
   }
   if (doomed.length === 0) return;
+  sim.triggers?.removing(sim, doomed);
 
   // 受影响的物体，以及它们在任何改动之前的运动
   const motions = new Map<number, number[]>();
@@ -109,12 +110,20 @@ export function removePoints(sim: Sim, requests: readonly number[]): void {
           // 新碰撞体已按本步最终值初始化，无需再应用旧碰撞体上的变化。
           if (sim.changes) {
             const width = points.attributes.length;
-            for (let id = 0; id < width; id++) sim.changes.before.delete(point * width + id);
+            for (let id = 0; id < width; id++) {
+              const key = point * width + id;
+              const old = sim.changes.before.get(key);
+              if (old === undefined) continue;
+              const value = sim.ruleContext.attribute(point, id);
+              if (old !== value) sim.triggers?.attribute(point, id, old, value);
+              sim.changes.before.delete(key);
+            }
           }
         }
       }
       sim.objectPoints[created] = group;
       physics.inheritMotion(created, motion);
+      sim.triggers?.bound(group, 'OnSplit');
       sim.onPointsBound?.(created, group);
       sim.events.push({ tick: sim.tick, kind: OBJECT_SPLIT, object: created, point: group[0]!, other: object, value: 0 });
     }

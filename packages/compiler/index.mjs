@@ -1,10 +1,10 @@
 import { checkedValue, instantiatePrefab } from './runtime.mjs';
 export { instantiatePrefab, overrideBinding } from './runtime.mjs';
-// JSONC 文件共享一个命名空间，目录只组织源码，不决定 ID 和执行顺序。
+// .ning 文件共享一个命名空间，目录只组织源码，不决定 ID 和执行顺序。
 import { readFileSync, readdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { resolveEntities } from './entities.mjs';
-import { parseTree, findNodeAtLocation, printParseErrorCode } from 'jsonc-parser';
+import { parseSource } from './source.mjs';
 import { parseFormula, reserved } from './formula.mjs';
 import Ajv from 'ajv';
 
@@ -18,7 +18,7 @@ export function readProject(directory) {
     for (const entry of readdirSync(path, { withFileTypes: true })) {
       const file = join(path, entry.name);
       if (entry.isDirectory() && !['node_modules', 'dist', '.git'].includes(entry.name)) visit(file);
-      if (entry.isFile() && file.endsWith('.jsonc')) files[file] = readFileSync(file, 'utf8');
+      if (entry.isFile() && file.endsWith('.ning')) files[file] = readFileSync(file, 'utf8');
     }
   }
   visit(directory);
@@ -26,46 +26,17 @@ export function readProject(directory) {
 }
 
 function parseFile(file, source) {
-  const errors = [];
-  const tree = parseTree(source, errors, { allowTrailingComma: true });
-  function location(node) {
-    const lines = source.slice(0, node?.offset ?? 0).split('\n');
-    return `${file}:${lines.length}:${lines.at(-1).length + 1}`;
-  }
-  function fail(node, message) {
-    throw new Error(location(node) + ' ' + message);
-  }
-  if (errors.length) fail(errors[0], printParseErrorCode(errors[0].error));
-  function decode(node) {
-    if (node.type === 'array') return node.children.map(decode);
-    // 保证编译结果经 JSON 序列化后位模式不变。
-    if (node.type !== 'object') return Object.is(node.value, -0) ? 0 : node.value;
-    const obj = Object.create(null);
-    for (const pair of node.children) {
-      const [key, value] = pair.children;
-      if (Object.hasOwn(obj, key.value)) fail(key, '重复字段 ' + key.value);
-      obj[key.value] = decode(value);
-    }
-    return obj;
-  }
-  const data = decode(tree);
+  const { data, at, location } = parseSource(file, source);
   if (!validate(data)) {
     // anyOf 的汇总错误通常不如最深处的字段错误有用。
     const error = validate.errors.reduce((a, b) => a.instancePath.length >= b.instancePath.length ? a : b);
-    const path = error.instancePath.split('/').slice(1).map(k => /^\d+$/.test(k) ? Number(k) : k);
-    fail(findNodeAtLocation(tree, path), error.instancePath + ' ' + error.message + ' ' + JSON.stringify(error.params));
-  }
-  function at(...path) {
-    const report = message => fail(findNodeAtLocation(tree, path), path.join('.') + ' ' + message);
-    report.location = () => location(findNodeAtLocation(tree, path));
-    report.at = (...parts) => at(...path, ...parts);
-    return report;
+    throw new Error(location(error.instancePath) + ' ' + error.instancePath + ' ' + error.message + ' ' + JSON.stringify(error.params));
   }
   return { data, at };
 }
 
 /**
- * @param {Record<string,string>} files 文件名到 JSONC 源文本
+ * @param {Record<string,string>} files 文件名到 .ning 源文本
  * @returns {import('@ningine/core').CompiledProject}
  */
 export function compileProject(files) {
@@ -81,9 +52,8 @@ export function compileContent(files) {
   for (const file of keys(files)) {
     const { data, at } = parseFile(file, files[file]);
     for (const key of keys(data)) {
-      if (key === '$schema') continue;
       if (key === 'entity') {
-        const id = basename(file, '.jsonc');
+        const id = basename(file, '.ning');
         if (!/^[A-Za-z_][A-Za-z0-9_-]*$/.test(id)) at(key)('无效实体名 ' + id);
         if (entities.has(id)) at(key)('重复实体 ' + id);
         entities.set(id, { data: data[key], fail: at(key) });
@@ -154,8 +124,39 @@ export function compileContent(files) {
     if ('exists' in c) return { attribute, exists: c.exists };
     return { attribute, op: c.op, value: operand(c.value, fail.at('value')) };
   }
+  function compileTrigger({ trigger, target, effects }, fail) {
+    const t = typeof trigger === 'string' ? { type: trigger } : trigger;
+    if (target === 'Other' && !['OnCollisionEnter', 'OnCollisionExit', 'OnEnterRadius', 'OnExitRadius', 'OnModifierApplied'].includes(t.type)) {
+      fail.at('target')('Other 需要带对方点的触发器');
+    }
+    if (t.type === 'OnTick') return {};
+    if (t.type === 'OnRemove' && target === 'Self') fail.at('target')('OnRemove 只能作用于 Connected 或 Nearby');
+    if (t.type === 'OnRemove' && effects.some(e => e.type === 'ModifyAttribute')) {
+      fail.at('effects')('已移除的来源不能提供临时修正');
+    }
+    const where = fail.at('trigger');
+    const type = t.type;
+    if ('tag' in t) return { trigger: { type, tag: ref('tags', t.tag, where.at('tag')).id } };
+    if ('attribute' in t) {
+      const attribute = ref('attributes', t.attribute, where.at('attribute')).id;
+      return { trigger: { type, attribute, ...('threshold' in t && {
+        threshold: Math.fround(t.threshold), direction: t.direction,
+      }) } };
+    }
+    if ('modifier' in t) {
+      const rule = ref('modifiers', t.modifier, where.at('modifier'));
+      if (rule.data.effects.every(e => e.type === 'ModifyAttribute')) where.at('modifier')('规律没有可订阅的永久效果');
+      return { trigger: { type, modifier: rule.name } };
+    }
+    if ('radius' in t) return { trigger: { type, radius: t.radius } };
+    if (type === 'OnTimer') {
+      return { trigger: { type, delaySteps: t.delaySteps, ...(t.repeatSteps && { repeatSteps: t.repeatSteps }) } };
+    }
+    return { trigger: { type } };
+  }
   const modifiers = mods.map(({ name, data, fail }) => ({
     name,
+    ...compileTrigger(data, fail),
     target: typeof data.target === 'string' ? data.target : { radius: data.target.radius },
     requirements: conditions(data.requirements, fail, 'requirements'),
     targetRequirements: conditions(data.targetRequirements, fail, 'targetRequirements'),
@@ -288,7 +289,7 @@ export function compileContent(files) {
 
 export function generateTypes({ definitions }) {
   const union = names => names.map(n => JSON.stringify(n)).join(' | ') || 'never';
-  return '// 由 @ningine/compiler 生成，请修改 JSONC 后重新构建。\n' +
+  return '// 由 @ningine/compiler 生成，请修改 .ning 后重新构建。\n' +
     'export type AttrName = ' + union(definitions.attributes.map(a => a.name)) + ';\n' +
     'export type TagName = ' + union(definitions.tags) + ';\n';
 }

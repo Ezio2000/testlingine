@@ -1,0 +1,18 @@
+entity {
+  order: 1,
+  kind: tool,
+  body: {prefab: WallBlock, anchor: block},
+  behavior: {components: []},
+  gameplay: {mode: line, radius: 0.5, size: 0.48, overlap: 0.06},
+  appearance: {
+    name: "石垒",
+    hint: "拖动筑墙，逼敌人绕路；敌人会砸墙",
+    tint: "#e8dcc8",
+    badge: 1.4,
+    icon: "<svg viewBox=\"0 0 32 32\"><rect x=\"3\" y=\"18\" width=\"12\" height=\"8\" rx=\"1.5\" fill=\"#a8a094\"/><rect x=\"17\" y=\"18\" width=\"12\" height=\"8\" rx=\"1.5\" fill=\"#8e877c\"/><rect x=\"9\" y=\"8\" width=\"13\" height=\"8\" rx=\"1.5\" fill=\"#c4bcae\"/><rect x=\"3\" y=\"8\" width=\"4\" height=\"8\" rx=\"1.2\" fill=\"#8e877c\"/><rect x=\"24\" y=\"8\" width=\"5\" height=\"8\" rx=\"1.2\" fill=\"#a8a094\"/></svg>"
+  }
+}
+
+prefab WallBlock {
+  point block Masonry box(0.48, 0.48, 0.48) at [0, 0.48, 0] {attributes: {Avoidance: 7}}
+}

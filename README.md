@@ -1,6 +1,6 @@
 # Ningine 0.2
 
-用 JSONC 定义部位点、材料、特性和行为的 3D 确定性模拟引擎。修改数据即可组合已有的选择器、条件和效果。添加新的底层操作需要扩展引擎。
+用 `.ning` 定义部位点、材料、特性和行为的 3D 确定性模拟引擎。修改数据即可组合已有的选择器、条件和效果。添加新的底层操作需要扩展引擎。
 
 ## 写游戏
 
@@ -32,7 +32,7 @@ npm run dev -- --project demos/elements
 | Bridge | 中间的木板烧尽后，两段桥面分别从桥墩上落下。 |
 | Reinforced | 增加一条跨过中央木板的逻辑连接，木板消失后桥面仍属同一刚体。 |
 
-试一试把 [火炬场景](demos/elements/scenes/torches.jsonc) 的第二根火炬从 `[0.4, 0, 0]` 移到 `[0.8, 0, 0]`。两根火炬的间距变成 1.2，超过[热辐射半径](demos/elements/modifiers/radiation.jsonc) 0.9。保存后等终端显示编译成功，刷新页面，只有第一根会燃烧。恢复原数据后再跑基准测试。
+试一试把 [火炬场景](demos/elements/scenes/torches.ning) 的第二根火炬从 `[0.4, 0, 0]` 移到 `[0.8, 0, 0]`。两根火炬的间距变成 1.2，超过[热辐射半径](demos/elements/modifiers/radiation.ning) 0.9。保存后等终端显示编译成功，刷新页面，只有第一根会燃烧。恢复原数据后再跑基准测试。
 
 ```bash
 npm run validate -- --project demos/elements
@@ -51,73 +51,128 @@ npm run build:presets
 
 ## 编写数据项目
 
-创建目录，放入一个或多个 .jsonc 文件。编译器递归读取这些文件，支持注释和尾逗号。每个文件可声明多个分区，同一分区下的定义名必须唯一。名称支持英文字母、数字、下划线和连字符，首字符为字母或下划线。用 `$schema` 指向 [项目 Schema](packages/compiler/schemas/project.json) 可获得编辑器提示。
+编译器递归读取项目目录下的 `.ning` 文件。把下面的完整示例保存为 `demo/project.ning`，在仓库根目录运行 `npm run validate -- --project demo`。两个木球相距 0.8，第一个球会加热第二个球。
 
-| 分区 | 用法 |
-| --- | --- |
-| attributes / tags | 声明标量属性、可选默认值和上下界，以及标签名称。 |
-| modifiers | 全局声明每次规律步的条件、目标和效果。 |
-| traits | 组合属性默认值和标签。特性之间不嵌套。 |
-| materials | 组合特性、指定特性参数、设置材料自身的属性和标签。 |
-| prefabs | 定义命名部位点、材料、形状和无向连接。部位点可以带特性，预制体可用 `extends` 复用已有结构。 |
-| entity | 每个文件定义一个实体，文件名去掉 `.jsonc` 即为全局 ID。支持抽象模板、继承、属性覆盖、组件、控制器和表现配置。 |
-| resources | 按组存放具名资源，宿主解释各组的结构和引用。 |
-| scenes | 用有序数组放置预制体实例，用 `overrides` 覆盖单个部位的属性。 |
-| defaultScene | 可选的首个场景名，省略时按名称排序。 |
-| presentation | 材料颜色和有序的条件样式，优先使用首个匹配的样式。 |
+```ning
+attr Temperature {default: 20, max: 500}
+attr Fuel {min: 0}
+tags [Burning]
 
-看看 [Wood](demos/elements/materials/materials.jsonc) 如何绑定 [Flammable](demos/elements/traits/flammable.jsonc)，再看 [Torch](demos/elements/prefabs/torch.jsonc) 如何组合不同材料。新增一种材料仅需在项目中添加以下数据并在部位点上引用它。
+trait Flammable {attributes: {Fuel: 40}}
+material Wood {traits: {Flammable: {}}}
 
-```jsonc
-{
-  "materials": {
-    "DryWood": {
-      "traits": { "Flammable": { "IgnitionTemperature": 150 } }
-    }
-  }
+rule Ignite {
+  when Temperature >= 300, Fuel > 0, !#Burning
+  add #Burning
+}
+
+rule HeatRadiation -> Nearby(0.9) {
+  when #Burning, Fuel > 0
+  where Temperature < self.Temperature
+  Temperature += 0.6 * (self.Temperature - target.Temperature) perSecond
+}
+
+prefab Torch fixed {
+  point head Wood sphere(0.24) at [0, 1.5, 0]
+}
+
+scene Torches {
+  bounds [-1.3, 0, -0.5] [1.3, 1.8, 0.5]
+  place Torch at [-0.4, 0, 0] {overrides: {"head.Temperature": 500}}
+  place Torch at [0.4, 0, 0]
+}
+
+presentation {
+  materials {Wood: "#d49355"}
+  when #Burning -> "#ff591b"
+  when Temperature >= 150 -> "#ffbd45"
 }
 ```
+
+同一类声明按名称跨文件引用，可以先引用后定义。名称用英文字母或下划线开头，后面可接字母、数字、下划线和连字符。对象与数组用逗号分隔，允许尾逗号。名称可直接写，包含空格、中文或点号的文本用双引号，转义方式与 JSON 相同。`true`、`false`、`null` 在数据值中有特殊含义。注释用 `//` 或 `/* … */`。
+
+| 声明 | 用法 |
+| --- | --- |
+| `attr`、`tags` | 属性可指定 `default`、`min`、`max`。标签按列表声明，同一文件写一个 `tags` 列表。 |
+| `trait`、`material` | 特性组合 `attributes` 和 `tags`。材料还可以绑定特性并覆盖参数，如 `material DryWood {traits: {Flammable: {Fuel: 10}}}`。 |
+| `rule` | 以来源条件、目标、目标条件和效果描述全局规律。 |
+| `prefab` | 在名称后可写 `extends 父项`，再选 `fixed` 或 `dynamic`。部位用 `point 名称 材料 形状 at [x,y,z]`，形状为 `sphere(半径)` 或 `box(半宽, 半高, 半深)`。可追加对象设置 `rotation`、`attributes`、`tags`、`traits`。`connect a -> b -> c` 创建 a 与 b、b 与 c 两条无向连接。 |
+| `scene`、`defaultScene` | `bounds` 指定取景范围的最小和最大坐标。`place` 按顺序放置实例，可追加 `rotation` 和 `overrides`。`defaultScene Torches` 选择首场，省略时按名称排序。 |
+| `presentation` | 可选的 `materials` 配色表后可写多条 `when 条件 -> "颜色"`，首个匹配的样式优先。 |
+| `entity`、`resources` | 每个文件最多声明一个实体，以文件名去掉 `.ning` 为 ID。资源按组命名。参见 [Myriad 实体装配](demos/myriad/README.md#实体装配)。 |
+
+从 JSONC 迁移时，把各分区的成员拆成独立声明，去掉外层对象和 `$schema`。`readProject` 只扫描 `.ning`，`compileProject` 和 `compileContent` 的输入仍是文件名到源文本的映射。编译器将声明展开到[项目 Schema](packages/compiler/schemas/project.json) 校验，输出仍为版本 2。可参考 [Wood](demos/elements/materials/materials.ning)、[Flammable](demos/elements/traits/flammable.ning) 和带连接的 [Torch](demos/elements/prefabs/torch.ning)。
 
 属性按全局默认值、材料特性及其参数、材料自身、部位特性及其参数、部位自身、实例覆盖的顺序应用。同层特性默认值冲突时，必须在使用者的 attributes 中显式指定值。标签取并集。定义及命名部位按名称排序分配 ID，显式数组保留声明顺序。
 
 属性名只能使用英文字母、数字和下划线，首字符不能是数字。属性名和标签名不能与 `self`、`target` 或下列公式函数重名，区分大小写。
 
-声明 `"Temperature": { "default": 20 }` 后，所有点都有温度。声明 `"IgnitionTemperature": {}` 后，仅显式赋值的点具有燃点。可用 `{ "attribute": "IgnitionTemperature", "exists": true }` 判断存在性。缺失值在编译产物和查询接口中为 `null`，数值比较（包括 `!=`）不匹配，依赖缺失值或写向缺失属性的数值效果跳过。零是有效值。
+声明 `attr Temperature {default: 20}` 后，所有点都有温度。声明 `attr IgnitionTemperature {}` 后，仅显式赋值的点具有燃点。可用 `when has IgnitionTemperature` 判断存在性。缺失值在编译产物和查询接口中为 `null`，数值比较（包括 `!=`）不匹配，依赖缺失值或写向缺失属性的数值效果跳过。零是有效值。
 
-预制体的 `extends` 指向另一个预制体名。子项默认沿用父项的 `fixed`，按名称补充部位，遇到同名部位时整体替换。子项的连接追加到父项之后。编译器展开继承链再校验连接，拒绝未知父项、循环引用、无效或重复连接。参见 [Temple 和 Pagoda 共用前三层](demos/myriad/data/prefabs/landmarks.jsonc)。
+预制体的 `extends` 指向另一个预制体名。子项默认沿用父项的 `fixed`，按名称补充部位，遇到同名部位时整体替换。子项的连接追加到父项之后。编译器展开继承链再校验连接，拒绝未知父项、循环引用、无效或重复连接。参见 [Temple 和 Pagoda 共用前三层](demos/myriad/data/prefabs/landmarks.ning)。
 
 ### Modifier 语义
 
-所有规律都按来源条件匹配。材料、特性和部位不再绑定规律。从 0.1 迁移时删除这些位置的 `modifiers`，用属性存在性或标签表达原有适用条件。将旧的对象式属性引用改成公式字符串，重新编译项目。播放器只接受版本 2。
+`rule 名称 on 触发器 -> 目标 { … }` 定义一条规律。省略 `on 触发器` 时默认为 `OnTick`，省略 `-> 目标` 时默认为 `Self`。每秒 60 个物理步，每 6 步跑一次规律，每次代表 0.1 秒。规律内每条语句单独一行，也可用分号分隔。
 
-- `trigger` 目前支持 `OnTick`。每秒 60 个物理步，每 6 步跑一次规律，每次代表 0.1 秒。
-- `requirements` 检查来源点，`targetRequirements` 逐个检查选中的目标点。条件数组默认全部满足，可以嵌套 `all` 和 `any`，支持标签存在性和六种数值比较。
-- `target` 可用 `"Self"`、`"Connected"` 或 `{ "type": "Nearby", "radius": 2 }`。附近查询按形状中心的真实距离过滤，包含边界，排除自身，按点编号返回所有结果。直接连接只查一跳。
-- `SetAttribute`、`AddAttribute`、`SubtractAttribute` 写入基础值，`perSecond: true` 将操作数乘以规律步时长。另有 AddTag、RemoveTag 和 RemovePoint。
-- 有数据规律时，每个点生成后首次匹配，状态变化会唤醒点。稳定的自身规律可以休眠，持续修正的来源及符合来源条件的范围和连接规律保持活跃。
-- 每步先用基础值和步初标签计算临时修正，再用统一的生效值快照判断永久效果。永久写入按来源点编号、规律名、目标点编号、效果顺序累计。设置覆盖之前的写入，标签以最后一次操作为准。基础值提交后应用同一批临时修正，下一步重新匹配条件。
+- `when` 检查来源点，`where` 逐个检查选中的目标点。两者各可写一次，作用于整条规律。逗号分隔的条件需要全部满足，可嵌套 `all(…)` 和 `any(…)`。例如 `where !#Frozen, any(#Water, Wet >= 0.5)`。
+- `#Burning` 和 `!#Burning` 判断标签有无，`has Fuel` 和 `!has Fuel` 判断属性有无。属性比较支持 `<`、`<=`、`==`、`!=`、`>`、`>=`。
+- 目标可用 `Self`、`Other`、`Connected` 或 `Nearby(2)`。附近查询按形状中心的真实距离过滤，包含边界，排除自身，按点编号返回所有结果。直接连接只查一跳。
+- 每条规律至少有一个效果。`=`、`+=`、`-=` 写入目标的基础值，末尾的 `perSecond` 将右值乘以规律步时长。`add #Burning` 添加标签，`drop #Burning` 移除标签，`remove` 移除目标点。`modify` 施加临时修正。
+- `OnTick` 在每个点生成后首次匹配，状态变化会唤醒点。稳定的自身规律可以休眠，持续修正的来源及符合来源条件的范围和连接规律保持活跃。
+- 每步先用基础值和步初标签计算临时修正，再用统一的生效值快照判断永久效果。两个阶段都先算 OnTick，再算事件。各批按来源点编号、规律名、对方点编号、目标点编号、效果顺序累计。设置覆盖之前的写入，标签以最后一次操作为准。基础值提交后应用同一批临时修正，下一步重新匹配条件。
+
+### 触发器
+
+[完整示例](examples/triggers/project.ning) 用同名属性统计 14 种触发器的执行次数。下面的命令会输出接触、离开和拆分的次数，并核对最终状态。
+
+```sh
+npm run --silent simulate -- --project examples/triggers --scene Test --steps 48 --observe OnCollisionEnter --observe OnExitRadius --observe OnSplit --expect-hash ac5d6757
+```
+
+把下表第一列写在 `on` 之后。每条规律有一个触发器。事件也能作用于休眠点，条件在执行时判断。
+
+| 触发器 | 触发时机 |
+|---|---|
+| `OnTick` | 每个规律步检查活跃点 |
+| `OnSpawn` | 加载场景或生成物体后，每个新点一次 |
+| `OnRemove` | 每个移除点一次。移除前记录 Connected 或 Nearby 目标，用来源的末状态对仍存活的目标施加永久效果 |
+| `OnSplit` | 拆分后归属新物体的每个点一次。留在原物体的点跳过 |
+| `OnTagAdded(Burning)` | 指定标签从无到有 |
+| `OnTagRemoved(Burning)` | 指定标签从有到无 |
+| `OnAttributeChanged(Temperature)` | 指定属性的生效值改变，包括出现或缺失 |
+| `OnAttributeCrossed(Temperature, 100, Up)` | Up 表示从低于阈值变成大于等于，Down 表示从高于变成小于等于。两端都要有值 |
+| `OnModifierApplied(HeatRadiation)` | 指定规律的永久效果提交。沿用原来源和目标，每步每对至多一次，独立于宿主订阅 |
+| `OnCollisionEnter` | 两个碰撞形状从分离变为接触，每个物理步采样 |
+| `OnCollisionExit` | 接触结束 |
+| `OnEnterRadius(2)` | 两个点中心距离首次或再次落入范围，包含边界，每个规律步采样 |
+| `OnExitRadius(2)` | 两点从范围内移到范围外 |
+| `OnTimer(10, 5)` | 从生成后的第一个规律步算起，第 10 步首次触发，此后每 5 步一次。省略第二个参数时只触发一次，拆分不重置计时 |
+
+碰撞和范围事件按点对双向触发。可用 `when` 限定来源，用 `-> Other` 选中对方。OnModifierApplied 也可用 Other 选中原目标。对方移除也会引发退出，存活的一侧仍可用 Self。其他触发器没有 Other。除 OnRemove 外，执行前已移除的来源和目标都会跳过。
+
+每个规律步只取一次事件队列。步末产生的事件在下一规律步执行，包括标签和属性的净变化、规律生效以及规律导致的移除与拆分。生成时的初值不算变化。事件产生的临时修正只维持当前规律步。范围按规律步采样，两个采样点之间短暂穿过可能不会触发。只有声明相应事件才追踪接触和范围，密集场景的开销随点对数增加。
+
+例如在已有的火炬项目中，可以给刚点燃的点增加一次升温效果。
+
+```ning
+rule IgnitionBoost on OnTagAdded(Burning) {
+  Temperature += 50
+}
+```
 
 ### 临时修正
 
 例如两座塔都让附近物体的摩擦减半，在 `Once` 下只应用一次。下面假设项目声明了 Tower 标签和 Friction 属性。
 
-```jsonc
-{
-  "modifiers": {
-    "Slippery": {
-      "trigger": "OnTick",
-      "requirements": [{ "tag": "Tower", "exists": true }],
-      "target": { "type": "Nearby", "radius": 2 },
-      "effects": [{
-        "type": "ModifyAttribute", "attribute": "Friction",
-        "operation": "Multiply", "value": 0.5, "stacking": "Once"
-      }]
-    }
-  }
+```ning
+rule Slippery -> Nearby(2) {
+  when #Tower
+  modify Once Friction Multiply 0.5
 }
 ```
 
-每条修正必须指定 `stacking`。先按目标、规律和效果序号聚合各来源贡献，然后组合各条效果。
+`modify 叠加方式 属性 运算 公式` 中的叠加方式必须显式指定。先按目标、规律和效果序号聚合各来源贡献，然后组合各条效果。
 
 | stacking | 同一效果的不同来源 |
 |---|---|
@@ -129,7 +184,7 @@ npm run build:presets
 
 ### 公式与确定性
 
-条件右值和数值效果接受数字或公式字符串。编译器将公式解析为引用属性 ID 的表达式树，核心只执行树。支持十进制及科学计数法、`self.X`、`target.X`、括号、一元正负号和四则运算。乘除优先，同级左结合。
+条件右值和数值效果直接写数字或公式，无需引号。多行公式需放在括号内。编译器将公式解析为引用属性 ID 的表达式树，核心只执行树。支持十进制及科学计数法、`self.X`、`target.X`、括号、一元正负号和四则运算。乘除优先，同级左结合。
 
 函数包括 `min(a,b)`、`max(a,b)`、`clamp(x,lo,hi)`、`sin(x)`、`cos(x)`、`tan(x)`、`atan2(y,x)`、`exp(x)`、`log(x)`（自然对数）和 `pow(x,y)`。角度使用弧度。公式使用 Float64，与属性比较或提交属性时舍入到 Float32。除零、非法上下限或非有限结果使模拟停止，修正数据后应重新创建模拟。
 
@@ -137,14 +192,13 @@ npm run build:presets
 
 ### 热学示例
 
-[演示数据](demos/elements/modifiers/radiation.jsonc) 按温差加热更冷的邻居，非燃烧点向 20 度回温，温度上限 500。该模型未模拟能量守恒。若要双向换热，可将下面的效果放入对所有具备正热容量点生效的 Nearby 规律中，双方各作为一次来源。
+[演示数据](demos/elements/modifiers/radiation.ning) 按温差加热更冷的邻居，非燃烧点向 20 度回温，温度上限 500。该模型未模拟能量守恒。若要双向换热，可用下面的规律匹配具备正热容量的点，双方各作为一次来源。
 
-```jsonc
-{
-  "type": "AddAttribute",
-  "attribute": "Temperature",
-  "value": "0.1 * (self.Temperature - target.Temperature) / (target.HeatMass * target.SpecificHeat)",
-  "perSecond": true
+```ning
+rule Exchange -> Nearby(2) {
+  when HeatMass > 0, SpecificHeat > 0
+  where HeatMass > 0, SpecificHeat > 0
+  Temperature += 0.1 * (self.Temperature - target.Temperature) / (target.HeatMass * target.SpecificHeat) perSecond
 }
 ```
 
@@ -157,7 +211,7 @@ npm run build:presets
 | 包 | 职责 |
 | --- | --- |
 | @ningine/core | 无 DOM 的模拟内核、属性列、标签位集、命令、事件和回放。只有 physics.ts 接触 Rapier。 |
-| @ningine/compiler | Node 端通过 jsonc-parser 和 Ajv 校验并解析引用，生成可序列化的 CompiledProject。 |
+| @ningine/compiler | Node 端解析 `.ning`，通过 Ajv 校验后解析引用，生成可序列化的 CompiledProject。 |
 | @ningine/game | 按名称读取定义和状态，装配实体，调度系统，推进模拟和回放。依赖 core 和编译器的纯数据 runtime。 |
 | @ningine/player | 帧调度、性能统计、呈现条件和点选响应。依赖 core 和 game/clock，无 DOM 或图形依赖。 |
 | @ningine/navigation | 独立的多层格网与加权流场，无物理、画面或游戏数据依赖。 |
@@ -165,7 +219,7 @@ npm run build:presets
 | @ningine/renderer-webgl | 拥有画布、OGL 资源、相机、尺寸适配和点选。仅从 player 和 core 导入类型。 |
 | @ningine/browser | 浏览器入口、WASM 加载、帧调度、错误展示及渲染器装配。独立子路径提供资源下载和 Web Audio 合成。 |
 | @ningine/presets | 通过九个子路径分别导入行为、材质、地形、植被、造型、特效、光照、控制和音频。 |
-| @ningine/elements | 独立演示项目，只有包元数据与 JSONC。 |
+| @ningine/elements | 独立演示项目，只有包元数据与 `.ning` 文件。 |
 
 `compileProject(readProject(directory))` 返回版本、模拟定义、预制体、场景和表现数据。宿主先用 `initPhysics(instantiate)` 注入 WASM 加载器，随后调用 `createSim(project.definitions)` 和 `loadScene(sim, project.scenes[0])`。使用 `stepSim(sim)` 推进一步，通过 `viewOf(sim)` 只读查询。读取事件后调用 `clearEvents(sim)`，结束时用 `destroySim(sim)` 释放 WASM 内存。编译产物在模拟期间按只读数据使用。
 
@@ -228,7 +282,7 @@ try {
 
 ### 从实体源文件编译
 
-[编译器](packages/compiler/entities.mjs) 递归发现含 `entity` 的 JSONC 文件。专属的 `prefabs`、`materials` 和 `resources` 可以和实体写在一个文件中，其他实体也能按名称复用。`compileContent(readProject(directory))` 返回以下字段。
+[编译器](packages/compiler/entities.mjs) 递归发现含 `entity` 的 `.ning` 文件。专属的 `prefab`、`material` 和 `resources` 可以和实体写在一个文件中，其他实体也能按名称复用。`compileContent(readProject(directory))` 返回以下字段。
 
 | 字段 | 内容 |
 | --- | --- |
@@ -296,7 +350,7 @@ try {
 
 **从旧版行为接口迁移**
 
-JSONC 的组件名称和控制器引用保持不变。TypeScript 或 JavaScript 扩展需要迁移。将旧 `mount` 返回对象上的方法直接写在组件定义上，把闭包内的可变状态移入 `ComponentData`。共享函数使用显式参数获取实例数据。配置通过 `entity.plan.data` 读取，生成事件仅传给数据工厂、`create` 和 `init`。控制器原先调用 `run()` 的分支改为返回 `true`，每步最多执行一次组合，需要观察执行结果时使用 `sync`。
+`.ning` 的组件名称和控制器引用保持不变。TypeScript 或 JavaScript 扩展需要迁移。将旧 `mount` 返回对象上的方法直接写在组件定义上，把闭包内的可变状态移入 `ComponentData`。共享函数使用显式参数获取实例数据。配置通过 `entity.plan.data` 读取，生成事件仅传给数据工厂、`create` 和 `init`。控制器原先调用 `run()` 的分支改为返回 `true`，每步最多执行一次组合，需要观察执行结果时使用 `sync`。
 
 ### 可选导航和 Three.js 渲染
 
@@ -374,7 +428,7 @@ app.destroy();         // 停止调度并释放当前渲染器和模拟
 
 ### 出错处理
 
-编译器报告 JSONC 文件、行列及字段路径。模拟开始推进后，`stepPhysics`、`stepRules` 和 `stepSim` 共用同一个错误出口。捕获 `SimulationError` 后可通过 `phase`（physics 或 rules）、`tick`、`location` 查看失败位置，`cause` 保留原始异常。物理步的 tick 与命令日志一致，表示已完成的步数。
+编译器报告 `.ning` 文件和行列，校验错误还包含字段路径。模拟开始推进后，`stepPhysics`、`stepRules` 和 `stepSim` 共用同一个错误出口。捕获 `SimulationError` 后可通过 `phase`（physics 或 rules）、`tick`、`location` 查看失败位置，`cause` 保留原始异常。物理步的 tick 与命令日志一致，表示已完成的步数。
 
 失败时可能已经提交部分操作，后续推进会抛出同一个错误。宿主应销毁该模拟并重新创建。浏览器会展开「模拟信息」显示错误，可用「重新开始」重载项目。编译和回放开始前的校验失败不会触发模拟停机。
 

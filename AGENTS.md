@@ -3,7 +3,7 @@
 ## 从这里开始
 
 - 用 Node 22+ 在仓库根目录执行 `npm ci`。完整测试还需要 Bun。
-- 只改材料和规律，读项目的 JSONC 源文件和 [Schema](packages/compiler/schemas/project.json)。游戏里用源名称，编号由编译器分配。不要编辑 dist 或自动生成的名称文件。
+- 只改材料和规律，读项目的 `.ning` 源文件和 [DSL 语法](README.md#编写数据项目)。游戏里用源名称，编号由编译器分配。不要编辑 dist 或自动生成的名称文件。
 - 写玩法，先看 [可运行的火炬示例](examples/torches.mjs)，执行 `npm run example`。TypeScript 入口为 `@ningine/game`，Node 可导入构建后的 `dist/game/index.mjs`。同一进程使用同一份 Game 和 WASM。
 - [Game](packages/game/index.ts) 负责一局的推进、命令与回放。[Project](packages/game/project.ts) 用名称查询定义，可跨局复用。[README](README.md) 说明公式、叠加和休眠语义。
 
@@ -24,7 +24,7 @@
 
 ## 最小验证
 
-- `npm run validate -- --project demos/elements` 检查 JSONC。失败先看文件、行列和字段路径。
+- `npm run validate -- --project demos/elements` 检查 `.ning`。失败先看文件、行列和字段路径。
 - `npm run --silent simulate -- --project demos/elements --scene Torches --steps 60 --observe HeatRadiation --expect-hash 54f00791` 输出一行 JSON，哈希不符时失败。换项目时改场景名，删掉示例的订阅和预期哈希，建立自己的基准。
-- Myriad 另需 `npm ci --prefix demos/myriad/vendor`。改数据后运行 `node demos/myriad/scripts/build.mjs --data`。用 `npm run test:myriad` 验证类型、业务和构建，用 `node demos/myriad/scripts/simulate.mjs vale` 跑实际关卡。通用场景命令只执行 JSONC，不会生成游戏波次。
+- Myriad 另需 `npm ci --prefix demos/myriad/vendor`。改数据后运行 `node demos/myriad/scripts/build.mjs --data`。用 `npm run test:myriad` 验证类型、业务和构建，用 `node demos/myriad/scripts/simulate.mjs vale` 跑实际关卡。通用场景命令只执行 `.ning`，不会生成游戏波次。
 - 公共接口改动运行 `npm test`，跨包引用通过公开入口。确定性基准变化需要说明原因。

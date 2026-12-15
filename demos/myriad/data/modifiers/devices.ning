@@ -1,0 +1,37 @@
+// 火油罐破裂：比普通火焰烧得更猛、更远，2.2 以内的草、木、敌人迅速升温
+rule Flare -> Nearby(2.2) {
+  when #Incendiary, #Burning, Fuel > 0
+  where Temperature < self.Temperature, !#Water, !#Incendiary
+  Temperature += 0.9 * (self.Temperature - target.Temperature) perSecond
+}
+
+// 弩箭扎中敌人（贴近 0.8 以内的那一步伤害一次）
+rule Pierce -> Nearby(0.8) {
+  when #Bolt
+  where #Enemy, has Health
+  Health -= 16
+}
+
+// 炮弹落地爆炸：比火药桶小一圈
+rule ShellBlast -> Nearby(2.2) {
+  when #Shell, #Burning, Fuel <= 0
+  where !#Heart
+  Temperature += 220
+  Health -= 42
+  Wet = 0
+}
+
+// 炸碎木头、冰、叶子这类硬度不超过 3 的部位：桥板断裂、冰面开洞
+rule ShellBreach -> Nearby(1.4) {
+  when #Shell, #Burning, Fuel <= 0
+  where Hardness <= 3, !#Explosive, !#Shell
+  remove
+}
+
+// 炮弹引爆旁边的火药桶
+rule ShellChain -> Nearby(2.2) {
+  when #Shell, #Burning, Fuel <= 0
+  where #Explosive, !#Burning
+  add #Burning
+  Fuel = 0.25
+}

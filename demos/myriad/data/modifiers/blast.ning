@@ -1,0 +1,50 @@
+// 敌人靠近玩家的火药桶就会把它点着
+rule Prime -> Nearby(1.3) {
+  when #Enemy
+  where #Primed, !#Burning
+  Temperature = 999
+}
+
+// 引信烧完的那一步爆炸：加热、伤害、吹干周围的一切（心核有护罩，不受爆炸伤害）
+rule Kaboom -> Nearby(3) {
+  when #Explosive, #Burning, Fuel <= 0
+  where !#Heart
+  Temperature += 450
+  Health -= 70
+  Wet = 0
+}
+
+// 震碎硬度不超过 4 的部位：木头、砂岩、冰、浮空石、晶簇
+rule Breach -> Nearby(2.6) {
+  when #Explosive, #Burning, Fuel <= 0
+  where Hardness <= 4, !#Explosive
+  remove
+}
+
+// 连锁：波及的火药只剩极短的引信
+rule ChainFuse -> Nearby(3) {
+  when any(#Explosive, #Cataclysm), #Burning, Fuel <= 0
+  where #Explosive, !#Burning
+  add #Burning
+  Fuel = 0.25
+}
+
+rule Cataclysm -> Nearby(4.6) {
+  when #Cataclysm, #Burning, Fuel <= 0
+  where !#Heart
+  Temperature += 700
+  Health -= 170
+  Wet = 0
+}
+
+rule Obliterate -> Nearby(3.8) {
+  when #Cataclysm, #Burning, Fuel <= 0
+  where Hardness <= 7, !#Explosive
+  remove
+}
+
+rule Crush -> Nearby(1) {
+  when #Heavy
+  where #Enemy, has Health
+  Health -= 90 perSecond
+}

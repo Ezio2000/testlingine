@@ -1,8 +1,0 @@
-{
-  "$schema": "../../../packages/compiler/schemas/project.json",
-  "materials": {
-    "Wood": { "traits": { "Flammable": {} } },
-    "Iron": {},
-    "Stone": {}
-  }
-}

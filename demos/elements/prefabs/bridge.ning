@@ -1,0 +1,26 @@
+prefab Pier fixed {
+  point block Stone box(0.3, 0.75, 0.6) at [0, 0.75, 0]
+}
+
+prefab Ground fixed {
+  point ground Stone box(3.1, 0.08, 1.25) at [0, -0.08, 0]
+}
+
+prefab Bridge {
+  point left Wood box(0.49, 0.1, 0.5) at [-2, 0, 0]
+  point a Wood box(0.49, 0.1, 0.5) at [-1, 0, 0]
+  point center Wood box(0.49, 0.1, 0.5) at [0, 0, 0]
+  point b Wood box(0.49, 0.1, 0.5) at [1, 0, 0]
+  point right Wood box(0.49, 0.1, 0.5) at [2, 0, 0]
+  connect left -> a -> center -> b -> right
+}
+
+prefab Reinforced {
+  point left Wood box(0.49, 0.1, 0.5) at [-2, 0, 0]
+  point a Wood box(0.49, 0.1, 0.5) at [-1, 0, 0]
+  point center Wood box(0.49, 0.1, 0.5) at [0, 0, 0]
+  point b Wood box(0.49, 0.1, 0.5) at [1, 0, 0]
+  point right Wood box(0.49, 0.1, 0.5) at [2, 0, 0]
+  connect left -> a -> center -> b -> right
+  connect a -> b
+}

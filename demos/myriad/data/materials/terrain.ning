@@ -1,0 +1,24 @@
+// 地形柱的基座。硬度 99：普通爆炸震不碎。
+material Bedrock {attributes: {Hardness: 99}, tags: [Terrain]}
+
+// 砂岩：火药能炸开，用来做峡谷里的石拱和台地边缘
+material Sandstone {attributes: {Hardness: 3.5}, tags: [Terrain]}
+
+// 地表。地表是一层薄薄的独立部位，火、冰、电都作用在它上面。
+material Grass {traits: {Tinder: {}}, attributes: {Hardness: 2}, tags: [Terrain, Grass]}
+material DryGrass {traits: {Tinder: {Ignition: 190, Fuel: 2.5, BurnRate: 1.5}}, attributes: {Hardness: 2}, tags: [Terrain, Grass]}
+material Moss {traits: {Tinder: {Ignition: 300, Fuel: 3.5}}, attributes: {Hardness: 2}, tags: [Terrain, Grass]}
+material Sand {attributes: {Hardness: 2}, tags: [Terrain]}
+material Snow {attributes: {Hardness: 2}, tags: [Terrain]}
+material Cobble {attributes: {Hardness: 6}, tags: [Terrain]}
+material Ash {attributes: {Hardness: 3}, tags: [Terrain]}
+
+// 水面也是碰撞体：浅水减速，深水溺毙，结冰后可以安全通行。
+material Shallows {attributes: {Hardness: 99}, tags: [Terrain, Water]}
+material DeepWater {attributes: {Hardness: 99}, tags: [Terrain, Water, Deep]}
+
+// 薄冰：升温到 3 度以上就融化消失，冰上的东西掉进湖里
+material ThinIce {attributes: {Hardness: 2, Temperature: -12}, tags: [Terrain, Ice]}
+
+// 熔岩：持续回到 1100 度，被冻到 380 度以下就凝成可通行的硬壳
+material Lava {attributes: {Hardness: 99, Temperature: 1100}, tags: [Terrain, Lava, FireProof]}

@@ -1,0 +1,50 @@
+// 碰到心核：心核按敌人的力量受损，敌人被心核吞没
+rule Assault -> Nearby(1.45) {
+  when #Enemy, has Power, Health > 0
+  where #Heart, has Health
+  Health -= self.Power
+}
+
+rule Devour -> Nearby(1.45) {
+  when #Heart
+  where #Enemy
+  remove
+}
+
+// 敌人撞上玩家的造物就会砸它
+rule Bash -> Nearby(1.1) {
+  when #Enemy, has Power, Speed > 0.05
+  where #Structure, has Health
+  Health -= self.Power * 0.6 perSecond
+}
+
+rule Warcry -> Nearby(3) {
+  when #Drummer, Health > 0
+  where #Enemy, has Speed
+  modify Once Speed Multiply 1.6
+}
+
+// 魔像的石块靠核心维系。核心碎了，羁绊一跳一跳地衰减，石块变成碎石
+rule CoreLink -> Connected {
+  when #Core
+  where has Bond
+  Bond = 1
+}
+
+rule BondRelay -> Connected {
+  when Bond > 0.3
+  where Bond < self.Bond
+  Bond = self.Bond
+}
+
+rule Unbind {
+  when Bond > 0
+  Bond -= 2 perSecond
+}
+
+rule Crumble {
+  when Bond <= 0, #Enemy
+  drop #Enemy
+  add #Debris
+  Life = 3
+}
